@@ -14,17 +14,17 @@ Uma plataforma web completa de gestão de catálogo pessoal de entretenimento (f
 ## 3. Organização da Equipa (Roles & Personas)
 Para cumprir as diretrizes da 42 e maximizar o tempo de desenvolvimento isolado, a equipa organiza-se pelas seguintes responsabilidades técnicas:
 
-1. **Persona 1: UI/UX & Frontend Core (Product Owner)**
+1. **Bruna: UI/UX & Frontend Core (Product Owner)**
    * *Foco:* Design System, Acessibilidade, Interface de Listas e Ratings.
    * *Papel PO:* Garante a visão do produto, refina o backlog funcional e valida a UX.
-2. **Persona 2: Dados & Core Backend (Tech Lead / Architect)**
+2. **Gabriela: Dados & Core Backend (Project Manager / Scrum Master)**
    * *Foco:* ORM (Prisma), CRUD Base, API TMDB, API Pública, Pesquisa.
    * *Papel Tech Lead:* Define a viabilidade técnica e revê código crítico.
-3. **Persona 3: Segurança & IAM (Developer)**
+3. **Tiago: Segurança & IAM (Developer)**
    * *Foco:* OAuth 2.0, 2FA, Sessões, Permissões (Roles).
-4. **Persona 4: Eventos Síncronos & Motor Social (Developer)**
+4. **Edgar: Eventos Síncronos & Motor Social (Developer)**
    * *Foco:* Microserviço Socket.io isolado, WebSockets, Notificações e Feed.
-5. **Persona 5: DevOps, Infraestrutura & Analytics (Project Manager / Scrum Master)**
+5. **Gabriel: DevOps, Infraestrutura & Analytics (Tech Lead / Architect)**
    * *Foco:* `docker-compose`, Prometheus, Grafana, Analytics, Health Checks.
    * *Papel PM:* Gere o Kanban, orquestra as Sprints e lidera o *Cross-Testing*.
 
