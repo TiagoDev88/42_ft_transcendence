@@ -80,6 +80,8 @@ Every watched episode is saved with its date and time, so the personal stats bon
 - Move through results page by page.
 - Search and filter my own lists (for example, my comedies in *watching*).
 
+> Open: whether catalog search runs on the local database or through TMDB. See open question 8 in `docs/database/er_diagram_mvp.md`.
+
 ### 3.3 Friends and chat *(User interaction, 2 pts)*
 - Send, accept and decline friend requests, and remove friends.
 - See my friends list.
@@ -109,6 +111,8 @@ Suggested endpoints, to validate in Sprint 0:
 | POST | `/api/lists/{id}/items` | Add a title to a list |
 | PUT | `/api/items/{id}/rating` | Update a rating |
 | DELETE | `/api/lists/{id}/items/{titleId}` | Remove a title from a list |
+
+> ⚠️ **To check against the schema:** in the database, a list is not a table with its own `id`. It is the `status` of a `Tracking` row, and ratings live in separate tables (`TitleRating`, `EpisodeRating`). These routes must be agreed between Tiago (Public API) and Gabriela (schema). See `docs/database/er_diagram_mvp.md`.
 
 ### 3.6 Behind the scenes (no direct user feature)
 These modules do not add a screen, but the others depend on them.
