@@ -30,7 +30,7 @@ This document details the technical focus of each team member over the 6 weeks. 
 
 | Member | Focus |
 |---|---|
-| **Gabriela** | Prisma schema and migrations (users with optional password and external accounts table, titles, lists, episodes with watched date and time). Start the TMDB integration. README skeleton in English. |
+| **Gabriela** | Prisma schema and migrations (users with a required password, titles, lists, episodes with watched date and time). OAuth fields come with the bonus, see `docs/database/er_diagram_mvp.md`. Start the TMDB integration. README skeleton in English. |
 | **Bruna** | Next.js base structure, CSS framework, responsive base layout (navbar, sidebar, footer). Login and registration screens. Start the shared components. |
 | **Tiago** | Email and password registration and login with hashed, salted passwords. Sessions and protected routes. Shared input validation base. |
 | **Edgar** | Socket.io microservice running in Docker, validating the session. Presence groundwork. Agree the friendship and message tables with Gabriela. |

@@ -118,7 +118,7 @@ None.
 
 The bonus modules are only "extras" if the MVP is built with these four preparations. Without them, the bonus turns into rework in Sprint 4.
 
-1. **User model ready for OAuth:** optional password, and a table for external accounts (provider + id).
+1. **User model easy to extend for OAuth:** the `ExternalAccount` table (provider + id) and a nullable password are an additive migration in Sprint 4. The database can be reset and seeded again (see `docs/database/er_diagram_mvp.md`).
 2. **Date and time on every watched episode:** the activity dashboard cannot be rebuilt retroactively. Also store runtime and genre.
 3. **A single place that emits events:** every action calls it (it feeds the activity feed in the MVP). Notifications plug into it later.
 4. **Reusable components from the start:** Bruna builds shared components from Sprint 1, so the design system only has to be formalized.
