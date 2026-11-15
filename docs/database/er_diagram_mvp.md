@@ -1,9 +1,10 @@
-# JUNO: conceptual ER diagram, MVP only (v0, draft)
+# JUNO: conceptual ER diagram, MVP only (v1, movies only)
 
 > Draft for review by the team. Not frozen. It renders on GitHub.
-> This version holds **only the tables the MVP needs** (14 points + mandatory requirements + product base). Bonus tables are listed at the end.
-> Keys: `PK` primary key, `FK` foreign key, `UK` unique. A comment such as "UK with title_id" means the two columns are unique **together** (a composite constraint).
-> Lines: a solid line (`--`) is an identifying relationship (the FK is part of the PK, only in `TitleGenre`). A dashed line (`..`) is a non-identifying relationship (the table has its own `id`).
+> **v1** replaces v0 after the TMDB proof of concept (issue #33, `docs/tmdb/using_tmdb.md`) and the team's decision that **JUNO tracks movies only**. v0 (movies and series, with episodes) is in the git history: `git show ee4bdc2:docs/database/er_diagram_mvp.md`.
+> Changes from v0 are listed in [Changes from v0](#changes-from-v0).
+> Keys: `PK` primary key, `FK` foreign key, `UK` unique. A comment such as "UK with title_id" means the two columns are unique **together**.
+> Lines: a solid line (`--`) is an identifying relationship (only in `TitleGenre`). A dashed line (`..`) is a non-identifying relationship.
 
 ```mermaid
 erDiagram
@@ -11,14 +12,8 @@ erDiagram
   Title ||..o{ Tracking : "is tracked in"
   User ||..o{ Friendship : requests
   User ||..o{ Friendship : receives
-  Title ||..o{ Season : has
-  Season ||..o{ Episode : has
-  User ||..o{ WatchedEpisode : marks
-  Episode ||..o{ WatchedEpisode : "is marked in"
   User ||..o{ TitleRating : gives
   Title ||..o{ TitleRating : receives
-  User ||..o{ EpisodeRating : gives
-  Episode ||..o{ EpisodeRating : receives
   Title ||--o{ TitleGenre : has
   Genre ||--o{ TitleGenre : tags
   User ||..o{ Message : sends
@@ -57,13 +52,11 @@ erDiagram
   Title {
     int id PK
     int tmdb_id UK
-    string type "movie or series"
     string name
-    string poster_path
-    date release_date
-    int runtime_minutes "movies only"
-    float vote_average "needed? open"
-    datetime last_synced_at
+    string poster_path "nullable (v1)"
+    date release_date "nullable (v1)"
+    int runtime_minutes "nullable; TMDB 0 stored as null (v1)"
+    datetime last_synced_at "refresh before 6 months (v1)"
   }
   Genre {
     int id PK
@@ -74,50 +67,58 @@ erDiagram
     int title_id PK, FK
     int genre_id PK, FK
   }
-  Season {
-    int id PK
-    int title_id FK "UK with season_number"
-    int season_number
-    date air_date
-  }
-  Episode {
-    int id PK
-    int season_id FK "UK with episode_number"
-    int tmdb_id UK
-    int episode_number
-    string name
-    date air_date
-    int runtime_minutes
-  }
   Tracking {
     int id PK
     int user_id FK "UK with title_id"
     int title_id FK
     string status "to_be_watched, watching, watched, dropped"
-    datetime watched_at "movies, nullable"
+    datetime watched_at "nullable; last time watched"
     datetime updated_at
-  }
-  WatchedEpisode {
-    int id PK
-    int user_id FK "UK with episode_id"
-    int episode_id FK
-    datetime watched_at
   }
   TitleRating {
     int id PK
     int user_id FK "UK with title_id"
     int title_id FK
-    int value "scale to decide"
-    datetime created_at
-  }
-  EpisodeRating {
-    int id PK
-    int user_id FK "UK with episode_id"
-    int episode_id FK
-    int value "scale to decide"
+    int value "1 to 5"
     datetime created_at
   }
 ```
+
+## Changes from v0
+
+The user and social tables (`User`, `Friendship`, `Message`, `ApiKey`) are identical to v0.
+
+### Removed: series and episodes
+
+JUNO tracks movies only, so these tables and columns are removed:
+
+| Removed | Was used for |
+|---|---|
+| `Season` | Seasons of a series |
+| `Episode` | Episodes of a season |
+| `WatchedEpisode` | Episodes a user watched |
+| `EpisodeRating` | Ratings of episodes |
+| `Title.type` | Telling movies from series |
+
+### Changed
+
+| # | Table | v0 | v1 | Why |
+|---|---|---|---|---|
+| 1 | `Title` | `tmdb_id` UK | **same**, and enough | With movies only, one TMDB id means one title. (With series, the same id could be a movie and a series.) |
+| 2 | `Title` | `poster_path`, `release_date` required | **nullable** | PoC `details`: 3 of the 10 newest movies had no poster. The frontend shows a placeholder |
+| 3 | `Title` | `runtime_minutes` "movies only" | **nullable; `0` stored as `null`** | PoC `details`: TMDB returns `runtime: 0`, not `null`, when it does not know (9 of the 10 newest movies). Stored as `0`, it would make "total time watched" wrong |
+| 4 | `Title` | `vote_average` "needed? open" | **removed** | Catalog sorting by rating runs on TMDB. Users' lists filter by genre only. The title page shows the rating live from TMDB. Add it back if list cards need to show it |
+| 5 | `Title` | `last_synced_at` | **same column, new rule** | TMDB's terms forbid caching any data for more than 6 months. Every copy is refreshed before that (`using_tmdb.md`, section 8) |
+| 6 | `Tracking` | `watched_at` "movies, nullable" | `watched_at` nullable | Everything is a movie now |
+
+### Considered and not changed
+
+| Idea | Decision |
+|---|---|
+| Rename `Title` to `Movie` | **No, for now.** Fewer changes to the other docs. The team may rename it when writing the Prisma schema |
+| Remove `Genre` and `TitleGenre` | **No.** Genre is the one filter on users' own lists ("my comedies in *watching*"). It is also used by the activity dashboard bonus |
+| Store overview, cast, images | **No.** Only used to show a page, so they are fetched from TMDB when the page is shown |
+| Store a larger catalog for local search | **No.** Catalog search runs on TMDB. The terms also forbid derivatives of TMDB content |
 
 ## Tables and the modules they serve
 
@@ -127,15 +128,11 @@ erDiagram
 | `Friendship` | Friend requests and friendships | User interaction · Standard user management |
 | `Message` | One-to-one chat | User interaction · WebSockets (live delivery) |
 | `ApiKey` | Personal keys for the public API | Public API |
-| `Title` | Local minimal copy of TMDB movies and series | Product base · Advanced search |
-| `Genre` | Genre list | Advanced search (genre filter) |
-| `TitleGenre` | Which genres each title has (N:M) | Advanced search |
-| `Season` | Seasons of a series | Product base |
-| `Episode` | Episodes of a season | Product base |
-| `Tracking` | The four lists (to be watched, watching, watched, dropped) | Product base · Advanced search (my lists) · Public API |
-| `WatchedEpisode` | Episodes a user has watched, with date and time | Product base · WebSockets (live feed) |
-| `TitleRating` | Ratings of movies and series | Product base · Public API · WebSockets (live feed) |
-| `EpisodeRating` | Ratings of episodes | Product base · WebSockets (live feed) |
+| `Title` | Local minimal copy of the TMDB movies users interact with | Product base |
+| `Genre` | Genre list (TMDB's 19 movie genres) | Advanced search (genre filter on users' lists) |
+| `TitleGenre` | Which genres each movie has (N:M) | Advanced search |
+| `Tracking` | The four lists (to be watched, watching, watched, dropped) | Product base · Advanced search (my lists) · Public API · WebSockets (live feed) |
+| `TitleRating` | Ratings of movies | Product base · Public API · WebSockets (live feed) |
 
 Modules with no table of their own: **Next.js**, **ORM** (the module is the whole schema), **WebSockets** (online status lives in memory), **Monitoring** (Prometheus has its own storage).
 
@@ -143,46 +140,51 @@ Modules with no table of their own: **Next.js**, **ORM** (the module is the whol
 
 | Table | Columns that must be unique together | What it prevents |
 |---|---|---|
-| `Tracking` | `user_id`, `title_id` | Two statuses for the same user and title |
-| `WatchedEpisode` | `user_id`, `episode_id` | The same episode marked twice by the same user |
-| `TitleRating` | `user_id`, `title_id` | Two ratings of the same title by one user |
-| `EpisodeRating` | `user_id`, `episode_id` | Two ratings of the same episode by one user |
-| `Season` | `title_id`, `season_number` | Two "season 1" for the same series |
-| `Episode` | `season_id`, `episode_number` | Two "episode 3" in the same season |
+| `Tracking` | `user_id`, `title_id` | Two statuses for the same user and movie |
+| `TitleRating` | `user_id`, `title_id` | Two ratings of the same movie by one user |
 | `Friendship` | `requester_id`, `addressee_id` | Repeated requests in the same direction (see open question 1) |
 
-`TitleGenre` has a composite primary key (`title_id`, `genre_id`), which also prevents duplicates.
+`TitleGenre` has a composite primary key (`title_id`, `genre_id`).
+
+## Deleting a user
+
+Deleting a `User` deletes everything that belongs to them (`onDelete: Cascade` in Prisma): `Tracking`, `TitleRating`, `ApiKey`, `Friendship` (both directions) and `Message` (sent and received). The rule lives in the database, so every path (our routes, the Public API, scripts) applies it. This is what the Privacy Policy promises: users can delete their data.
+
+## Deleting a movie
+
+No feature deletes a `Title` (a TMDB 404 keeps the local copy, see decision 9). To protect users' lists from mistakes (Prisma Studio, a seed script, a bug), the relations from `Tracking` and `TitleRating` to `Title` use `Restrict`, Prisma's default for a required relation: nothing to write, and the database refuses to delete a movie that is in someone's list or rating. `TitleGenre` rows use `Cascade`, because they only describe the movie.
 
 ## Notes
 
-- **Online status is not stored.** It is a live state handled by the WebSocket service.
-- **Sessions are not modeled yet.** They depend on the NextAuth or JWT decision.
-- **Rate limiting is not stored** in `ApiKey`. Where the request counter lives is still to decide.
-- **Local copy of TMDB data is minimal:** only titles users interact with, and only the fields used to relate, filter, calculate or show lists. Overviews and cast are fetched from TMDB only when a page is shown.
-- The database never stores raw passwords or raw API keys, only hashes.
-- Business rules the database cannot enforce live in the backend: only friends can chat, and a `Season` must belong to a title of type `series`.
-- **Seed script:** sample data (`prisma db seed`) is needed to demo and cross-test search, friends, the feed and the API.
-- **Public API routes must match this schema.** A list is not a table with its own `id`: it is the `status` column of `Tracking`. Ratings live in `TitleRating` and `EpisodeRating`, not in `Tracking`. The suggested routes in `docs/product_features.md` (`/api/lists/{id}`, `/api/items/{id}/rating`) assume otherwise, and must be agreed between the Public API owner and the schema owner.
-
-## Added later, for the bonus modules
-
-The project has no real users, so the database can be reset (`prisma migrate reset`) and seeded again when the bonus tables are added.
-
-| Bonus module | Change to the schema |
-|---|---|
-| OAuth 2.0 | New table `ExternalAccount` (`user_id` FK, `provider`, `provider_account_id`, UK on the pair). `User.password_hash` becomes nullable. |
-| Notification system | New table `Notification` (`user_id` FK, `type`, `content`, `read_at` nullable, `created_at`). The single place that emits events is built in the MVP code. |
-| Activity dashboard | No new table. Reads `WatchedEpisode`, `Tracking`, `Genre` and runtimes. Needs seed data spread over several weeks. |
-| Health check | No new table. Backs up this database. |
-| Design system | No change. |
+- **How a movie enters the database:** by *upsert* (insert or update, looked up by `tmdb_id`) the first time a user adds it to a list or rates it. The upsert also links its genres in `TitleGenre`.
+- **Normalization on upsert:** TMDB's empty values (`0`, `""`) are stored as `null`. Requests use `language=en-US` (PoC: a missing translation returns an empty overview, not the English one).
+- **Which fields come from TMDB:** everything in `Title`, `Genre` and `TitleGenre`. A refresh only rewrites these tables. User tables are the source of truth and are never rewritten by a refresh.
+- **Routes identify a movie** by its TMDB id (e.g. `/api/catalog/movies/27205`), or by our own `Title.id` once it exists locally.
+- **Activity dashboard (bonus):** no new table. Reads `Tracking.watched_at`, `Title.runtime_minutes` and `Genre`. Needs seed data spread over several weeks.
+- **Live feed:** events come from `Tracking` (status changes) and `TitleRating`.
+- Still true from v0: online status lives in memory; sessions are not modeled yet; only hashes of passwords and API keys are stored; a seed script is needed; Public API routes must match this schema (a list is the `status` column of `Tracking`, not a table).
 
 ## Open questions
 
-1. **Friendship:** if João requests Maria and Maria requests João, how do we avoid two rows with swapped roles? Options: handle it in the backend, or store the pair in a fixed order.
-2. **Chat rule "only friends can message":** a database constraint cannot check it. It must live in the backend, and the API must check it on every call.
-3. **Ratings:** two tables (as drawn) or one table with a nullable title and episode? What scale (1 to 5, 1 to 10, half stars)?
-4. **Re-watches:** the unique constraint on `WatchedEpisode` forbids watching the same episode twice. Do we allow re-watches?
-5. **`vote_average`:** do we filter by TMDB rating locally, or only through TMDB?
-6. **Seasons:** is the `Season` table worth it, or do episodes just carry `season_number`?
-7. **Cache validity:** does the TMDB terms' limit on how long data can be kept affect `last_synced_at` and refresh rules? (Confirm in the official terms.)
-8. **Catalog search source:** the local copy only holds titles users have interacted with, so filtering the whole catalog by genre, year and rating cannot run on it alone. Options: run catalog search through TMDB (search and discover endpoints) and use local queries only for the user's own lists, or import a larger local catalog. Linked to question 5 and to the Sprint 0 decision "local catalog or live TMDB calls".
+Answered in v1:
+
+| v0 question | Answer |
+|---|---|
+| 3. Ratings: one or two tables? Scale? | One table, `TitleRating`: there are no episodes. Scale: **whole numbers from 1 to 5** (stars, no halves). The backend rejects anything else with 400 |
+| 4. Re-watches | **Not recorded.** One `Tracking` row per user and movie. Marking a movie as watched again only updates `watched_at` to the latest date. Stats count each movie once |
+| 5. `vote_average`: filter locally or only through TMDB? | Only through TMDB. The column is removed (change 4) |
+| 6. Is the `Season` table worth it? | Removed: movies only |
+| 7. Cache validity and `last_synced_at` | No data cached for more than 6 months. Refresh rules in `using_tmdb.md`, section 9 (change 5) |
+| 8. Catalog search source | Catalog search runs on TMDB (`/search/movie` and `/discover/movie`). Local queries only for the user's own lists, filtered by genre |
+
+Still open:
+
+1. **Friendship pair order** (unchanged from v0).
+2. **Only friends can chat:** a backend rule (unchanged from v0).
+
+Decided after v1 (2026-11-14), choosing the simplest option that keeps every module's requirements:
+
+| Question | Decision |
+|---|---|
+| 9. Movie removed from TMDB (refresh returns 404) | **Keep the local copy unchanged**, with no extra column. Users' lists keep showing it from our database. Its movie page shows "Movie not found", like any TMDB 404 |
+| 10. Refresh job | **On demand only, no periodic job.** A movie is refreshed when someone opens it and its `last_synced_at` is older than 30 days. JUNO lives about 6 weeks and the database is dropped after the evaluation (terms, section 1.D), so no copy reaches the 6-month limit. A periodic job is only needed if JUNO keeps running for months. Owner: Core Backend |
