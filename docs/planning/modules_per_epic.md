@@ -6,7 +6,7 @@ Our target is therefore **14 MVP points + 5 BONUS points = 19**.
 
 > A module that is not fully functional at the evaluation is worth **0 points**. The full subject criteria for each module are copied into its module issue on GitHub.
 
-JUNO is a movie and series tracking platform with the functionality of TV Time: search titles, keep four status lists (*watching, to be watched, watched, dropped*), mark episodes as watched, rate them, and interact with friends in real time.
+JUNO is a movie tracking platform inspired by TV Time: search movies, keep four status lists (*watching, to be watched, watched, dropped*), rate them, and interact with friends in real time. Series are out of scope (team decision, 2026-11-14).
 
 ---
 
@@ -31,14 +31,14 @@ Points measure modules, not workload. Gabriela carries the Product Base and the 
 ### MVP (2 pts)
 | Module | Type | Pts | What JUNO implements | Who executes |
 |---|---|---|---|---|
-| Use an ORM for the database (Prisma) | Minor | 1 | Models for users, titles, seasons and episodes, status lists, ratings, friendships and messages. Versioned migrations. | Gabriela |
-| Advanced search with filters, sorting and pagination | Minor | 1 | Search titles with filters (type, genre, year, rating), sorting and pagination. Also filtering the user's own lists. | Back: Gabriela · Front: Bruna |
+| Use an ORM for the database (Prisma) | Minor | 1 | Models for users, movies and genres, status lists, ratings, friendships and messages. Versioned migrations. | Gabriela |
+| Advanced search with filters, sorting and pagination | Minor | 1 | Explore movies with filters (genre, year), sorting (most recent, most popular, top rated) and pagination, through TMDB. Search by name on its own page. Filter the user's own lists by genre. | Back: Gabriela · Front: Bruna |
 
 ### BONUS
 None.
 
 ### Outside the module points
-- **Product Base** (0 pts): TMDB integration, title pages, the four status lists, episode tracking, ratings.
+- **Product Base** (0 pts): TMDB integration, movie pages, the four status lists, ratings.
 
 ---
 
@@ -64,7 +64,7 @@ None.
 ### MVP (4 pts)
 | Module | Type | Pts | What JUNO implements | Who executes |
 |---|---|---|---|---|
-| Real-time features using WebSockets | Major | 2 | Isolated Socket.io microservice: live activity feed (a friend marks an episode or rates a title and it appears instantly), online presence, automatic reconnection, efficient broadcasting. | Edgar · Front: Bruna · `wss://` proxy: Gabriel |
+| Real-time features using WebSockets | Major | 2 | Isolated Socket.io microservice: live activity feed (a friend adds a movie to a list, marks it as watched or rates it, and it appears instantly), online presence, automatic reconnection, efficient broadcasting. | Edgar · Front: Bruna · `wss://` proxy: Gabriel |
 | Allow users to interact with other users | Major | 2 | Basic chat between friends, profile visible to others, friends system (request, accept, remove, list). | Edgar · Front: Bruna · Schema: Gabriela |
 
 ### BONUS (1 pt)
@@ -101,7 +101,7 @@ None.
 | Module | Type | Pts | What JUNO implements | Who executes |
 |---|---|---|---|---|
 | Health check and status page with backups and disaster recovery | Minor | 1 | Health endpoint per service, status page, automatic Postgres backups and a documented restore procedure. | Gabriel · Each service exposes `/health` |
-| User activity analytics and insights dashboard | Minor | 1 | Personal statistics in the style of TV Time: total time watched, episodes per week, most watched genres, rating distribution. | Gabriel · Charts: Bruna · Data: Gabriela |
+| User activity analytics and insights dashboard | Minor | 1 | Personal statistics in the style of TV Time: total time watched, movies per week, most watched genres, rating distribution. | Gabriel · Charts: Bruna · Data: Gabriela |
 
 ---
 
@@ -110,7 +110,7 @@ None.
 | Item | Points | Owner |
 |---|---|---|
 | **Mandatory Requirements** (one-command deploy, HTTPS, `.env`, Git conventions, email/password login, input validation, Privacy Policy and Terms of Service, multi-user test, Chrome audit, README) | 0 (a failure means rejection) | Whole team (Epic: Transversal) |
-| **Product Base** (TMDB, title pages, lists, episodes, ratings) | 0 | Gabriela |
+| **Product Base** (TMDB, movie pages, lists, ratings) | 0 | Gabriela |
 
 ---
 
@@ -119,7 +119,7 @@ None.
 The bonus modules are only "extras" if the MVP is built with these four preparations. Without them, the bonus turns into rework in Sprint 4.
 
 1. **User model easy to extend for OAuth:** the `ExternalAccount` table (provider + id) and a nullable password are an additive migration in Sprint 4. The database can be reset and seeded again (see `docs/database/er_diagram_mvp.md`).
-2. **Date and time on every watched episode:** the activity dashboard cannot be rebuilt retroactively. Also store runtime and genre.
+2. **Date and time when a movie is marked as watched:** the activity dashboard cannot be rebuilt retroactively. Also store runtime and genre.
 3. **A single place that emits events:** every action calls it (it feeds the activity feed in the MVP). Notifications plug into it later.
 4. **Reusable components from the start:** Bruna builds shared components from Sprint 1, so the design system only has to be formalized.
 

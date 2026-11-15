@@ -73,7 +73,7 @@ Module issue (label: module)           e.g. [Module] User interaction, 2 pts
 Mandatory Requirements (parent)        subject requirements that no module covers
  └─ Sub-issues                         e.g. "HTTPS on every backend connection"
 
-Product Base (parent)                  JUNO core: catalog, lists, episodes, ratings
+Product Base (parent)                  JUNO core: catalog, lists, ratings
  └─ Tasks
 ```
 

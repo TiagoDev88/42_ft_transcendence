@@ -125,7 +125,7 @@ A scope is a noun naming the part of the codebase that changed. It is optional, 
 | `search` | Advanced search |
 | `api` | Public API |
 | `catalog` | TMDB integration and local catalog |
-| `tracking` | Lists, watched episodes, ratings |
+| `tracking` | Lists, ratings |
 | `ui` | Shared components, design system, layout |
 | `stats` | Activity dashboard |
 | `infra` | Docker, HTTPS proxy, environment |
@@ -141,7 +141,7 @@ A scope is a noun naming the part of the codebase that changed. It is optional, 
 | ❌ Avoid | ✅ Prefer |
 |---|---|
 | `fixed stuff` | `fix(auth): show error when password is too short` |
-| `update schema.prisma` | `feat(db): add watched episode model` |
+| `update schema.prisma` | `feat(db): add title rating model` |
 | `WIP` | Commit when a small step works, with a real message |
 | `feat: Added the chat, the friends list and fixed login.` | Three separate commits, one per change |
 
