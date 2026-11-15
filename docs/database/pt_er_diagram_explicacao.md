@@ -1,7 +1,8 @@
-# Explicação do diagrama ER do JUNO (versão MVP)
+# Explicação do diagrama ER do JUNO (versão MVP, só filmes)
 
-> Documento de estudo, em português. Acompanha o `er_diagram_mvp.md` (13 tabelas).
+> Documento de estudo, em português. Acompanha o `er_diagram_mvp.md` (v1, 9 tabelas).
 > Cobre só o MVP: os 14 pontos, os requisitos obrigatórios e a base do produto. As tabelas dos bónus estão resumidas no fim.
+> Desde a v1, o JUNO acompanha **só filmes** (decisão da equipa, 2026-11-14). As tabelas de séries (`Season`, `Episode`, `WatchedEpisode`, `EpisodeRating`) saíram. A versão antiga está no histórico do git: `git show ee4bdc2:docs/database/er_diagram_mvp.md`.
 
 ---
 
@@ -15,7 +16,7 @@ int  user_id  FK  "UK with title_id"
 tipo  nome    chave  comentário
 ```
 
-- **Tipos:** `int` (inteiro), `string` (texto), `date` (só a data), `datetime` (data e hora), `float` (número decimal).
+- **Tipos:** `int` (inteiro), `string` (texto), `date` (só a data), `datetime` (data e hora).
 - **PK** (chave primária): identifica cada linha. Nunca se repete e nunca é nula.
 - **FK** (chave estrangeira): aponta para o `id` de outra tabela.
 - **UK** (única): não se pode repetir. Quando o comentário diz "UK with X", é a combinação das duas colunas que não se pode repetir.
@@ -98,38 +99,42 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 
 - **Módulo:** Public API **(MVP)**.
 - O rate limiting (limite de pedidos) **não** fica aqui. Fica num contador em memória. É uma decisão em aberto.
-- **Atenção às rotas da API:** uma lista **não** é uma tabela com `id` próprio, é a coluna `status` do `Tracking`. As avaliações ficam em `TitleRating` e `EpisodeRating`. As rotas sugeridas em `docs/product_features.md` (`/api/lists/{id}`, `/api/items/{id}/rating`) partem de outro modelo e têm de ser acertadas entre o dono da Public API e a dona do schema.
+- **Atenção às rotas da API:** uma lista **não** é uma tabela com `id` próprio, é a coluna `status` do `Tracking`. As avaliações ficam em `TitleRating`. As rotas sugeridas em `docs/planning/product_features.md` (`/api/lists/{id}`, `/api/items/{id}/rating`) partem de outro modelo e têm de ser acertadas entre o dono da Public API e a dona do schema.
 
 ---
 
 ## 3. Área do catálogo (a cópia mínima do TMDB)
 
-### `Title`: filmes e séries
+**Ideia principal:** o TMDB é dono do catálogo; o JUNO é dono do utilizador. Pesquisar e explorar o catálogo inteiro faz-se **no TMDB, em direto** (`docs/tmdb/using_tmdb.md`). Na base local só guardamos os filmes com que algum utilizador interagiu (adicionou a uma lista ou avaliou). Precisamos dessas linhas porque o `Tracking` e o `TitleRating` têm FKs para elas.
+
+### `Title`: os filmes
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | O nosso id interno |
 | `tmdb_id` | UK | A "ponte" para o TMDB. Garante que o mesmo filme não entra duas vezes |
-| `type` | | `movie` ou `series` |
 | `name` | | Título |
-| `poster_path` | | Caminho da imagem no TMDB |
-| `release_date` | | Data de estreia (filtro por ano) |
-| `runtime_minutes` | | Duração, só para filmes |
-| `vote_average` | | Nota do TMDB (pergunta aberta) |
-| `last_synced_at` | | Última atualização a partir do TMDB |
+| `poster_path` | | Caminho da imagem no TMDB. **Nullable**: há filmes sem poster, e o frontend mostra uma imagem default |
+| `release_date` | | Data de estreia. **Nullable**: filmes anunciados podem não ter data |
+| `runtime_minutes` | | Duração, para as estatísticas. **Nullable**: quando não sabe, o TMDB envia `0`, e nós guardamos `null` |
+| `last_synced_at` | | Última atualização a partir do TMDB. Os termos do TMDB proíbem guardar dados mais de 6 meses |
 
-- **FKs:** nenhuma. É pai de `Season`, `Tracking`, `TitleRating` e `TitleGenre`.
-- **Módulos:** Product base (páginas de título, listas). Advanced search **(MVP)**: filtros por tipo, ano e nota, e ordenação.
+- **FKs:** nenhuma. É pai de `Tracking`, `TitleRating` e `TitleGenre`.
+- **Porque não há `type`?** Só há filmes. Com séries, o mesmo `tmdb_id` podia ser um filme e uma série, e era preciso a coluna `type`.
+- **Porque não há `vote_average`?** Ordenar o catálogo por nota faz-se no TMDB. A página do filme mostra a nota que vem do TMDB naquele momento.
+- **Porque é que `0` vira `null`?** Se guardássemos `0`, o "tempo total visto" das estatísticas ficaria errado sem ninguém dar por isso. `null` quer dizer "não sei", e as somas ignoram-no.
+- **Módulos:** Product base (páginas de filme, listas).
 
 ### `Genre`: lista de géneros
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | |
-| `tmdb_id` | UK | Id do género no TMDB |
-| `name` | | Ex.: "Comédia" |
+| `tmdb_id` | UK | Id do género no TMDB (ex.: 35 = Comedy) |
+| `name` | | Ex.: "Comedy" |
 
-- **Módulo:** Advanced search **(MVP)**: filtro por género.
+- O TMDB tem 19 géneros de filmes.
+- **Módulos:** Advanced search **(MVP)**: o género é o único filtro das listas do utilizador. Activity dashboard (bónus): "géneros mais vistos".
 
-### `TitleGenre`: que géneros tem cada título
+### `TitleGenre`: que géneros tem cada filme
 | Coluna | Chave | O que é |
 |---|---|---|
 | `title_id` | PK, FK → `Title.id` | |
@@ -137,33 +142,8 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 
 - **PK composta** pelas duas colunas. É uma tabela de ligação pura, igual à `Bandas_TiposDeMusica` do exercício do curso.
 - **Setas:** `Title ||--o{ TitleGenre` e `Genre ||--o{ TitleGenre`, ambas contínuas (relação identificadora). Juntas, formam o N:M entre `Title` e `Genre`.
+- Um filme pode não ter nenhum género no TMDB. Nesse caso, simplesmente não tem linhas aqui.
 - **Módulo:** Advanced search **(MVP)**.
-
-### `Season`: temporadas
-| Coluna | Chave | O que é |
-|---|---|---|
-| `id` | PK | |
-| `title_id` | FK → `Title.id` | A série |
-| `season_number` | | 1, 2, 3… |
-| `air_date` | | |
-
-- **UK:** (`title_id`, `season_number`). Não pode haver duas "temporada 1" na mesma série.
-- **Módulo:** Product base. Atenção: a base de dados não impede que uma `Season` aponte para um **filme**. Essa regra fica no backend.
-
-### `Episode`: episódios
-| Coluna | Chave | O que é |
-|---|---|---|
-| `id` | PK | |
-| `season_id` | FK → `Season.id` | |
-| `tmdb_id` | UK | |
-| `episode_number` | | |
-| `name` | | |
-| `air_date` | | |
-| `runtime_minutes` | | Duração |
-
-- **UK:** (`season_id`, `episode_number`).
-- **Seta:** `Title → Season → Episode` é uma cadeia de 1:N. O `Episode` não tem `title_id`, porque já chega à série através da `Season` (3FN: evita a dependência transitiva).
-- **Módulo:** Product base.
 
 ---
 
@@ -176,35 +156,25 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 | `user_id` | FK → `User.id` | |
 | `title_id` | FK → `Title.id` | |
 | `status` | | `to_be_watched`, `watching`, `watched` ou `dropped` |
-| `watched_at` | | Quando um **filme** foi marcado como visto (nulo nos outros casos) |
+| `watched_at` | | A **última** vez que o filme foi marcado como visto (nulo nos outros casos). Alimenta as estatísticas |
 | `updated_at` | | |
 
-- **UK:** (`user_id`, `title_id`). Um título só pode estar numa lista de cada vez.
+- **UK:** (`user_id`, `title_id`). Um filme só pode estar numa lista de cada vez.
 - É a tabela de ligação do N:M `User ↔ Title`, com atributos próprios (como a `Matriculas` com `Nota`, no curso).
-- **Módulos:** Product base (as listas). Advanced search **(MVP)**: pesquisar nas minhas listas. Public API **(MVP)**: ler listas, adicionar e remover.
+- **Módulos:** Product base (as listas). Advanced search **(MVP)**: filtrar as minhas listas por género (`Tracking` → `Title` → `TitleGenre`). Public API **(MVP)**: ler listas, adicionar e remover. WebSockets **(MVP)**: o feed ao vivo ("a Maria viu o *Inception*").
 - `TitleGenre` usa PK composta; `Tracking` usa `id` + UK composta. As duas são válidas. Usa-se `id` quando outras tabelas ou a API precisam de referir a linha (ex.: `/api/items/{id}`).
 
-### `WatchedEpisode`: episódios vistos
+### `TitleRating`: avaliações
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | |
 | `user_id` | FK → `User.id` | |
-| `episode_id` | FK → `Episode.id` | |
-| `watched_at` | | Quando foi visto |
-
-- **UK:** (`user_id`, `episode_id`). Impede re-watch (pergunta aberta).
-- **Módulos:** Product base (progresso "12 de 24"). WebSockets **(MVP)**: o feed ao vivo ("a Maria viu o ep. 3"), ordenado pelo `watched_at`.
-
-### `TitleRating` e `EpisodeRating`: avaliações
-| Coluna | Chave | O que é |
-|---|---|---|
-| `id` | PK | |
-| `user_id` | FK → `User.id` | |
-| `title_id` / `episode_id` | FK | O que foi avaliado |
-| `value` | | A nota (escala por decidir) |
+| `title_id` | FK → `Title.id` | O filme avaliado |
+| `value` | | A nota: inteiro de **1 a 5** (estrelas, sem meias) |
 | `created_at` | | |
 
-- **UK:** (`user_id`, `title_id`) e (`user_id`, `episode_id`). Uma avaliação por pessoa e por coisa avaliada.
+- **UK:** (`user_id`, `title_id`). Uma avaliação por pessoa e por filme.
+- **Porque não fica no `Tracking`?** A avaliação tem a sua própria data e o seu próprio evento no feed, e pode ser apagada sem tirar o filme da lista. Em tabelas separadas, cada coisa muda sem mexer na outra.
 - **Módulos:** Product base. Public API **(MVP)**: "update rating". WebSockets **(MVP)**: feed.
 
 ---
@@ -213,14 +183,14 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 
 | Módulo | Lista | Tabelas |
 |---|---|---|
-| Product base | Obrigatório | Title, Season, Episode, Tracking, WatchedEpisode, TitleRating, EpisodeRating |
+| Product base | Obrigatório | Title, Tracking, TitleRating |
 | Next.js | MVP | nenhuma própria |
 | ORM (Prisma) | MVP | **todas**: o módulo é o schema inteiro |
 | Standard user management | MVP | User, Friendship |
-| Advanced search | MVP | Title, Genre, TitleGenre (+ Tracking) |
+| Advanced search | MVP | Genre, TitleGenre, Tracking (as minhas listas). O catálogo é pesquisado no TMDB |
 | User interaction | MVP | Friendship, Message |
-| WebSockets | MVP | nenhuma própria. Lê Message, WatchedEpisode e ratings; o "online" fica em memória |
-| Public API | MVP | ApiKey (+ lê Tracking e ratings) |
+| WebSockets | MVP | nenhuma própria. Lê Message, Tracking e TitleRating; o "online" fica em memória |
+| Public API | MVP | ApiKey (+ lê Tracking e TitleRating) |
 | Monitoring | MVP | nenhuma: o Prometheus tem o seu próprio armazenamento |
 
 ---
@@ -233,7 +203,7 @@ O JUNO não tem utilizadores reais, por isso a base pode ser recriada do zero (`
 |---|---|
 | OAuth 2.0 | Tabela nova `ExternalAccount`. `password_hash` passa a nullable |
 | Notification system | Tabela nova `Notification`. O emissor de eventos fica no código do MVP |
-| Activity dashboard | Nenhuma tabela nova. Precisa de dados de seed espalhados por várias semanas |
+| Activity dashboard | Nenhuma tabela nova. Lê `Tracking.watched_at`, `Title.runtime_minutes`, `Genre` e `TitleRating`. Precisa de dados de seed espalhados por várias semanas |
 | Health check | Nenhuma tabela. Faz backup desta base |
 | Design system | Nada |
 
@@ -243,6 +213,18 @@ O JUNO não tem utilizadores reais, por isso a base pode ser recriada do zero (`
 
 ## 7. Perguntas em aberto
 
-A lista completa está no `er_diagram_mvp.md`. A mais recente:
+A lista completa está no `er_diagram_mvp.md`. Ainda por decidir:
 
-- **De onde vem a pesquisa do catálogo? (pergunta 8)** A cópia local só tem os títulos com que algum utilizador já interagiu. Por isso, filtrar o catálogo inteiro por género, ano e nota não funciona só com a base local. Opções: fazer a pesquisa do catálogo no TMDB (endpoints de search e discover) e usar a base local só para as listas do utilizador, ou importar um catálogo local maior. Liga-se à pergunta 5 (`vote_average`) e à decisão do Sprint 0 "catálogo local ou chamadas ao TMDB em direto".
+1. **Amizade nos dois sentidos:** se o João pede a Maria e a Maria pede o João, como evitamos duas linhas com os papéis trocados?
+2. **"Só amigos podem conversar":** é uma regra do backend, não da base de dados.
+
+Já respondidas na v1: a pesquisa do catálogo corre no TMDB (pergunta 8); o `vote_average` saiu (pergunta 5); a tabela `Season` saiu (pergunta 6); os dados do TMDB são atualizados antes dos 6 meses (pergunta 7).
+
+Decididas depois, escolhendo sempre a opção mais simples que cumpre os requisitos dos módulos:
+
+| Pergunta | Decisão | Porquê é a mais simples |
+|---|---|---|
+| 3. Escala das avaliações | Inteiro de **1 a 5** (estrelas, sem meias) | Um `int` e uma validação `1 ≤ valor ≤ 5`. Meias estrelas obrigavam a `float` ou a guardar o dobro |
+| 4. Rever um filme | **Não se regista.** Marcar outra vez como visto só atualiza o `watched_at` | Não precisa de tabela nova. A UK (`user_id`, `title_id`) continua a valer |
+| 9. Filme removido do TMDB (404) | **Mantém-se a cópia local, sem mudar nada.** As listas continuam a mostrá-lo; a página do filme mostra "Movie not found" | Nenhuma coluna nova, nenhum caso especial no código |
+| 10. Job de atualização | **Só a pedido, sem job periódico.** Atualiza-se quando alguém abre o filme e a cópia tem mais de 30 dias | O JUNO vive cerca de 6 semanas e a base é apagada depois da avaliação (termos, secção 1.D). Nenhuma cópia chega aos 6 meses. Dono: Core Backend |
