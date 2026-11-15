@@ -1,6 +1,6 @@
 # 🎬 JUNO Features (what the user can do)
 
-JUNO is a movie and series tracking platform with the functionality of TV Time (working name: JUNO). This document describes what a **user** can do in the platform, for the 14 MVP points and the 5 BONUS points.
+JUNO is a **movie** tracking platform inspired by TV Time (working name: JUNO). Series are out of scope (team decision, 2026-11-14; see section 5). This document describes what a **user** can do in the platform, for the 14 MVP points and the 5 BONUS points.
 
 For who builds what, see `modules_per_epic.md`. For when, see `epics_by_sprint.md`. The subject's exact criteria for each module live in its GitHub module issue.
 
@@ -12,7 +12,7 @@ For who builds what, see `modules_per_epic.md`. For when, see `epics_by_sprint.m
 
 | Area | Features | List |
 |---|---|---|
-| Core tracking | Title pages, four status lists, episode tracking, ratings | Product base |
+| Core tracking | Movie pages, four status lists, ratings | Product base |
 | Account and profile | Sign up, log in, profile, avatar | MVP |
 | Search | Search, filters, sorting, pagination | MVP |
 | Friends and chat | Friends, profiles of others, 1:1 chat | MVP |
@@ -30,26 +30,19 @@ For who builds what, see `modules_per_epic.md`. For when, see `epics_by_sprint.m
 
 This is the heart of JUNO. Everything else builds on it.
 
-**Title pages**
-- Open a movie or series page with poster, synopsis, genres and cast.
-- For series, browse seasons and episodes.
+**Movie pages**
+- Open a movie page with poster, synopsis, genres, cast and TMDB rating.
 
 **The four status lists**
-- Add a title to one of four lists: *watching*, *to be watched*, *watched* or *dropped*.
-- Move a title between lists, or remove it.
-- View each list with its titles.
-
-**Episode tracking**
-- Mark an episode as watched, or undo it.
-- Mark a whole season as watched at once *(optional)*.
-- See progress per series (for example, 12 of 24 episodes).
+- Add a movie to one of four lists: *watching*, *to be watched*, *watched* or *dropped*.
+- Move a movie between lists, or remove it.
+- View each list with its movies.
 
 **Ratings**
-- Rate an episode.
-- Rate a movie or a series.
+- Rate a movie.
 - Change or remove a rating.
 
-Every watched episode is saved with its date and time, so the personal stats bonus can be built later.
+When a movie moves to *watched*, the date and time are saved, so the personal stats bonus can be built later.
 
 ---
 
@@ -74,13 +67,21 @@ Every watched episode is saved with its date and time, so the personal stats bon
 - Add other users as friends and see whether they are online.
 
 ### 3.2 Search *(Advanced search, 1 pt)*
-- Search movies and series by text.
-- Filter results by type (movie or series), genre, year and rating, and combine filters.
-- Sort results (for example by rating, year or title).
-- Move through results page by page.
-- Search and filter my own lists (for example, my comedies in *watching*).
+Two pages, because TMDB cannot combine text with filters (confirmed by the TMDB proof of concept):
 
-> Open: whether catalog search runs on the local database or through TMDB. See open question 8 in `docs/database/er_diagram_mvp.md`.
+**Search by name**
+- Search movies by title.
+- Move through results page by page.
+
+**Explore**
+- Filter movies by genre and year, and combine the two.
+- Sort by *most recent* (released movies only), *most popular* or *top rated*.
+- Move through results page by page (up to 500 pages, TMDB's limit).
+
+**My lists**
+- Filter my own lists by genre (for example, my comedies in *watching*).
+
+> Catalog search and Explore run through TMDB; my lists run on our database. Routes, sort rules and validation: `docs/tmdb/using_tmdb.md`, section 5 and 6.
 
 ### 3.3 Friends and chat *(User interaction, 2 pts)*
 - Send, accept and decline friend requests, and remove friends.
@@ -90,7 +91,7 @@ Every watched episode is saved with its date and time, so the personal stats bon
 - Share a title with a friend inside a conversation *(optional)*.
 
 ### 3.4 Live activity *(WebSockets, 2 pts)*
-- See my friends' activity appear **live**, without reloading: when a friend marks an episode or rates a title, it shows up right away.
+- See my friends' activity appear **live**, without reloading: when a friend adds a movie to a list, marks it as watched or rates it, it shows up right away.
 - See which friends are online right now.
 - Messages arrive instantly.
 - If my connection drops, JUNO reconnects on its own and catches up.
@@ -98,7 +99,7 @@ Every watched episode is saved with its date and time, so the personal stats bon
 ### 3.5 Developer API *(Public API, 2 pts)*
 For users who want to use their JUNO data from their own tools.
 - Get a personal **API key** and revoke it.
-- Use the API to **read** my lists, **add** a title to a list, **update** a rating and **remove** a title from a list.
+- Use the API to **read** my lists, **add** a movie to a list, **update** a rating and **remove** a movie from a list.
 - Read the **API documentation**.
 - Requests are limited per key, and going over the limit returns a clear error.
 
@@ -112,7 +113,7 @@ Suggested endpoints, to validate in Sprint 0:
 | PUT | `/api/items/{id}/rating` | Update a rating |
 | DELETE | `/api/lists/{id}/items/{titleId}` | Remove a title from a list |
 
-> ⚠️ **To check against the schema:** in the database, a list is not a table with its own `id`. It is the `status` of a `Tracking` row, and ratings live in separate tables (`TitleRating`, `EpisodeRating`). These routes must be agreed between Tiago (Public API) and Gabriela (schema). See `docs/database/er_diagram_mvp.md`.
+> ⚠️ **To check against the schema:** in the database, a list is not a table with its own `id`. It is the `status` of a `Tracking` row, and ratings live in their own table (`TitleRating`). These routes must be agreed between Tiago (Public API) and Gabriela (schema). See `docs/database/er_diagram_mvp.md`.
 
 ### 3.6 Behind the scenes (no direct user feature)
 These modules do not add a screen, but the others depend on them.
@@ -150,7 +151,7 @@ Only built after the 14 MVP points are working.
 ### 4.5 Personal stats *(Activity dashboard, 1 pt)*
 - See statistics about my own viewing:
   - total time watched;
-  - episodes watched per week;
+  - movies watched per week;
   - most watched genres;
   - distribution of my ratings.
 - Charts instead of raw numbers.
@@ -165,6 +166,7 @@ These are not in scope for now. Some are ideas for the future.
 - Two-factor authentication
 - Additional languages (the interface language is still to decide; English is suggested)
 - Support for browsers other than Chrome
-- Episode comments and reactions
-- Release calendar and "next episode" reminders
+- **Series, seasons and episodes** (episode tracking, progress per series, episode ratings). Removed to keep the MVP simple: JUNO tracks movies only
+- Comments and reactions
+- Release calendar and reminders
 - Recommendations
