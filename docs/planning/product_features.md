@@ -113,7 +113,7 @@ Suggested endpoints, to validate in Sprint 0:
 | PUT | `/api/items/{id}/rating` | Update a rating |
 | DELETE | `/api/lists/{id}/items/{titleId}` | Remove a title from a list |
 
-> ⚠️ **To check against the schema:** in the database, a list is not a table with its own `id`. It is the `status` of a `Tracking` row, and ratings live in their own table (`TitleRating`). These routes must be agreed between Tiago (Public API) and Gabriela (schema). See `docs/database/er_diagram_mvp.md`.
+> ⚠️ **Draft, owned by Tiago (Public API).** These routes predate the movies-only schema and will be redefined by Tiago. They must match the schema: a list is not a table with its own `id`, it is the `status` of a `Tracking` row, and ratings live in their own table (`TitleRating`). So routes identify a movie by its TMDB id and a list by its status. Core Backend (Gabriela) provides the data queries as shared services. See `docs/database/er_diagram_mvp.md`.
 
 ### 3.6 Behind the scenes (no direct user feature)
 These modules do not add a screen, but the others depend on them.
