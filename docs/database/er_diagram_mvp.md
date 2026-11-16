@@ -108,7 +108,7 @@ JUNO tracks movies only, so these tables and columns are removed:
 | 2 | `Title` | `poster_path`, `release_date` required | **nullable** | PoC `details`: 3 of the 10 newest movies had no poster. The frontend shows a placeholder |
 | 3 | `Title` | `runtime_minutes` "movies only" | **nullable; `0` stored as `null`** | PoC `details`: TMDB returns `runtime: 0`, not `null`, when it does not know (9 of the 10 newest movies). Stored as `0`, it would make "total time watched" wrong |
 | 4 | `Title` | `vote_average` "needed? open" | **removed** | Catalog sorting by rating runs on TMDB. Users' lists filter by genre only. The title page shows the rating live from TMDB. Add it back if list cards need to show it |
-| 5 | `Title` | `last_synced_at` | **same column, new rule** | TMDB's terms forbid caching any data for more than 6 months. Every copy is refreshed before that (`using_tmdb.md`, section 8) |
+| 5 | `Title` | `last_synced_at` | **same column, new rule** | TMDB's terms forbid caching any data for more than 6 months. Every copy is refreshed before that (`using_tmdb.md`, section 9) |
 | 6 | `Tracking` | `watched_at` "movies, nullable" | `watched_at` nullable | Everything is a movie now |
 
 ### Considered and not changed
