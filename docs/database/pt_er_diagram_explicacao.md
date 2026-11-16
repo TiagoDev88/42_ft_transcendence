@@ -99,7 +99,7 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 
 - **Módulo:** Public API **(MVP)**.
 - O rate limiting (limite de pedidos) **não** fica aqui. Fica num contador em memória. É uma decisão em aberto.
-- **Atenção às rotas da API:** uma lista **não** é uma tabela com `id` próprio, é a coluna `status` do `Tracking`. As avaliações ficam em `TitleRating`. As rotas sugeridas em `docs/planning/product_features.md` (`/api/lists/{id}`, `/api/items/{id}/rating`) partem de outro modelo e têm de ser acertadas entre o dono da Public API e a dona do schema.
+- **Atenção às rotas da API:** uma lista **não** é uma tabela com `id` próprio, é a coluna `status` do `Tracking`. As avaliações ficam em `TitleRating`. As rotas da Public API são decididas pelo Tiago (dono do módulo) e têm de bater com isto: identificam o filme pelo `tmdb_id` e a lista pelo `status`. Ver `docs/planning/product_features.md`.
 
 ---
 
@@ -162,7 +162,7 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 - **UK:** (`user_id`, `title_id`). Um filme só pode estar numa lista de cada vez.
 - É a tabela de ligação do N:M `User ↔ Title`, com atributos próprios (como a `Matriculas` com `Nota`, no curso).
 - **Módulos:** Product base (as listas). Advanced search **(MVP)**: filtrar as minhas listas por género (`Tracking` → `Title` → `TitleGenre`). Public API **(MVP)**: ler listas, adicionar e remover. WebSockets **(MVP)**: o feed ao vivo ("a Maria viu o *Inception*").
-- `TitleGenre` usa PK composta; `Tracking` usa `id` + UK composta. As duas são válidas. Usa-se `id` quando outras tabelas ou a API precisam de referir a linha (ex.: `/api/items/{id}`).
+- `TitleGenre` usa PK composta; `Tracking` usa `id` + UK composta. As duas são válidas. Usa-se `id` quando é preciso referir uma linha concreta (por exemplo, num evento do feed ou num log). As rotas não precisam dele: identificam o filme pelo `tmdb_id`, e o utilizador vem da sessão.
 
 ### `TitleRating`: avaliações
 | Coluna | Chave | O que é |
