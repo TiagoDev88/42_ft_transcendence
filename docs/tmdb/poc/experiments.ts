@@ -14,7 +14,7 @@ function ms(value: number): string {
   return `${Math.round(value)} ms`;
 }
 
-// A1-A5, C12: image sizes and the two genre lists.
+// Image sizes and the movie genre list.
 async function config(): Promise<void> {
   const configuration = await tmdbGet('/configuration');
   show('Image configuration', {
@@ -23,17 +23,10 @@ async function config(): Promise<void> {
   });
 
   const movieGenres = (await tmdbGet('/genre/movie/list', { language: 'en-US' })).genres;
-  const tvGenres = (await tmdbGet('/genre/tv/list', { language: 'en-US' })).genres;
-  const movieIds = new Set(movieGenres.map((g: any) => g.id));
-  const tvIds = new Set(tvGenres.map((g: any) => g.id));
-
-  show('Genre counts', { movie: movieGenres.length, tv: tvGenres.length });
-  show('Genres in both lists', movieGenres.filter((g: any) => tvIds.has(g.id)));
-  show('Movie-only genres', movieGenres.filter((g: any) => !tvIds.has(g.id)));
-  show('TV-only genres', tvGenres.filter((g: any) => !movieIds.has(g.id)));
+  show(`Movie genres (${movieGenres.length})`, movieGenres);
 }
 
-function summary(page: any, nameField: string, dateField: string) {
+function summary(page: any) {
   return {
     page: page.page,
     total_pages: page.total_pages,
@@ -41,9 +34,8 @@ function summary(page: any, nameField: string, dateField: string) {
     results_on_page: page.results.length,
     first_results: page.results.slice(0, 5).map((r: any) => ({
       id: r.id,
-      media_type: r.media_type,
-      name: r[nameField] ?? r.name ?? r.title,
-      date: r[dateField],
+      title: r.title,
+      date: r.release_date,
       genre_ids: r.genre_ids,
       vote_average: r.vote_average,
       vote_count: r.vote_count,
@@ -51,13 +43,13 @@ function summary(page: any, nameField: string, dateField: string) {
   };
 }
 
-// B6-B10: what search and discover accept, and how to combine text with filters.
+// What search and discover accept, and how to combine text with filters.
 async function search(): Promise<void> {
   const text = await tmdbGet('/search/movie', { query: 'batman' });
-  show('search/movie "batman"', summary(text, 'title', 'release_date'));
+  show('search/movie "batman"', summary(text));
 
   const textYear = await tmdbGet('/search/movie', { query: 'batman', primary_release_year: 2022 });
-  show('search/movie "batman" + primary_release_year=2022', summary(textYear, 'title', 'release_date'));
+  show('search/movie "batman" + primary_release_year=2022', summary(textYear));
 
   // Unsupported parameters are expected to be ignored: totals stay the same.
   const textGenre = await tmdbGet('/search/movie', { query: 'batman', with_genres: 16 });
@@ -69,11 +61,6 @@ async function search(): Promise<void> {
     first_id_with_sort: textSort.results[0]?.id,
   });
 
-  const multi = await tmdbGet('/search/multi', { query: 'batman' });
-  const mediaTypes: Record<string, number> = {};
-  for (const r of multi.results) mediaTypes[r.media_type] = (mediaTypes[r.media_type] ?? 0) + 1;
-  show('search/multi "batman": media types on page 1', mediaTypes);
-
   const discoverMovie = await tmdbGet('/discover/movie', {
     with_genres: 28,
     primary_release_year: 2020,
@@ -81,7 +68,7 @@ async function search(): Promise<void> {
     'vote_count.gte': 100,
     sort_by: 'vote_average.desc',
   });
-  show('discover/movie action, 2020, rating >= 7, sorted by rating', summary(discoverMovie, 'title', 'release_date'));
+  show('discover/movie action, 2020, rating >= 7, sorted by rating', summary(discoverMovie));
 
   // Does discover accept text? If "query" is ignored, the totals are equal.
   const discoverPlain = await tmdbGet('/discover/movie', { with_genres: 28 });
@@ -90,13 +77,6 @@ async function search(): Promise<void> {
     without_query_total: discoverPlain.total_results,
     with_query_total: discoverQuery.total_results,
   });
-
-  const discoverTv = await tmdbGet('/discover/tv', {
-    with_genres: 18,
-    first_air_date_year: 2019,
-    sort_by: 'name.asc',
-  });
-  show('discover/tv drama, 2019, sorted by name', summary(discoverTv, 'name', 'first_air_date'));
 
   // Option (a): text search, then genre filter applied by us on each page.
   const pages = [1, 2, 3];
@@ -163,7 +143,7 @@ function toTitle(raw: any) {
   };
 }
 
-// C11, C17: a movie normalized to our Title, empty fields, missing translations.
+// A movie normalized to our Title, empty fields, missing translations.
 async function details(): Promise<void> {
   // 1. A well-known movie: does it fill every Title column?
   const movie = await tmdbGet('/movie/27205', { language: 'en-US', append_to_response: 'credits' });
@@ -199,7 +179,7 @@ async function details(): Promise<void> {
   });
 }
 
-// D20: what errors look like.
+// What errors look like.
 async function errors(): Promise<void> {
   try {
     await tmdbGet('/movie/0');
