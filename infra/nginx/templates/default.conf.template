@@ -1,0 +1,67 @@
+# Rendered at container start by envsubst: ${HTTPS_PORT} comes from the
+# environment; nginx variables ($host, $request_uri...) are left as they are.
+
+# Docker's embedded DNS. Upstreams are referenced through variables so nginx
+# re-resolves them: a restarted container gets a new IP, and nginx still
+# starts if an upstream is down (it answers 502 until it comes back).
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+# --- HTTP: redirect everything to HTTPS ------------------------------------
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location / {
+        return 301 https://$host:${HTTPS_PORT}$request_uri;
+    }
+}
+
+# --- HTTPS: single public origin (ADR-0004) --------------------------------
+server {
+    listen 443 ssl default_server;
+    http2 on;
+    server_name _;
+
+    ssl_certificate     /etc/nginx/certs/cert.pem;
+    ssl_certificate_key /etc/nginx/certs/key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    # Upload limit (avatars, #42). Larger bodies get 413.
+    client_max_body_size 5m;
+
+    include /etc/nginx/snippets/security-headers.conf;
+
+    # Container healthcheck.
+    location = /nginx-health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Internal-only endpoints: reachable on the Docker network, never from
+    # outside. 404 (not 403) does not even confirm that they exist.
+    location ^~ /internal/    { return 404; }
+    location ^~ /api/metrics  { return 404; }
+
+    # Socket.io (realtime). Long-lived connections: the read timeout must be
+    # longer than Socket.io's ping interval (25 s by default).
+    location /socket.io/ {
+        set $realtime_upstream http://realtime:4000;
+        proxy_pass $realtime_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_read_timeout 75s;
+        proxy_send_timeout 75s;
+        proxy_buffering off;
+    }
+
+    # Everything else: Next.js (pages, route handlers, Server Actions).
+    location / {
+        set $web_upstream http://web:3000;
+        proxy_pass $web_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+    }
+}
