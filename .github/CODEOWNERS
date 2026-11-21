@@ -1,0 +1,16 @@
+# Auto-requests the Tech Lead's review on infrastructure and cross-service
+# contracts. Review by code owners is NOT enforced in the branch rules, so
+# this routes reviews without making one person a bottleneck.
+
+/docker-compose*.yml    @ghenriqub
+/Makefile               @ghenriqub
+/.env.example           @ghenriqub
+/infra/                 @ghenriqub
+/scripts/               @ghenriqub
+/.github/               @ghenriqub
+**/Dockerfile           @ghenriqub
+/.dockerignore          @ghenriqub
+/package.json           @ghenriqub
+/package-lock.json      @ghenriqub
+/packages/shared/       @ghenriqub
+/apps/web/src/app/api/health/   @ghenriqub
