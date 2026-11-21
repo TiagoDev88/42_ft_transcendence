@@ -62,7 +62,9 @@ else
 fi
 
 echo "Isolation"
-if [ -z "$(docker compose port postgres 5432 2>/dev/null || true)" ]; then
+# `docker port` prints nothing when no port is published (unlike
+# `docker compose port`, which prints ":0").
+if [ -z "$(docker port "$(docker compose ps -q postgres)")" ]; then
 	pass "postgres has no published port"
 else
 	fail "postgres has no published port" "port is published"
