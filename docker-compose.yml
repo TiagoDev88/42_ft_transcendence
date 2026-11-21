@@ -1,0 +1,141 @@
+# JUNO - evaluation / production-like stack.
+#   make            (recommended: creates .env first)
+#   docker compose up --build
+#
+# Topology (ADR-0004):
+#   browser --https/wss--> nginx --http--> web:3000 ----> postgres:5432
+#                                  \-----> realtime:4000
+# Only nginx publishes ports. Postgres and realtime are on an internal network
+# with no route to the internet; web also joins `edge` for outbound TMDB calls.
+
+name: juno
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  postgres:
+    image: postgres:18-trixie
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?run make env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make env}
+      POSTGRES_DB: ${POSTGRES_DB:?run make env}
+    volumes:
+      # Postgres 18+ images keep data under /var/lib/postgresql/<major>/docker:
+      # mount the parent directory (mounting .../data fails on 18+).
+      - pgdata:/var/lib/postgresql
+    networks:
+      - backend
+    # No published port: only services on `backend` can reach the database.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    logging: *logging
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: runner
+    image: juno-web:local
+    <<: *hardening
+    cap_drop: [ALL]
+    init: true
+    restart: unless-stopped
+    environment:
+      # Host = service name, not localhost. Secrets are hex (URL-safe).
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?run make env}
+      BETTER_AUTH_URL: ${PUBLIC_ORIGIN}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run make env}
+      TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+      - edge
+    healthcheck:
+      # node's built-in fetch: the slim image has no curl or wget.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *logging
+
+  realtime:
+    build:
+      context: .
+      dockerfile: apps/realtime/Dockerfile
+      target: runner
+    image: juno-realtime:local
+    <<: *hardening
+    cap_drop: [ALL]
+    init: true
+    restart: unless-stopped
+    environment:
+      PORT: "4000"
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?run make env}
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *logging
+
+  nginx:
+    build:
+      context: infra/nginx
+    image: juno-nginx:local
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+    volumes:
+      # Self-signed certificate generated on first start (never committed).
+      - certs:/etc/nginx/certs
+    depends_on:
+      web:
+        condition: service_healthy
+      realtime:
+        condition: service_healthy
+    networks:
+      - edge
+      - backend
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "https://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    logging: *logging
+
+networks:
+  # Published ports and outbound internet (TMDB).
+  edge: {}
+  # Service-to-service traffic only: no route to the outside world.
+  backend:
+    internal: true
+
+volumes:
+  pgdata: {}
+  certs: {}

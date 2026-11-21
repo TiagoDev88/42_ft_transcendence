@@ -1,0 +1,49 @@
+# JUNO - development override (hot reload). Used by `make dev`:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -V
+#
+# Same nginx, TLS and origin as evaluation mode, so cookies and wss:// behave
+# identically. Differences: source is bind-mounted, next dev / tsx watch.
+#
+# node_modules and .next are anonymous volumes so host files (other OS, other
+# arch) never leak into the container. `-V` recreates them from the freshly
+# built image, so a dependency change is picked up on the next `make dev`.
+#
+# File ownership: the containers run as DEV_UID:DEV_GID (default 1000:1000,
+# the usual first user on Linux). With rootless Docker use DEV_UID=0 DEV_GID=0
+# (container root = your host user).
+
+services:
+  web:
+    build:
+      target: dev
+    image: juno-web:dev
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    command: ["sh", "-c", "npm run build -w @juno/shared && npm run dev -w @juno/web -- --hostname 0.0.0.0"]
+    environment:
+      NODE_ENV: development
+      # Set to true if file changes are not detected (Docker Desktop on macOS/Windows).
+      WATCHPACK_POLLING: ${WATCHPACK_POLLING:-false}
+    volumes:
+      - ./:/repo
+      - /repo/node_modules
+      - /repo/apps/web/node_modules
+      - /repo/apps/web/.next
+      - /repo/packages/shared/node_modules
+    healthcheck:
+      # First request compiles the route: allow more time than in production.
+      start_period: 90s
+
+  realtime:
+    build:
+      target: dev
+    image: juno-realtime:dev
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./:/repo
+      - /repo/node_modules
+      - /repo/apps/realtime/node_modules
+      - /repo/packages/shared/node_modules
+    healthcheck:
+      start_period: 60s

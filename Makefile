@@ -1,0 +1,61 @@
+# JUNO - one-command deploy (subject: "a single command to run the project").
+#   make         create .env if missing, build and start everything
+#   make help    list the targets
+#
+# Every target is scoped to this Compose project (name: juno). Nothing here
+# touches other containers, images or volumes on the machine.
+
+COMPOSE      := docker compose
+COMPOSE_DEV  := $(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml
+-include .env
+HTTPS_PORT   ?= 8443
+PUBLIC_ORIGIN ?= https://localhost:$(HTTPS_PORT)
+
+.DEFAULT_GOAL := all
+.PHONY: all up down dev dev-down logs ps env config smoke clean re help check-docker
+
+all: up ## Build and start the stack (default)
+
+up: check-docker env ## Build and start in evaluation mode, wait until healthy
+	$(COMPOSE) up --build --detach --wait
+	@echo ""
+	@echo "JUNO is up: $(PUBLIC_ORIGIN)"
+	@echo "(self-signed certificate: accept the browser warning once; see docs/infra/README.md)"
+
+down: ## Stop and remove containers (data is kept)
+	$(COMPOSE) down --remove-orphans
+
+dev: check-docker env ## Start with hot reload (bind mounts, next dev, tsx watch)
+	$(COMPOSE_DEV) up --build --detach --wait --renew-anon-volumes
+	@echo ""
+	@echo "JUNO (dev) is up: $(PUBLIC_ORIGIN) - logs: make logs"
+
+dev-down: ## Stop the dev stack
+	$(COMPOSE_DEV) down --remove-orphans
+
+logs: ## Follow logs (one service: make logs s=web)
+	$(COMPOSE) logs --follow --tail=100 $(s)
+
+ps: ## Show services and health
+	$(COMPOSE) ps
+
+env: ## Create .env from .env.example (never overwrites; generates secrets)
+	@sh scripts/gen-env.sh
+
+config: check-docker env ## Validate docker-compose files and variables
+	$(COMPOSE) config --quiet && $(COMPOSE_DEV) config --quiet && echo "compose config OK"
+
+smoke: ## Run the end-to-end smoke test against the running stack
+	@sh scripts/smoke/e2e.sh
+
+clean: ## Stop and DELETE this project's volumes (database, certificate)
+	$(COMPOSE_DEV) down --volumes --remove-orphans
+
+re: clean all ## Full reset: clean, then start again
+
+check-docker:
+	@command -v docker >/dev/null 2>&1 || { echo "error: docker is not installed (https://docs.docker.com/engine/install/)"; exit 1; }
+	@docker compose version >/dev/null 2>&1 || { echo "error: the Docker Compose v2 plugin is missing ('docker compose', not 'docker-compose')"; exit 1; }
+
+help: ## List the targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'

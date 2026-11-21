@@ -1,0 +1,23 @@
+# Build context is the repo root (npm workspaces share one lockfile).
+# Keep it small and keep secrets out of every image layer.
+.git
+.github
+.env
+.env.*
+!.env.example
+**/*.pem
+**/*.key
+infra/certs
+
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/*.log
+
+docs
+*.md
+!apps/**/README.md
+docker-compose*.yml
+Makefile
