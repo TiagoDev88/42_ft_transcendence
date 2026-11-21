@@ -1,0 +1,21 @@
+{
+  "name": "juno",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JUNO - personal movie tracker with a real-time social layer (42 Porto ft_transcendence)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "build": "npm run build -w @juno/shared && npm run build -w @juno/realtime -w @juno/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run build -w @juno/shared && npm run typecheck --workspaces --if-present",
+    "dev:web": "npm run dev -w @juno/web",
+    "dev:realtime": "npm run dev -w @juno/realtime"
+  }
+}
