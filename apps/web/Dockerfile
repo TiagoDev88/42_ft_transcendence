@@ -25,8 +25,14 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 # --- dev: used with bind mounts; the source is not copied.
 FROM deps AS dev
 ENV NODE_ENV=development
-RUN chown -R node:node /repo
-USER node
+# Anonymous volumes (node_modules, .next) are initialised from these paths:
+# create them owned by the UID the dev container runs as (docker-compose.dev.yml),
+# otherwise Docker creates them as root and the app cannot write to them.
+ARG DEV_UID=1000
+ARG DEV_GID=1000
+RUN mkdir -p apps/web/.next apps/web/node_modules packages/shared/node_modules \
+    && chown -R "${DEV_UID}:${DEV_GID}" /repo
+USER ${DEV_UID}:${DEV_GID}
 EXPOSE 3000
 CMD ["sh", "-c", "npm run build -w @juno/shared && npm run dev -w @juno/web -- --hostname 0.0.0.0"]
 

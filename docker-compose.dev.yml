@@ -16,6 +16,9 @@ services:
   web:
     build:
       target: dev
+      args:
+        DEV_UID: ${DEV_UID:-1000}
+        DEV_GID: ${DEV_GID:-1000}
     image: juno-web:dev
     user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
     command: ["sh", "-c", "npm run build -w @juno/shared && npm run dev -w @juno/web -- --hostname 0.0.0.0"]
@@ -36,6 +39,9 @@ services:
   realtime:
     build:
       target: dev
+      args:
+        DEV_UID: ${DEV_UID:-1000}
+        DEV_GID: ${DEV_GID:-1000}
     image: juno-realtime:dev
     user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
     environment:
