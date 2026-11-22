@@ -15,7 +15,7 @@ We work in **weekly Sprints**, from **Sprint 0 to Sprint 5**. Every Sprint has o
 | **Sprint 0** | 9 Nov – 15 Nov | Exploration and organization |
 | **Sprint 1** | 16 Nov – 22 Nov | Complete the 14 MVP points and all mandatory requirements |
 | **Sprint 2** | 23 Nov – 29 Nov | (same goal) |
-| **Sprint 3** | 30 Nov – 6 Dec | (same goal). Checkpoint on 6 Dec: all 14 points demonstrable. One team member is absent from 2 to 5 Dec: reassign their tasks at the Sprint 3 planning |
+| **Sprint 3** | 30 Nov – 6 Dec | (same goal). Checkpoint on 6 Dec: all 14 points demonstrable. |
 | **Sprint 4** | 7 Dec – 13 Dec | The 5 BONUS points (only after the checkpoint) |
 | **Sprint 5** | 14 Dec – 20 Dec | 🛑 Code freeze: review, cross-testing and defense rehearsal only |
 
@@ -73,7 +73,7 @@ Module issue (label: module)           e.g. [Module] User interaction, 2 pts
 Mandatory Requirements (parent)        subject requirements that no module covers
  └─ Sub-issues                         e.g. "HTTPS on every backend connection"
 
-Product Base (parent)                  JUNO core: catalog, lists, episodes, ratings
+Product Base (parent)                  JUNO core: catalog, lists, ratings
  └─ Tasks
 ```
 
@@ -131,18 +131,8 @@ This is our assembly line. A card can only move to the next column when it meets
 
 To avoid seeing 50 cards at once, our GitHub Project has different views at the top:
 
-- **Backlog:** a table of tasks that have not started yet, grouped by Epic and ordered by Sprint. Use it to plan.
-- **Current Sprint:** the board with this week's tasks. **This is where you will spend 90% of your time.**
+- **Sprint Board:** the board with this week's tasks. **This is where you will spend 90% of your time.**
 - **Modules:** a table of module issues grouped by Epic, with points and progress. Used to track the 14 + 5 points.
 - **My Items:** shows ONLY the cards assigned to you. Ideal when you open GitHub and just want to focus on your own work.
-- **Roadmap** *(optional)*: the timeline by Sprint.
 
 ---
-
-## 8. Using AI
-
-The subject asks us to use AI to reduce repetitive tasks, but only with content we **fully understand and can take responsibility for**. At the evaluation, any of us may be asked to explain code or even make a small live change.
-
-- Reflect on the problem before prompting, and check and test everything AI generates.
-- Review AI-assisted work with a teammate.
-- The README must describe **how AI was used, for which tasks and which parts of the project**. Keep short notes as we go, so this is easy to write at the end.
