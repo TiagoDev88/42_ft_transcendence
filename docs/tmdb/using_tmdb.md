@@ -10,7 +10,7 @@ How JUNO uses The Movie Database (TMDB) as its external catalog: account and tok
 
 ## 1. The rule in one sentence
 
-> **TMDB owns the catalog; JUNO owns the user.** We search TMDB live, we store locally only the movies a user touches, and `tmdb_id` is the bridge. Every call to TMDB goes through our backend, except images, which are public.
+> **TMDB owns the catalog; JUNO owns the user.** We search TMDB live, we store locally only the movies a user touches, and `tmdbId` is the bridge. Every call to TMDB goes through our backend, except images, which are public.
 
 | Need | Where it runs |
 |---|---|
@@ -152,13 +152,15 @@ The user never sees these extra parameters: the frontend sends only `sort=recent
 
 ✅ Confirmed (scenario `details`, movie 27205 and the 10 newest movies):
 
-| `Title` column | TMDB field | Empty value seen in the PoC | Stored as |
+Our columns use camelCase; TMDB's fields keep TMDB's own names (snake_case), because that is what the API returns.
+
+| `Title` column (ours) | TMDB field | Empty value seen in the PoC | Stored as |
 |---|---|---|---|
-| `tmdb_id` | `id` | | |
+| `tmdbId` | `id` | | |
 | `name` | `title` | | |
-| `poster_path` | `poster_path` | `null` (3 of 10) | `null` |
-| `release_date` | `release_date` | `""` possible | `null` |
-| `runtime_minutes` | `runtime` | **`0`** (9 of 10) | `null` |
+| `posterPath` | `poster_path` | `null` (3 of 10) | `null` |
+| `releaseDate` | `release_date` | `""` possible | `null` |
+| `runtimeMinutes` | `runtime` | **`0`** (9 of 10) | `null` |
 | genres (`TitleGenre`) | `genres[].id` | `[]` (4 of 10) | No rows |
 
 Not stored, fetched when the movie page is shown: `overview`, `credits` (cast), `vote_average`.
@@ -280,9 +282,9 @@ Three layers, from the closest to the user to the farthest:
 
 The 30-day value is a proposal, not a rule from TMDB.
 
-`Title.last_synced_at` records when the local copy was made. Refreshing updates only the fields copied from TMDB. User data (lists, ratings) is never touched, because **user data is not a cache: it is the source of truth**.
+`Title.lastSyncedAt` records when the local copy was made. Refreshing updates only the fields copied from TMDB. User data (lists, ratings) is never touched, because **user data is not a cache: it is the source of truth**.
 
-**Refresh on demand only** (decided 2026-11-14): when someone opens a movie whose `last_synced_at` is older than 30 days. There is no periodic job: JUNO runs for about 6 weeks and the database is dropped after the evaluation (section 7), so no copy reaches the 6-month limit. If JUNO ever runs for months, add a job that refreshes the oldest `last_synced_at` first. Deleting old copies is not an option, because users' `Tracking` rows point to them.
+**Refresh on demand only** (decided 2026-11-14): when someone opens a movie whose `lastSyncedAt` is older than 30 days. There is no periodic job: JUNO runs for about 6 weeks and the database is dropped after the evaluation (section 7), so no copy reaches the 6-month limit. If JUNO ever runs for months, add a job that refreshes the oldest `lastSyncedAt` first. Deleting old copies is not an option, because users' `Tracking` rows point to them.
 
 **Movie removed from TMDB** (a refresh returns **404**): keep the local copy unchanged. Users' lists keep showing it; its movie page shows "Movie not found".
 
@@ -293,7 +295,7 @@ The 30-day value is a proposal, not a rule from TMDB.
 - Get `secure_base_url` and the sizes from `GET /configuration`, and cache the result for days. ✅ PoC: `https://image.tmdb.org/t/p/`.
 - URL = `secure_base_url` + size + `poster_path`, e.g. `https://image.tmdb.org/t/p/w342/abc.jpg`.
 - Pick the smallest size that fits: `w92`/`w154` for thumbnails, `w185`/`w342` for grids, `w500`/`w780` for movie pages. Avoid `original`.
-- Store **only `poster_path`** in the database, never the file or the full URL.
+- Store **only the path** in the database (`Title.posterPath`, copied from TMDB's `poster_path`), never the file or the full URL.
 - **`poster_path` can be `null`** (✅ PoC: 3 of the 10 newest movies). Show our own placeholder image. Requesting `.../w342null` gives a 404 and a console error, and the subject requires a clean Chrome console.
 - Always `https://`. An `http://` image on an HTTPS page is mixed content, and the browser warns or blocks it.
 - Next.js `<Image>` needs `image.tmdb.org` allowed in `next.config` (`images.remotePatterns`).
@@ -325,9 +327,9 @@ If TMDB is down, users can still see their lists, ratings, stats, friends, chat 
 
 See `docs/database/er_diagram_mvp.md`. In short:
 - Movies only: `Season`, `Episode`, `WatchedEpisode`, `EpisodeRating` and `Title.type` are removed.
-- `Title.tmdb_id` stays unique on its own.
-- Fields TMDB may leave empty are nullable: `poster_path`, `release_date`, `runtime_minutes` (TMDB's `0` is stored as `null`).
-- `vote_average` is removed: sorting by rating runs on TMDB.
+- `Title.tmdbId` stays unique on its own.
+- Fields TMDB may leave empty are nullable: `posterPath`, `releaseDate`, `runtimeMinutes` (TMDB's `0` is stored as `null`).
+- TMDB's `vote_average` is not stored: sorting by rating runs on TMDB.
 - `Genre` and `TitleGenre` stay: genre is the one filter on users' own lists.
 
 ---

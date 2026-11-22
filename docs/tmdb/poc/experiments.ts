@@ -134,11 +134,11 @@ async function sorts(): Promise<void> {
 // TMDB's empty values (0, "") become null, as the backend will do on upsert.
 function toTitle(raw: any) {
   return {
-    tmdb_id: raw.id,
+    tmdbId: raw.id,
     name: raw.title,
-    poster_path: raw.poster_path || null,
-    release_date: raw.release_date || null,
-    runtime_minutes: raw.runtime || null,
+    posterPath: raw.poster_path || null,
+    releaseDate: raw.release_date || null,
+    runtimeMinutes: raw.runtime || null,
     genres: raw.genres.map((g: any) => g.id),
   };
 }
