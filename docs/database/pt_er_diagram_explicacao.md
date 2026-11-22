@@ -1,8 +1,8 @@
-# Explicação do diagrama ER do JUNO (versão MVP, só filmes)
+# Explicação do diagrama ER do JUNO (MVP)
 
-> Documento de estudo, em português. Acompanha o `er_diagram_mvp.md` (v1, 9 tabelas).
+> Documento de estudo, em português. Acompanha o `er_diagram_mvp.md` (12 tabelas).
 > Cobre só o MVP: os 14 pontos, os requisitos obrigatórios e a base do produto. As tabelas dos bónus estão resumidas no fim.
-> Desde a v1, o JUNO acompanha **só filmes** (decisão da equipa, 2026-11-14). As tabelas de séries (`Season`, `Episode`, `WatchedEpisode`, `EpisodeRating`) saíram. A versão antiga está no histórico do git: `git show ee4bdc2:docs/database/er_diagram_mvp.md`.
+> O JUNO segue **só filmes**. O desenho junta as decisões da equipa: a PoC do TMDB (#33), o login com **Better Auth** (#34), as **API keys** (#35) e os nomes em **camelCase**. As razões estão na secção 9.
 
 ---
 
@@ -12,15 +12,16 @@
 Cada caixa é uma tabela. Cada linha dentro da caixa é uma coluna, e lê-se assim:
 
 ```
-int  user_id  FK  "UK with title_id"
-tipo  nome    chave  comentário
+string  userId  FK  "UK with titleId"
+tipo    nome    chave  comentário
 ```
 
-- **Tipos:** `int` (inteiro), `string` (texto), `date` (só a data), `datetime` (data e hora).
+- **Tipos:** `int` (inteiro), `string` (texto), `boolean` (verdadeiro/falso), `date` (só a data), `datetime` (data e hora).
 - **PK** (chave primária): identifica cada linha. Nunca se repete e nunca é nula.
-- **FK** (chave estrangeira): aponta para o `id` de outra tabela.
+- **FK** (chave estrangeira): aponta para o `id` de outra tabela. **Tem sempre o mesmo tipo** que o `id` para onde aponta.
 - **UK** (única): não se pode repetir. Quando o comentário diz "UK with X", é a combinação das duas colunas que não se pode repetir.
 - **"nullable"**: a coluna pode ficar vazia.
+- **Nomes em camelCase** (`userId`, `createdAt`): é a convenção do Prisma e do Better Auth. Assim, o diagrama usa os mesmos nomes que o código. Os **valores** guardados não mudam (`to_be_watched`, `pending`).
 
 ### As setinhas (notação "pé de galinha")
 Exemplo: `User ||..o{ Tracking`
@@ -34,7 +35,7 @@ Cada ponta lê-se do lado em que está:
 - Junto ao `User` está `||`: cada linha de `Tracking` pertence a **exatamente 1** utilizador.
 - Junto ao `Tracking` está `o{`: cada utilizador tem **0 ou muitas** linhas de `Tracking`.
 
-**Regra prática:** a tabela do lado do pé de galinha (`{`) é a que **guarda a FK**. Neste caso é `Tracking.user_id`.
+**Regra prática:** a tabela do lado do pé de galinha (`{`) é a que **guarda a FK**. Neste caso é `Tracking.userId`.
 
 O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em voz alta: "User tracks Tracking".
 
@@ -44,33 +45,93 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 - **Contínua (`--`)**: relação **identificadora**. A FK faz parte da PK da tabela filha. No JUNO só acontece em `TitleGenre`.
 - **Tracejada (`..`)**: relação **não identificadora**. A tabela filha tem o seu próprio `id`, e a FK é uma coluna normal. São todas as outras.
 
+### Os `id`: texto ou número?
+| Tabelas | Tipo do `id` | Exemplo |
+|---|---|---|
+| Do Better Auth: `User`, `Session`, `Account`, `Verification` | Texto (UUID) | `"3f2a9c1e-7b4d-..."` |
+| Nossas: `Friendship`, `Message`, `ApiKey`, `Title`, `Genre`, `Tracking`, `TitleRating` | Número (1, 2, 3…) | `7` |
+| Todas as FKs para o `User` (`userId`, `requesterId`, `addresseeId`, `senderId`, `receiverId`) | Texto, para bater com `User.id` | |
+
+Uma tabela pode misturar os dois: no `Tracking`, o `userId` é texto (aponta para o `User`) e o `titleId` é número (aponta para o `Title`).
+
+**Porque não obrigamos o Better Auth a usar números?** Existe uma opção para isso, mas o código do Better Auth continua a tratar o `id` como texto. Teríamos `"1"` no código e `1` na base de dados, com conversões espalhadas pelo projeto. Aceitar o que a biblioteca faz é mais simples e evita bugs. Vantagem extra: um UUID não deixa adivinhar outros perfis (`/users/43`) nem quantos utilizadores existem.
+
 ---
 
-## 2. Área de utilizadores
+## 2. Login e contas (tabelas do Better Auth 🔐)
 
-### `User`: as contas
+O **Better Auth** é a biblioteca de login escolhida pelo Tiago (#34). Trata do registo, do login, do logout e das sessões. **Traz as suas próprias tabelas**, que o comando `npx auth generate` escreve no nosso `schema.prisma`. A biblioteca decide as colunas; nós só acrescentamos campos ao `User`.
+
+Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, com o nosso `username` acrescentado.
+
+### `User`: as contas e o perfil
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | Número artificial (chave substituta) |
-| `username` | UK | Nome público, único |
+| `id` | PK | Texto (UUID), gerado pelo Better Auth |
+| `name` | | Nome a mostrar (ex.: "Maria Silva"). Obrigatório no Better Auth |
 | `email` | UK | Login, único |
-| `password_hash` | | Hash da senha, nunca a senha em si. Obrigatório no MVP |
-| `avatar_path` | | Caminho do ficheiro da imagem. Nulo = mostra o avatar default |
-| `created_at` | | Data de registo |
+| `emailVerified` | | Se o email foi confirmado. Fica sempre `false`: o JUNO não verifica emails |
+| `image` | | Caminho do avatar enviado. **Nullable**: nulo = mostra o avatar default |
+| `username` | UK | Nome público e único (ex.: "maria_s"). Vem do plugin `username` do Better Auth. O formulário de registo torna-o obrigatório |
+| `createdAt` | | Data de registo |
+| `updatedAt` | | Última alteração |
 
+- **Onde está a password?** **Não** está aqui. Fica no `Account` (ver abaixo).
 - **FKs:** nenhuma. É a tabela "pai" de quase tudo, e por isso quase todas as setas saem dela.
-- **Módulos:** Standard user management **(MVP)**, mais o requisito obrigatório de login com email e senha. Todos os outros módulos a usam.
+- **Módulos:** Standard user management **(MVP)** e o requisito obrigatório de login com email e password. Todos os outros módulos a usam.
+
+### `Session`: quem tem sessão iniciada
+| Coluna | Chave | O que é |
+|---|---|---|
+| `id` | PK | |
+| `userId` | FK → `User.id` | De quem é a sessão |
+| `token` | UK | O valor que vai no cookie do browser |
+| `expiresAt` | | Quando expira (7 dias, renovados a cada dia de uso) |
+| `ipAddress`, `userAgent` | | Nullable. De onde e com que browser |
+| `createdAt`, `updatedAt` | | |
+
+- Uma linha por browser com sessão iniciada. O **logout apaga a linha**, e a sessão acaba logo.
+- **Módulos:** login e logout (obrigatório). WebSockets **(MVP)**: quando um browser liga ao Socket.io, o serviço do Edgar confirma o cookie nesta tabela para saber quem é.
+
+### `Account`: como cada utilizador faz login
+| Coluna | Chave | O que é |
+|---|---|---|
+| `id` | PK | |
+| `userId` | FK → `User.id` | |
+| `providerId` | | A forma de login: `credential` (email e password), mais tarde `google` ou `42` |
+| `accountId` | | O id do utilizador nesse fornecedor |
+| `password` | | **Hash** da password (nunca a password). Só nas linhas `credential`; nulo nas outras |
+| `accessToken`, `refreshToken`, `idToken`, `scope`, `…ExpiresAt` | | Nullable. Só servem ao OAuth (bónus) |
+| `createdAt`, `updatedAt` | | |
+
+- **Porque é que a password não está no `User`?** Porque um utilizador pode ter várias formas de login: password e, mais tarde, Google. Cada forma é uma linha no `Account`. É por isso que o **bónus OAuth já não precisa de mudar o schema**.
+- **Módulos:** login com email e password (obrigatório). OAuth 2.0 (bónus).
+
+### `Verification`: códigos temporários
+| Coluna | Chave | O que é |
+|---|---|---|
+| `id` | PK | |
+| `identifier` | | A quem se destina o código (ex.: um email) |
+| `value` | | O código |
+| `expiresAt` | | Quando deixa de valer |
+| `createdAt`, `updatedAt` | | |
+
+- Serve, por exemplo, para recuperar a password. O Better Auth **exige** a tabela, mesmo que o JUNO não use essas funcionalidades no MVP.
+
+---
+
+## 3. Área social
 
 ### `Friendship`: pedidos e amizades
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | |
-| `requester_id` | FK → `User.id` | Quem enviou o pedido |
-| `addressee_id` | FK → `User.id` | Quem recebeu |
+| `id` | PK | Número |
+| `requesterId` | FK → `User.id` | Quem enviou o pedido (texto) |
+| `addresseeId` | FK → `User.id` | Quem recebeu (texto) |
 | `status` | | `pending`, `accepted` ou `declined` |
-| `created_at` | | |
+| `createdAt` | | |
 
-- **UK:** (`requester_id`, `addressee_id`). É a tabela de ligação de um relacionamento N:M do `User` consigo próprio (unário/recursivo).
+- **UK:** (`requesterId`, `addresseeId`). É a tabela de ligação de um relacionamento N:M do `User` consigo próprio (unário/recursivo).
 - **Setas:** `User ||..o{ Friendship` duas vezes ("requests" e "receives"), uma por cada FK.
 - **Módulos:** User interaction **(MVP)**, no sistema de amizade. Standard user management **(MVP)** também pede "add friends and see online status".
 - O estado "online" **não** fica na base de dados. É estado ao vivo, gerido pelos WebSockets.
@@ -78,49 +139,54 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 ### `Message`: o chat 1:1
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | |
-| `sender_id` | FK → `User.id` | Quem enviou |
-| `receiver_id` | FK → `User.id` | Quem recebe |
+| `id` | PK | Número |
+| `senderId` | FK → `User.id` | Quem enviou (texto) |
+| `receiverId` | FK → `User.id` | Quem recebe (texto) |
 | `content` | | Texto |
-| `created_at` | | Para ordenar a conversa |
+| `createdAt` | | Para ordenar a conversa |
 
 - Não há UK, porque podem existir mil mensagens entre as mesmas duas pessoas.
 - **Módulos:** User interaction **(MVP)**, no chat. A entrega instantânea é feita pelo WebSockets **(MVP)**.
 - A regra "só amigos podem conversar" fica no backend.
 
 ### `ApiKey`: chaves da API pública
+O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados do JUNO a partir de um programa (um script, o `curl`), **sem abrir o site**. É o que tu fizeste com o token do TMDB, mas ao contrário: aqui o JUNO é que dá a chave. Um programa não tem browser, logo não tem cookie de sessão; a chave é a forma de provar "sou a Maria".
+
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | |
-| `user_id` | FK → `User.id` | Dono da chave |
-| `key_hash` | UK | Hash da chave, nunca a chave em si |
-| `created_at` | | |
-| `revoked_at` | | Nulo = ativa; preenchida = revogada |
+| `id` | PK | Número |
+| `userId` | FK → `User.id` | Dono da chave. A API só mostra os dados **dessa** pessoa |
+| `name` | | Nome dado pelo utilizador (ex.: "script da folha de cálculo") |
+| `prefix` | | Primeiros caracteres (ex.: `juno_8f3k`), para reconhecer a chave na interface sem a mostrar toda |
+| `keyHash` | UK | **Hash** da chave, nunca a chave em si. Se a base for roubada, as chaves não servem para nada |
+| `createdAt` | | |
+| `lastUsedAt` | | Nullable. Ajuda a encontrar chaves esquecidas |
 
-- **Módulo:** Public API **(MVP)**.
-- O rate limiting (limite de pedidos) **não** fica aqui. Fica num contador em memória. É uma decisão em aberto.
-- **Atenção às rotas da API:** uma lista **não** é uma tabela com `id` próprio, é a coluna `status` do `Tracking`. As avaliações ficam em `TitleRating`. As rotas da Public API são decididas pelo Tiago (dono do módulo) e têm de bater com isto: identificam o filme pelo `tmdb_id` e a lista pelo `status`. Ver `docs/planning/product_features.md`.
+- **Revogar uma chave = apagar a linha.** No pedido seguinte, o hash não é encontrado e a resposta é 401. É mais simples do que uma coluna `revokedAt`, que obrigaria cada pedido a verificar "existe **e** não está revogada?".
+- A chave completa só é mostrada **uma vez**, quando é criada.
+- O rate limit (60 pedidos por minuto por chave) **não** fica aqui: é um contador em memória (#35).
+- **Módulo:** Public API **(MVP)**. Quando o script pede "as minhas listas", o Tiago chama os **teus services** (`tracking`, `ratings`), os mesmos que o site usa.
 
 ---
 
-## 3. Área do catálogo (a cópia mínima do TMDB)
+## 4. Área do catálogo (a cópia mínima do TMDB)
 
 **Ideia principal:** o TMDB é dono do catálogo; o JUNO é dono do utilizador. Pesquisar e explorar o catálogo inteiro faz-se **no TMDB, em direto** (`docs/tmdb/using_tmdb.md`). Na base local só guardamos os filmes com que algum utilizador interagiu (adicionou a uma lista ou avaliou). Precisamos dessas linhas porque o `Tracking` e o `TitleRating` têm FKs para elas.
 
 ### `Title`: os filmes
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | O nosso id interno |
-| `tmdb_id` | UK | A "ponte" para o TMDB. Garante que o mesmo filme não entra duas vezes |
+| `id` | PK | O nosso id interno (número) |
+| `tmdbId` | UK | A "ponte" para o TMDB. Garante que o mesmo filme não entra duas vezes |
 | `name` | | Título |
-| `poster_path` | | Caminho da imagem no TMDB. **Nullable**: há filmes sem poster, e o frontend mostra uma imagem default |
-| `release_date` | | Data de estreia. **Nullable**: filmes anunciados podem não ter data |
-| `runtime_minutes` | | Duração, para as estatísticas. **Nullable**: quando não sabe, o TMDB envia `0`, e nós guardamos `null` |
-| `last_synced_at` | | Última atualização a partir do TMDB. Os termos do TMDB proíbem guardar dados mais de 6 meses |
+| `posterPath` | | Caminho da imagem no TMDB. **Nullable**: há filmes sem poster, e o frontend mostra uma imagem default |
+| `releaseDate` | | Data de estreia. **Nullable**: filmes anunciados podem não ter data |
+| `runtimeMinutes` | | Duração, para as estatísticas. **Nullable**: quando não sabe, o TMDB envia `0`, e nós guardamos `null` |
+| `lastSyncedAt` | | Última atualização a partir do TMDB. Os termos do TMDB proíbem guardar dados mais de 6 meses |
 
 - **FKs:** nenhuma. É pai de `Tracking`, `TitleRating` e `TitleGenre`.
-- **Porque não há `type`?** Só há filmes. Com séries, o mesmo `tmdb_id` podia ser um filme e uma série, e era preciso a coluna `type`.
-- **Porque não há `vote_average`?** Ordenar o catálogo por nota faz-se no TMDB. A página do filme mostra a nota que vem do TMDB naquele momento.
+- **Porque não há `type`?** Só há filmes. Com séries, o mesmo `tmdbId` podia ser um filme e uma série, e era preciso a coluna `type`.
+- **Porque não há `voteAverage`?** Ordenar o catálogo por nota faz-se no TMDB. A página do filme mostra a nota que vem do TMDB naquele momento.
 - **Porque é que `0` vira `null`?** Se guardássemos `0`, o "tempo total visto" das estatísticas ficaria errado sem ninguém dar por isso. `null` quer dizer "não sei", e as somas ignoram-no.
 - **Módulos:** Product base (páginas de filme, listas).
 
@@ -128,7 +194,7 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | |
-| `tmdb_id` | UK | Id do género no TMDB (ex.: 35 = Comedy) |
+| `tmdbId` | UK | Id do género no TMDB (ex.: 35 = Comedy) |
 | `name` | | Ex.: "Comedy" |
 
 - O TMDB tem 19 géneros de filmes.
@@ -137,8 +203,8 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 ### `TitleGenre`: que géneros tem cada filme
 | Coluna | Chave | O que é |
 |---|---|---|
-| `title_id` | PK, FK → `Title.id` | |
-| `genre_id` | PK, FK → `Genre.id` | |
+| `titleId` | PK, FK → `Title.id` | |
+| `genreId` | PK, FK → `Genre.id` | |
 
 - **PK composta** pelas duas colunas. É uma tabela de ligação pura, igual à `Bandas_TiposDeMusica` do exercício do curso.
 - **Setas:** `Title ||--o{ TitleGenre` e `Genre ||--o{ TitleGenre`, ambas contínuas (relação identificadora). Juntas, formam o N:M entre `Title` e `Genre`.
@@ -147,63 +213,76 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 
 ---
 
-## 4. Área da atividade do utilizador
+## 5. Área da atividade do utilizador
 
 ### `Tracking`: as 4 listas
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | |
-| `user_id` | FK → `User.id` | |
-| `title_id` | FK → `Title.id` | |
+| `id` | PK | Número |
+| `userId` | FK → `User.id` | Texto |
+| `titleId` | FK → `Title.id` | Número |
 | `status` | | `to_be_watched`, `watching`, `watched` ou `dropped` |
-| `watched_at` | | A **última** vez que o filme foi marcado como visto (nulo nos outros casos). Alimenta as estatísticas |
-| `updated_at` | | |
+| `watchedAt` | | A **última** vez que o filme foi marcado como visto (nulo nos outros casos). Alimenta as estatísticas |
+| `updatedAt` | | |
 
-- **UK:** (`user_id`, `title_id`). Um filme só pode estar numa lista de cada vez.
+- **UK:** (`userId`, `titleId`). Um filme só pode estar numa lista de cada vez.
 - É a tabela de ligação do N:M `User ↔ Title`, com atributos próprios (como a `Matriculas` com `Nota`, no curso).
 - **Módulos:** Product base (as listas). Advanced search **(MVP)**: filtrar as minhas listas por género (`Tracking` → `Title` → `TitleGenre`). Public API **(MVP)**: ler listas, adicionar e remover. WebSockets **(MVP)**: o feed ao vivo ("a Maria viu o *Inception*").
-- `TitleGenre` usa PK composta; `Tracking` usa `id` + UK composta. As duas são válidas. Usa-se `id` quando é preciso referir uma linha concreta (por exemplo, num evento do feed ou num log). As rotas não precisam dele: identificam o filme pelo `tmdb_id`, e o utilizador vem da sessão.
+- `TitleGenre` usa PK composta; `Tracking` usa `id` + UK composta. As duas são válidas. Usa-se `id` quando é preciso referir uma linha concreta (por exemplo, num evento do feed ou num log). As rotas não precisam dele: identificam o filme pelo `tmdbId`, e o utilizador vem da sessão ou da API key.
 
 ### `TitleRating`: avaliações
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | |
-| `user_id` | FK → `User.id` | |
-| `title_id` | FK → `Title.id` | O filme avaliado |
-| `value` | | A nota: inteiro de **1 a 5** (estrelas, sem meias) |
-| `created_at` | | |
+| `id` | PK | Número |
+| `userId` | FK → `User.id` | Texto |
+| `titleId` | FK → `Title.id` | O filme avaliado |
+| `value` | | A nota: inteiro de **1 a 5** (estrelas, sem meias). Validado com Zod |
+| `createdAt` | | |
 
-- **UK:** (`user_id`, `title_id`). Uma avaliação por pessoa e por filme.
+- **UK:** (`userId`, `titleId`). Uma avaliação por pessoa e por filme.
 - **Porque não fica no `Tracking`?** A avaliação tem a sua própria data e o seu próprio evento no feed, e pode ser apagada sem tirar o filme da lista. Em tabelas separadas, cada coisa muda sem mexer na outra.
 - **Módulos:** Product base. Public API **(MVP)**: "update rating". WebSockets **(MVP)**: feed.
 
 ---
 
-## 5. Resumo por módulo (MVP)
+## 6. Apagar dados (`onDelete`)
+
+| Quando se apaga… | O que acontece | No Prisma |
+|---|---|---|
+| Um `User` | Saem também as `Session`, os `Account`, o `Tracking`, o `TitleRating`, as `ApiKey`, as `Friendship` e as `Message` dele | `onDelete: Cascade` (o Better Auth já gera assim as `Session` e os `Account`) |
+| Um `Title` que está em listas ou avaliações | A base de dados recusa | Nada a escrever (`Restrict` por omissão) |
+| Um `Title` sem listas nem avaliações | Sai, e as linhas do `TitleGenre` saem com ele | `onDelete: Cascade` no `TitleGenre` |
+
+**A regra por trás:** `Cascade` quando a linha filha **pertence** à linha pai e não faz sentido sem ela (os dados de um utilizador). `Restrict` quando a linha filha pertence a **outra pessoa** e não pode desaparecer por arrasto (as listas de toda a gente que apontam para um filme).
+
+---
+
+## 7. Resumo por módulo (MVP)
 
 | Módulo | Lista | Tabelas |
 |---|---|---|
 | Product base | Obrigatório | Title, Tracking, TitleRating |
+| Login com email e password | Obrigatório | User, Account, Session (Better Auth) |
 | Next.js | MVP | nenhuma própria |
-| ORM (Prisma) | MVP | **todas**: o módulo é o schema inteiro |
+| ORM (Prisma) | MVP | **todas**: o módulo é o schema inteiro, incluindo as do Better Auth |
 | Standard user management | MVP | User, Friendship |
 | Advanced search | MVP | Genre, TitleGenre, Tracking (as minhas listas). O catálogo é pesquisado no TMDB |
 | User interaction | MVP | Friendship, Message |
-| WebSockets | MVP | nenhuma própria. Lê Message, Tracking e TitleRating; o "online" fica em memória |
-| Public API | MVP | ApiKey (+ lê Tracking e TitleRating) |
+| WebSockets | MVP | nenhuma própria. Lê Session (quem liga), Message, Tracking e TitleRating; o "online" fica em memória |
+| Public API | MVP | ApiKey (+ lê Tracking e TitleRating através dos services) |
 | Monitoring | MVP | nenhuma: o Prometheus tem o seu próprio armazenamento |
 
 ---
 
-## 6. E os bónus?
+## 8. E os bónus?
 
-O JUNO não tem utilizadores reais, por isso a base pode ser recriada do zero (`prisma migrate reset`) e populada de novo pelo seed quando os bónus entrarem. Tudo pode ser acrescentado no sprint dos bónus:
+O JUNO não tem utilizadores reais, por isso a base pode ser recriada do zero (`prisma migrate reset`) e populada de novo pelo seed quando os bónus entrarem.
 
 | Módulo bónus | O que muda |
 |---|---|
-| OAuth 2.0 | Tabela nova `ExternalAccount`. `password_hash` passa a nullable |
+| OAuth 2.0 | **Nada.** Um login com Google ou 42 é uma linha nova no `Account`. A `password` já é nullable |
 | Notification system | Tabela nova `Notification`. O emissor de eventos fica no código do MVP |
-| Activity dashboard | Nenhuma tabela nova. Lê `Tracking.watched_at`, `Title.runtime_minutes`, `Genre` e `TitleRating`. Precisa de dados de seed espalhados por várias semanas |
+| Activity dashboard | Nenhuma tabela nova. Lê `Tracking.watchedAt`, `Title.runtimeMinutes`, `Genre` e `TitleRating`. Precisa de dados de seed espalhados por várias semanas |
 | Health check | Nenhuma tabela. Faz backup desta base |
 | Design system | Nada |
 
@@ -211,20 +290,34 @@ O JUNO não tem utilizadores reais, por isso a base pode ser recriada do zero (`
 
 ---
 
-## 7. Perguntas em aberto
+## 9. Decisões e perguntas em aberto
 
-A lista completa está no `er_diagram_mvp.md`. Ainda por decidir:
+### As decisões e porquê
 
-1. **Amizade nos dois sentidos:** se o João pede a Maria e a Maria pede o João, como evitamos duas linhas com os papéis trocados?
-2. **"Só amigos podem conversar":** é uma regra do backend, não da base de dados.
+Escolhemos sempre a opção mais simples que cumpre os requisitos dos módulos.
 
-Já respondidas na v1: a pesquisa do catálogo corre no TMDB (pergunta 8); o `vote_average` saiu (pergunta 5); a tabela `Season` saiu (pergunta 6); os dados do TMDB são atualizados antes dos 6 meses (pergunta 7).
-
-Decididas depois, escolhendo sempre a opção mais simples que cumpre os requisitos dos módulos:
-
-| Pergunta | Decisão | Porquê é a mais simples |
+| Tema | Decisão | Porquê é a mais simples |
 |---|---|---|
-| 3. Escala das avaliações | Inteiro de **1 a 5** (estrelas, sem meias) | Um `int` e uma validação `1 ≤ valor ≤ 5`. Meias estrelas obrigavam a `float` ou a guardar o dobro |
-| 4. Rever um filme | **Não se regista.** Marcar outra vez como visto só atualiza o `watched_at` | Não precisa de tabela nova. A UK (`user_id`, `title_id`) continua a valer |
-| 9. Filme removido do TMDB (404) | **Mantém-se a cópia local, sem mudar nada.** As listas continuam a mostrá-lo; a página do filme mostra "Movie not found" | Nenhuma coluna nova, nenhum caso especial no código |
-| 10. Job de atualização | **Só a pedido, sem job periódico.** Atualiza-se quando alguém abre o filme e a cópia tem mais de 30 dias | O JUNO vive cerca de 6 semanas e a base é apagada depois da avaliação (termos, secção 1.D). Nenhuma cópia chega aos 6 meses. Dono: Core Backend |
+| Catálogo | O TMDB é dono do catálogo; a base só guarda os filmes com que alguém interagiu | Pesquisar e explorar corre no TMDB (#33). O `Tracking` e o `TitleRating` precisam de uma linha local para as FKs |
+| Só filmes | Sem séries: nem coluna `type`, nem tabela `Season` | Menos tabelas e menos casos no código |
+| Sessões (#34) | Better Auth, com as tabelas `User`, `Session`, `Account` e `Verification` | Login, logout, sessões e o futuro OAuth vêm prontos. O logout acaba mesmo com a sessão |
+| Password | Fica no `Account.password`, não no `User` | Cada forma de login é uma linha no `Account`; o OAuth não muda o schema |
+| API keys (#35) | Tabela `ApiKey` nossa; revogar = apagar a linha | Cada pedido só verifica se o hash existe |
+| Tipos de `id` | Texto nas tabelas do Better Auth e nas FKs para o `User`; números nas nossas | Não lutamos contra a biblioteca |
+| Nomes | camelCase em tabelas e colunas | Uma só convenção, igual ao código |
+| Perfil | `username`, `name`, `image`. Sem `bio` | O mínimo que o módulo pede; acrescentar depois é fácil |
+| Escala das avaliações | Inteiro de **1 a 5** (estrelas, sem meias) | Um `int` e uma validação `1 ≤ valor ≤ 5` |
+| Rever um filme | **Não se regista.** Marcar outra vez como visto só atualiza o `watchedAt` | Não precisa de tabela nova |
+| `vote_average` do TMDB | Não se guarda | Ordenar por nota corre no TMDB |
+| Pesquisa do catálogo | No TMDB (`/search/movie` e `/discover/movie`). Na base, só as listas do utilizador, filtradas por género | Não copiamos o catálogo inteiro |
+| Filme removido do TMDB (404) | **Mantém-se a cópia local, sem mudar nada** | Nenhuma coluna nova, nenhum caso especial no código |
+| Atualização dos dados | **Só a pedido**, quando alguém abre o filme e a cópia tem mais de 30 dias. Nada fica guardado mais de 6 meses | O JUNO vive cerca de 6 semanas; nenhuma cópia chega aos 6 meses, e não há job periódico |
+
+Também rejeitámos: forçar `id` numéricos no Better Auth, usar o plugin de API keys do Better Auth (o Tiago tem de explicar as chaves na avaliação) e mudar o nome de `Title` para `Movie`.
+
+### Ainda em aberto
+
+Por fechar com o Edgar (módulo User interaction):
+
+1. **Amizade nos dois sentidos:** se o João pede a Maria e a Maria pede o João, como evitamos duas linhas com os papéis trocados? Proposta: antes de criar um pedido, o backend procura uma linha nos **dois** sentidos; se já houver um pedido pendente ao contrário, aceita-o em vez de criar outro.
+2. **"Só amigos podem conversar":** é uma regra do backend, verificada em cada mensagem. A base de dados não a consegue impor.
