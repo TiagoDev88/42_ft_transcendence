@@ -4,7 +4,7 @@ How JUNO uses The Movie Database (TMDB) as its external catalog: account and tok
 
 > **Status:** draft for team review (issue #33). **JUNO tracks movies only** (team decision, 2026-11-14). Facts taken from TMDB's official pages are linked in [Sources](#14-sources). Facts marked ✅ were confirmed by the experiments in `docs/tmdb/poc/experiments.ts` on 2026-11-14.
 >
-> For the concepts behind this page (HTTP, HTTPS, tokens, rate limits, caching), see `docs/tmdb/api_101.md`. Database changes are in `docs/database/er_diagram_mvp.md`.
+> For the concepts behind this page (HTTP, HTTPS, tokens, rate limits, caching), see `docs/tmdb/api_101.md`. The database design is in `docs/database/er_diagram_mvp.md`.
 
 ---
 
@@ -16,7 +16,7 @@ How JUNO uses The Movie Database (TMDB) as its external catalog: account and tok
 |---|---|
 | Search and explore the **whole catalog** | TMDB, live, through our backend (short cache) |
 | Movie page (overview, cast) | TMDB, live, through our backend |
-| Lists, ratings, feed, stats, Public API | Our database only |
+| Reading lists, ratings, feed, stats (website and Public API) | Our database only |
 | Filter **my lists** by genre | Our database only (`TitleGenre`) |
 | Local copy of `Title` and its genres | Created or refreshed (upsert) when a user adds a movie to a list or rates it |
 | Posters | Browser loads them directly from TMDB's image CDN |
@@ -326,11 +326,11 @@ If TMDB is down, users can still see their lists, ratings, stats, friends, chat 
 ## 12. Database impact
 
 See `docs/database/er_diagram_mvp.md`. In short:
-- Movies only: `Season`, `Episode`, `WatchedEpisode`, `EpisodeRating` and `Title.type` are removed.
-- `Title.tmdbId` stays unique on its own.
+- Movies only: no tables for series or episodes, and no `Title.type` column.
+- `Title.tmdbId` is unique on its own.
 - Fields TMDB may leave empty are nullable: `posterPath`, `releaseDate`, `runtimeMinutes` (TMDB's `0` is stored as `null`).
 - TMDB's `vote_average` is not stored: sorting by rating runs on TMDB.
-- `Genre` and `TitleGenre` stay: genre is the one filter on users' own lists.
+- `Genre` and `TitleGenre` store each movie's genres: genre is the one filter on users' own lists.
 
 ---
 
