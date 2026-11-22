@@ -1,0 +1,136 @@
+#!/bin/sh
+# End-to-end smoke test of a running stack (`make` first). Used by CI and
+# runnable locally with `make smoke`. Checks, in order:
+#   HTTP->HTTPS redirect, TLS policy, web health + DB readiness, blocked
+#   internal routes, wss:// with Origin check, network isolation, and data
+#   persistence across `docker compose down` / `up`.
+#
+# Requires: docker compose and curl. No Node.js on the host.
+set -eu
+
+[ -f .env ] || { echo "e2e: .env missing (run make env)" >&2; exit 1; }
+
+# Read one key from .env without sourcing it (sourcing would execute it as
+# shell code).
+env_get() {
+	sed -n "s/^$1=//p" .env | tail -n 1
+}
+
+HTTPS_PORT="$(env_get HTTPS_PORT)"
+HTTP_PORT="$(env_get HTTP_PORT)"
+PUBLIC_ORIGIN="$(env_get PUBLIC_ORIGIN)"
+HTTPS="https://localhost:${HTTPS_PORT}"
+HTTP="http://localhost:${HTTP_PORT}"
+CA="$(mktemp)"
+trap 'rm -f "$CA"' EXIT
+failures=0
+
+pass() { printf '  ok    %s\n' "$1"; }
+fail() { printf '  FAIL  %s (%s)\n' "$1" "$2"; failures=$((failures + 1)); }
+
+expect_code() { # name expected url [curl args...]
+	name="$1"; expected="$2"; url="$3"; shift 3
+	code="$(curl -s -o /dev/null -w '%{http_code}' --cacert "$CA" "$@" "$url" || true)"
+	if [ "$code" = "$expected" ]; then pass "$name"; else fail "$name" "got $code, want $expected"; fi
+}
+
+# The credentials come from the container's own environment, not from the host.
+psql_q() {
+	docker compose exec -T postgres sh -c 'psql -qtA -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"
+}
+
+# WebSocket handshake through nginx. Prints the HTTP status, then the first
+# bytes the server sent (the Engine.IO "open" packet after a 101). The key is
+# the RFC 6455 sample nonce. A 101 never ends on its own: --max-time closes it.
+ws_handshake() { # origin
+	_ws_out="$(mktemp)"
+	_ws_code="$(curl -s --http1.1 --cacert "$CA" --max-time 3 -o "$_ws_out" -w '%{http_code}' \
+		-H "Origin: $1" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+		-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+		"$HTTPS/socket.io/?EIO=4&transport=websocket" || true)"
+	printf '%s %s' "$_ws_code" "$(head -c 64 "$_ws_out" | tr -cd '[:print:]')"
+	rm -f "$_ws_out"
+}
+
+# The persistence check restarts the stack with `docker compose up`, which
+# would silently replace a `make dev` stack with the evaluation one.
+case "$(docker compose ps --format '{{.Image}}' web 2>/dev/null)" in
+	*:dev) echo "e2e: the dev stack is running; run 'make dev-down && make' first" >&2; exit 1 ;;
+	"") echo "e2e: the stack is not running; run 'make' first" >&2; exit 1 ;;
+esac
+
+# Trust only the project's own certificate: no -k anywhere.
+docker compose cp nginx:/etc/nginx/certs/cert.pem "$CA" >/dev/null
+
+echo "Edge and TLS"
+location="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$HTTP/some/path?x=1" || true)"
+case "$location" in
+	"301 ${PUBLIC_ORIGIN}/some/path?x=1") pass "http redirects to PUBLIC_ORIGIN (path and query kept)" ;;
+	*) fail "http redirects to PUBLIC_ORIGIN" "$location" ;;
+esac
+location="$(curl -s -o /dev/null -w '%{redirect_url}' -H 'Host: evil.example' "$HTTP/" || true)"
+case "$location" in
+	"${PUBLIC_ORIGIN}/") pass "forged Host header does not change the redirect" ;;
+	*) fail "forged Host header does not change the redirect" "$location" ;;
+esac
+# OpenSSL 3 clients refuse TLS 1.1 by default, so without SECLEVEL=0 this
+# check would pass even against a server that accepts TLS 1.1.
+if curl -s -o /dev/null --cacert "$CA" --tls-max 1.1 --ciphers 'DEFAULT:@SECLEVEL=0' "$HTTPS/" 2>/dev/null; then
+	fail "TLS 1.1 rejected" "handshake succeeded"
+else
+	pass "TLS 1.1 rejected"
+fi
+expect_code "certificate valid for localhost (verified, no -k)" 200 "$HTTPS/nginx-health"
+
+echo "Web"
+expect_code "GET / (Next.js page)" 200 "$HTTPS/"
+expect_code "GET /api/health (liveness)" 200 "$HTTPS/api/health"
+expect_code "GET /api/health/ready (database reachable)" 200 "$HTTPS/api/health/ready"
+expect_code "/api/metrics blocked at the edge" 404 "$HTTPS/api/metrics"
+expect_code "/internal/* blocked at the edge" 404 "$HTTPS/internal/events" -X POST
+
+echo "Realtime (wss://)"
+result="$(ws_handshake "$PUBLIC_ORIGIN")"
+case "$result" in
+	"101 "*'0{"sid"'*) pass "wss:// upgrade with PUBLIC_ORIGIN reaches Socket.io" ;;
+	*) fail "wss:// upgrade with PUBLIC_ORIGIN reaches Socket.io" "$result" ;;
+esac
+result="$(ws_handshake "https://evil.example")"
+case "$result" in
+	"400 "*) pass "wss:// upgrade from a foreign Origin is rejected" ;;
+	*) fail "wss:// upgrade from a foreign Origin is rejected" "$result" ;;
+esac
+
+echo "Isolation"
+# `docker port` prints nothing when no port is published (unlike
+# `docker compose port`, which prints ":0").
+if [ -z "$(docker port "$(docker compose ps -q postgres)")" ]; then
+	pass "postgres has no published port"
+else
+	fail "postgres has no published port" "port is published"
+fi
+if docker compose exec -T realtime node -e "fetch('https://registry.npmjs.org',{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(0),()=>process.exit(1))"; then
+	fail "realtime has no internet access (internal network)" "request succeeded"
+else
+	pass "realtime has no internet access (internal network)"
+fi
+
+echo "Persistence"
+marker="smoke-$(date +%s)"
+psql_q "CREATE TABLE IF NOT EXISTS _smoke_persistence (marker text); INSERT INTO _smoke_persistence VALUES ('$marker');"
+docker compose down >/dev/null 2>&1
+docker compose up --detach --wait >/dev/null 2>&1
+if [ "$(psql_q "SELECT count(*) FROM _smoke_persistence WHERE marker = '$marker';")" = "1" ]; then
+	pass "data survives docker compose down + up"
+else
+	fail "data survives docker compose down + up" "row not found"
+fi
+psql_q "DROP TABLE _smoke_persistence;"
+
+echo ""
+if [ "$failures" -eq 0 ]; then
+	echo "e2e: all checks passed"
+else
+	echo "e2e: $failures check(s) failed" >&2
+	exit 1
+fi
