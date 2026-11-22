@@ -153,7 +153,7 @@ Use the body to explain **why**, when it is not obvious. Reference the task in a
 feat(db): add unique constraint on tracking
 
 A user could add the same title to two lists at once.
-The pair (user_id, title_id) is now unique, so each title
+The pair (userId, titleId) is now unique, so each title
 has exactly one status per user.
 
 Refs #23
