@@ -30,7 +30,7 @@ This document details the technical focus of each team member over the 6 weeks. 
 
 | Member | Focus |
 |---|---|
-| **Gabriela** | Prisma schema and migrations (users with optional password and external accounts table, titles, lists, episodes with watched date and time). Start the TMDB integration. README skeleton in English. |
+| **Gabriela** | Prisma schema and migrations: Better Auth's tables (users, sessions, accounts) plus movies and genres, lists with watched date and time, ratings, friendships, messages and API keys. See `docs/database/er_diagram_mvp.md`. Start the TMDB integration. README skeleton in English. |
 | **Bruna** | Next.js base structure, CSS framework, responsive base layout (navbar, sidebar, footer). Login and registration screens. Start the shared components. |
 | **Tiago** | Email and password registration and login with hashed, salted passwords. Sessions and protected routes. Shared input validation base. |
 | **Edgar** | Socket.io microservice running in Docker, validating the session. Presence groundwork. Agree the friendship and message tables with Gabriela. |
@@ -43,8 +43,8 @@ This document details the technical focus of each team member over the 6 weeks. 
 
 | Member | Focus |
 |---|---|
-| **Gabriela** | Product Base: title data, the four status lists, episode tracking, ratings. Route handlers for them. |
-| **Bruna** | Title pages, list screens, episode checklist, rating controls. Profile screens. |
+| **Gabriela** | Product Base: movie data, the four status lists, ratings. Route handlers for them. |
+| **Bruna** | Movie pages, list screens, rating controls. Profile screens. |
 | **Tiago** | Standard user management: profile editing, avatar upload (validated, stored in a volume), profile page logic. |
 | **Edgar** | WebSockets: presence, live activity feed, automatic reconnection. User interaction: friends system and chat. Build the single place that emits events. |
 | **Gabriel** | Prometheus base and service metrics wiring. Docker networking so Next.js and the Socket.io service talk without breaks. |
@@ -72,7 +72,7 @@ Can all 14 points be demonstrated, following each module's demo script? If not, 
 
 | Member | Focus |
 |---|---|
-| **Gabriela** | Support the bonus modules with data (watched episodes for the dashboard, notifications table). Review the README so far. Cover for whichever module is behind. |
+| **Gabriela** | Support the bonus modules with data (watched movies for the dashboard, notifications table). Review the README so far. Cover for whichever module is behind. |
 | **Bruna** | Custom design system (palette, typography, icons, at least 10 documented reusable components). Screens for OAuth, notifications and the dashboard. |
 | **Tiago** | OAuth 2.0 (Google and/or 42). |
 | **Edgar** | Notification system (plugged into the single events place, covering creation, update and deletion actions). |
