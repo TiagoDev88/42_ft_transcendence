@@ -1,6 +1,6 @@
 # 🎬 JUNO Features (what the user can do)
 
-JUNO is a **movie** tracking platform inspired by TV Time (working name: JUNO). Series are out of scope (team decision, 2026-11-14; see section 5). This document describes what a **user** can do in the platform, for the 14 MVP points and the 5 BONUS points.
+JUNO is a **movie** tracking platform inspired by TV Time (working name: JUNO). This document describes what a **user** can do in the platform, for the 14 MVP points and the 5 BONUS points.
 
 For who builds what, see `modules_per_epic.md`. For when, see `epics_by_sprint.md`. The subject's exact criteria for each module live in its GitHub module issue.
 
@@ -61,9 +61,10 @@ When a movie moves to *watched*, the date and time are saved, so the personal st
 ## 3. MVP features (14 points)
 
 ### 3.1 Account and profile *(Standard user management, 2 pts)*
-- Edit my profile information.
+- My profile has three fields: a **username** (unique, public, chosen at sign-up), a **display name**, and an **avatar**.
+- Edit my username and display name.
 - Upload an avatar. If I do not, a default avatar is shown.
-- Have a profile page that shows my information.
+- Have a profile page that shows my username, display name, avatar and lists.
 - Add other users as friends and see whether they are online.
 
 ### 3.2 Search *(Advanced search, 1 pt)*
@@ -98,7 +99,7 @@ Two pages, because TMDB cannot combine text with filters (confirmed by the TMDB 
 
 ### 3.5 Developer API *(Public API, 2 pts)*
 For users who want to use their JUNO data from their own tools.
-- Get a personal **API key** and revoke it.
+- Get a personal **API key**, give it a name, see it **only once** when it is created, and revoke it (it stops working right away).
 - Use the API to **read** my lists, **add** a movie to a list, **update** a rating and **remove** a movie from a list.
 - Read the **API documentation**.
 - Requests are limited per key, and going over the limit returns a clear error.
