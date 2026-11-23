@@ -1,0 +1,237 @@
+# JUNO infrastructure: developer guide
+
+How to run JUNO locally, what runs where, and what to do when something breaks.
+Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #71 (parent #57).
+Architecture decisions: `docs/architecture/adr/` (ADR-0001 to 0006, proposed in #122).
+
+---
+
+## 1. Prerequisites
+
+| Tool | Version | Check |
+|---|---|---|
+| Docker Engine | 24+ | `docker version` |
+| Docker Compose **v2 plugin** | 2.20+ | `docker compose version` (with a space) |
+| GNU make | any | `make --version` |
+| curl (for `make smoke`) | any | `curl --version` |
+| Node.js (only for running lint/build outside Docker) | 26 (see `.nvmrc`) | `node -v` |
+
+**Debian 13 and Ubuntu:** install Docker from the [official Docker apt repository](https://docs.docker.com/engine/install/).
+On Ubuntu, avoid the **snap** package: its confinement breaks bind mounts outside `$HOME`, which `make dev` relies on.
+
+**Rootless Docker** (common on shared machines such as the 42 clusters) cannot publish ports below 1024.
+That is why the defaults are `HTTPS_PORT=8443` and `HTTP_PORT=8080`. With rootful Docker you may set them to 443/80 in `.env`.
+With rootless Docker, images, volumes and logs live in your home (`~/.local/share/docker`): watch your disk quota.
+
+---
+
+## 2. Quick start
+
+```bash
+git clone <repo> && cd 42_ft_transcendence
+make
+```
+
+`make` creates `.env` (with generated secrets), builds the images, starts everything and returns only when every service is healthy.
+
+Open **<https://localhost:8443>**. The first build downloads the images and npm packages, so it needs internet and takes a few minutes.
+
+Then, once:
+
+1. Set `TMDB_READ_ACCESS_TOKEN` in `.env` (ask Gabriela; never commit it). Restart with `make`.
+2. Accept the self-signed certificate (section 5).
+3. Always open the app at `PUBLIC_ORIGIN` (by default `https://localhost:8443`). `https://127.0.0.1:8443` loads too, but it is another origin: Socket.io and Server Actions reject it.
+
+| Command | What it does |
+|---|---|
+| `make` / `make up` | Evaluation mode: production builds, everything healthy before it returns |
+| `make dev` | Hot reload (section 4) |
+| `make down` | Stop; **data is kept** |
+| `make logs` / `make logs s=web` | Follow logs |
+| `make ps` | Services and health status |
+| `make smoke` | End-to-end check of a running `make` stack (same as CI). It **restarts the stack** to test persistence |
+| `make config` | Validate the compose files and `.env` |
+| `make clean` | Stop and **delete this project's volumes** (database, certificate) |
+| `make re` | `clean` + `make` |
+| `make help` | List the targets |
+
+Every target is scoped to the Compose project `juno`. None of them touches other containers, images or volumes on your machine (no `docker system prune`).
+
+---
+
+## 3. What runs where
+
+```text
+browser ──https / wss──▶ nginx :443 ──▶ web :3000 ──▶ postgres :5432
+           (host :8443)           └──▶ realtime :4000
+```
+
+| Service | Image | Role | Reachable from |
+|---|---|---|---|
+| `nginx` | `infra/nginx` (nginx 1.30, Debian trixie) | TLS, HTTP→HTTPS redirect, routing, security headers | the host (only service with published ports, bound to `127.0.0.1` by default) |
+| `web` | `apps/web` (Node 26, Next.js standalone) | Frontend + backend; the **only** service that talks to Postgres | nginx |
+| `realtime` | `apps/realtime` (Node 26, Express + Socket.io) | WebSockets at `/socket.io/` | nginx |
+| `postgres` | `postgres:18-trixie` | Database, volume `juno_pgdata` | web only |
+
+**Networks**
+
+- `backend` is `internal`: service-to-service traffic only, with **no route to the internet**. Postgres and realtime live only here.
+- `edge` carries the published ports. `web` also joins it, because it must call TMDB.
+
+**Routes at the edge (`infra/nginx/templates/default.conf.template`)**
+
+| Path | Goes to | Notes |
+|---|---|---|
+| any path over `http://` | — | **301** to `PUBLIC_ORIGIN` + the same path and query. Never to the client's `Host` header, so a forged `Host` cannot redirect elsewhere |
+| `/socket.io/` | realtime | WebSocket upgrade, 75 s read timeout (> Socket.io ping) |
+| `/api/metrics`, `/internal/*` | — | **404**: internal-only endpoints, never exposed |
+| everything else | web | pages, route handlers, Server Actions, dev hot reload |
+
+**Health endpoints** (contract details come in the observability contract, #18)
+
+| Service | Liveness (Docker healthcheck) | Readiness |
+|---|---|---|
+| web | `GET /api/health` | `GET /api/health/ready` (checks the database, 503 if down) |
+| realtime | `GET /health` | `GET /health/ready` |
+| nginx | `GET /nginx-health` | — |
+
+Start order is enforced with health conditions: `postgres` healthy → `web` healthy, `realtime` healthy → `nginx`.
+Every service has `restart: unless-stopped`, so the stack comes back after a reboot if the Docker service is enabled (`systemctl is-enabled docker`).
+
+---
+
+## 4. Development mode
+
+```bash
+make dev
+```
+
+Same nginx, TLS and URL as evaluation mode, so cookies and `wss://` behave the same.
+Each container bind-mounts only its own app and `packages/shared`. `web` runs `next dev` and `realtime` runs `tsx watch`.
+
+- **What the containers see.** Not the whole checkout: `.env` (every secret) and `.git` (hooks run on your host) stay out of reach of dev dependencies. Root `package.json`, the lockfile and `node_modules` come from the image. CI checks this on every PR.
+- **File ownership.** Dev containers run as `DEV_UID:DEV_GID` from `.env`. `make env` sets them: `0:0` with rootless Docker (container root maps to your user), otherwise your `id -u` / `id -g`. If you switch Docker mode later, delete both lines from `.env` and run `make env`.
+- **Dependencies or root files changed?** Run `make dev` again. `node_modules` lives in anonymous volumes that are recreated from the new image, so host packages (another OS or CPU arch) never leak in.
+- **Changes in `packages/shared`** are compiled when the containers start: restart with `make dev`.
+- **Hot reload misses changes** (Docker Desktop on macOS/Windows): set `WATCHPACK_POLLING=true` in `.env`.
+- `make smoke` refuses to run against the dev stack: run `make dev-down && make` first.
+
+Outside Docker (faster for lint and type errors):
+
+```bash
+npm ci
+npm run lint && npm run typecheck && npm run build
+```
+
+---
+
+## 5. HTTPS and the self-signed certificate
+
+On first start, nginx generates an ECDSA certificate for `localhost` / `127.0.0.1` (valid 365 days) into the `juno_certs` volume.
+It is never committed and never baked into an image. `make clean` deletes it, and a new one is generated on the next start.
+It is not renewed automatically: after 365 days, or to regenerate it without losing data, run `make down && docker volume rm juno_certs && make`.
+
+**Option A: accept the warning once.** Chrome: *Advanced → Proceed to localhost*. Because web and sockets share one origin, one exception covers both.
+
+**Option B: trust it (no warning, recommended for daily work).**
+
+```bash
+docker compose cp nginx:/etc/nginx/certs/cert.pem ./juno-dev.crt
+# Chrome / Chromium on Linux read their own NSS store, not /etc/ssl:
+certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n juno-dev -i ./juno-dev.crt   # package: libnss3-tools
+rm ./juno-dev.crt
+```
+
+Remove it later with `certutil -d sql:$HOME/.pki/nssdb -D -n juno-dev`.
+
+**Scripts and curl** must use HTTPS too (subject requirement). Trust the certificate rather than disabling checks:
+
+```bash
+docker compose cp nginx:/etc/nginx/certs/cert.pem /tmp/juno.pem
+curl --cacert /tmp/juno.pem https://localhost:8443/api/health
+```
+
+`curl -k` works, but it accepts *any* certificate. If you use it in a demo, say why.
+
+TLS policy: TLS 1.2 and 1.3 only. **No HSTS** on purpose: on `localhost`, Chrome would cache it for the whole host and break your other local projects.
+
+---
+
+## 6. Environment variables
+
+- `.env.example` lists every variable, with a comment and an owner. `.env` is git-ignored and created with mode `600`.
+- `make env` creates `.env` if it is missing, generates the secrets (64 hex chars from `/dev/urandom`), and **never overwrites** an existing file. When `.env.example` gains a variable, `make env` appends only the missing keys.
+- A generated secret that exists but is empty (for example, `.env` copied by hand from `.env.example`) is not refilled: `make env` stops with an error. Delete that line and run `make env` again.
+- Values are read by both `make` and `docker compose`, and both expand `$`. The generated secrets are hex; avoid `$` in values you set by hand.
+- Each container receives **only the variables it needs** (explicit `environment:` blocks in `docker-compose.yml`, no `env_file`). nginx never sees the database password.
+- `DATABASE_URL` is built in `docker-compose.yml` from the `POSTGRES_*` values, with the service name `postgres` as host (not `localhost`).
+- **Rule:** a new variable = a PR that updates `.env.example`, reviewed by the Tech Lead.
+- **Never** put secrets in `NEXT_PUBLIC_*` variables: Next.js inlines them into the JavaScript sent to browsers, at build time.
+
+---
+
+## 7. Continuous integration (`.github/workflows/ci.yml`)
+
+Runs on every pull request to `main` (and on pushes to `main`):
+
+| Job | Checks |
+|---|---|
+| Lint, typecheck, build | `npm ci`, ESLint, TypeScript, `next build` + realtime build |
+| Secret scan | gitleaks over the **whole Git history** |
+| Docker stack | `make config`, `make` on a clean runner (the clean-clone test), then `make smoke` |
+| Docker dev mode | `make dev`, web and Socket.io answer through nginx, and the dev containers cannot see `.env` or `.git` |
+
+`make smoke` (`scripts/smoke/e2e.sh`) needs only `docker compose` and `curl`. It checks:
+
+- the redirect to `PUBLIC_ORIGIN`, including with a forged `Host`;
+- TLS 1.1 rejected (the client is forced to offer it: OpenSSL 3 clients refuse it by default, so a plain check would always pass);
+- the certificate verified without `-k`;
+- pages, health endpoints and database readiness;
+- `/api/metrics` and `/internal/*` blocked;
+- a `wss://` handshake that reaches Socket.io (HTTP 101 plus the Engine.IO `open` packet), and a foreign Origin rejected;
+- no published Postgres port and no internet from the internal network;
+- **data persisting across `docker compose down` / `up`**.
+
+CI runs on rootful Docker, so it does not cover rootless: run `make smoke` on a cluster machine before a release.
+The `main` ruleset does not require these checks yet (to be decided in ADR-0007).
+
+---
+
+## 8. Integration points for each owner
+
+| Owner | Where | What to know |
+|---|---|---|
+| Bruna (frontend) | `apps/web/src/` | Bare scaffold: Next.js 16 App Router, Tailwind v4, no fonts yet. `next/font/google` (D-7) downloads fonts at **build time**, so the Docker build then needs internet. |
+| Gabriela (Prisma) | `apps/web/prisma/` | Add `prisma generate` to the `build` stage of `apps/web/Dockerfile` (marked). Migrations should run as a one-shot `migrate` service before `web` starts (`service_completed_successfully`): we set it up together in the schema PR. `DATABASE_URL` is already in `web`'s environment. |
+| Edgar (realtime) | `apps/realtime/src/` | Socket.io is served at `/socket.io/` on the **same origin** as the web app (no CORS, no extra port). The client connects with `io({ path: "/socket.io/" })`, with no hard-coded host. The Origin check in `allowRequest` must stay. |
+| Tiago (auth, API) | `web` environment | `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (= `PUBLIC_ORIGIN`) are already wired. nginx forwards `Host` with the port and `X-Forwarded-Proto: https`, which Server Actions and secure cookies need. The upload limit is 5 MB (`client_max_body_size`); tell me if avatars need a different limit. |
+| Everyone | `packages/shared/` | Cross-service contracts (event names, payload types). Dependency-free until the validation library is chosen (#36). |
+
+---
+
+## 9. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `bind: address already in use` | Another process uses 8443/8080. Change `HTTPS_PORT`/`HTTP_PORT` **and** `PUBLIC_ORIGIN` in `.env`. |
+| `permission denied ... port 443` | Rootless Docker with `HTTPS_PORT=443`. Use 8443, or lower `net.ipv4.ip_unprivileged_port_start` (needs root). |
+| `required variable ... run make env` | `.env` is missing or incomplete. Run `make env`. |
+| `gen-env: error: ... is empty in .env` | A secret line exists without a value. Delete that line and run `make env`. |
+| `e2e: the dev stack is running` | `make smoke` only tests evaluation mode: `make dev-down && make`, then `make smoke`. |
+| Socket connects then drops / `websocket error` | `PUBLIC_ORIGIN` does not match the URL in the browser bar (the port counts). |
+| "Invalid Server Actions request" | Same cause: the origin seen by Next.js differs from the browser's. |
+| `/api/health/ready` returns 503 | Database not reachable or wrong credentials: `make logs s=web` shows the reason. If you changed `POSTGRES_PASSWORD` after the first start, Postgres still has the old one: `make clean` (deletes data) or change it with `ALTER USER`. |
+| CSS/JS 404 in production mode | Static assets missing from the image: check the `COPY` of `.next/static` and `public` in `apps/web/Dockerfile`. |
+| `EACCES` in `make dev` | `DEV_UID`/`DEV_GID` do not match your Docker mode (for example, `.env` created before switching between rootless and rootful). Delete both lines from `.env`, run `make env`, then `make dev`. |
+
+---
+
+## 10. Security notes
+
+- Only nginx publishes ports, bound to `127.0.0.1` by default (`BIND_ADDRESS`). Set `0.0.0.0` only for tests from other machines: it exposes the app to your network.
+- `web` and `realtime` run as the unprivileged `node` user with all Linux capabilities dropped and `no-new-privileges`. Application files in the images are owned by root (read-only for the app).
+- `nginx` and `postgres` have `no-new-privileges` but keep their default capabilities: their entrypoints need `CHOWN`, `SETUID` and `SETGID` to drop privileges. Dropping the rest with an explicit `cap_add` is a follow-up that needs testing.
+- In dev mode, containers mount only their own source: `.env` and `.git` stay on the host (section 4).
+- nginx overwrites `X-Forwarded-For` (it is the first hop), so clients cannot spoof their IP to the apps. With rootless Docker, nginx may see the gateway address instead of the client's, depending on the port driver: keep that in mind for per-IP rate limits.
+- Secrets never enter images: `.dockerignore` excludes `.env` files at any depth (`**/.env`, `**/.env.*`) and certificates, and secrets are passed only at runtime.
+- Secrets committed to Git cannot be truly removed from history. If one leaks, **rotate it** first, then clean up.

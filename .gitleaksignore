@@ -1,0 +1,8 @@
+# Findings reviewed and accepted as false positives. One fingerprint per line
+# (commit:file:rule:line), so each entry covers exactly one historical finding:
+# the same rule still fires anywhere else, including later lines of that file.
+#
+# RFC 6455 sample nonce ("the sample nonce" in base64) used as a fixed
+# Sec-WebSocket-Key in the first version of the smoke test. Not a secret;
+# replaced by a random nonce in a later commit.
+2178a9eb111a4654f6874ed7f444a4a8aadad644:scripts/smoke/e2e.sh:generic-api-key:49
