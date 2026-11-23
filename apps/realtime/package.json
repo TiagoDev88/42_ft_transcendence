@@ -1,0 +1,30 @@
+{
+  "name": "@juno/realtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JUNO real-time service (Express + Socket.io).",
+  "type": "module",
+  "main": "./dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@juno/shared": "0.1.0",
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@types/express": "^5",
+    "@types/node": "^24",
+    "eslint": "^9",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4",
+    "typescript": "^5",
+    "typescript-eslint": "^8"
+  }
+}

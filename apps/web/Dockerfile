@@ -1,0 +1,65 @@
+# syntax=docker/dockerfile:1
+# JUNO web (Next.js frontend + backend).
+# Build context: the repo root (one lockfile for all npm workspaces):
+#   docker build -f apps/web/Dockerfile .
+#
+# Targets:
+#   dev     - all dependencies, source bind-mounted by docker-compose.dev.yml
+#   runner  - production image (default): standalone server, non-root
+
+ARG NODE_IMAGE=node:26-trixie-slim
+
+FROM ${NODE_IMAGE} AS base
+ENV NEXT_TELEMETRY_DISABLED=1
+WORKDIR /repo
+
+# --- deps: install from the lockfile only. This layer is cached until a
+# package.json or package-lock.json changes, not on every source edit.
+FROM base AS deps
+COPY package.json package-lock.json ./
+COPY apps/web/package.json apps/web/
+COPY apps/realtime/package.json apps/realtime/
+COPY packages/shared/package.json packages/shared/
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+
+# --- dev: used with bind mounts; the source is not copied.
+FROM deps AS dev
+ENV NODE_ENV=development
+# Anonymous volumes (node_modules, .next) are initialised from these paths:
+# create them owned by the UID the dev container runs as (docker-compose.dev.yml),
+# otherwise Docker creates them as root and the app cannot write to them.
+ARG DEV_UID=1000
+ARG DEV_GID=1000
+RUN mkdir -p apps/web/.next apps/web/node_modules packages/shared/node_modules \
+    && chown -R "${DEV_UID}:${DEV_GID}" /repo
+USER ${DEV_UID}:${DEV_GID}
+EXPOSE 3000
+CMD ["sh", "-c", "npm run build -w @juno/shared && npm run dev -w @juno/web -- --hostname 0.0.0.0"]
+
+# --- build
+FROM deps AS build
+COPY packages/shared packages/shared
+COPY apps/web apps/web
+# Prisma (#12): `prisma generate` goes here, before `next build`.
+RUN npm run build -w @juno/shared && npm run build -w @juno/web
+
+# --- runner: only the traced standalone output, no dev dependencies.
+FROM ${NODE_IMAGE} AS runner
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+WORKDIR /app
+
+# Files stay owned by root (the app cannot modify its own code); only the
+# Next.js cache directory is writable by the runtime user.
+COPY --from=build /repo/apps/web/.next/standalone ./
+# standalone does not include static assets: copy them or every CSS/JS file 404s.
+COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build /repo/apps/web/public ./apps/web/public
+RUN mkdir -p apps/web/.next/cache && chown node:node apps/web/.next/cache
+
+USER node
+EXPOSE 3000
+# Healthcheck lives in docker-compose.yml (uses node's fetch: no curl needed).
+CMD ["node", "apps/web/server.js"]
