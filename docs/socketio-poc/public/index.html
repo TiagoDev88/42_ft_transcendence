@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>JUNO Socket.io PoC</title>
+    <style>
+      :root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
+      body { max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+      section { margin: 1.5rem 0; }
+      label { display: block; margin-bottom: .35rem; }
+      input, button { font: inherit; padding: .5rem; }
+      input { box-sizing: border-box; width: min(100%, 28rem); }
+      button { cursor: pointer; }
+      #log { min-height: 12rem; max-height: 24rem; overflow: auto; padding: 1rem; border: 1px solid #888; }
+      #log p { margin: .25rem 0; overflow-wrap: anywhere; }
+      .hint { opacity: .75; }
+    </style>
+  </head>
+  <body>
+    <h1>JUNO Socket.io PoC</h1>
+    <p>Open this page in two tabs. Connect one as Alice and one as Bob to test chat and presence.</p>
+
+    <section>
+      <label for="token">Demo token</label>
+      <input id="token" value="demo-alice" autocomplete="off">
+      <button id="connect" type="button">Connect</button>
+      <button id="disconnect" type="button" disabled>Disconnect</button>
+      <p class="hint">Use <code>demo-alice</code>, <code>demo-bob</code>, or any other value to test rejection.</p>
+      <p id="status">Disconnected</p>
+    </section>
+
+    <section>
+      <form id="message-form">
+        <label for="message">Message (max 500 characters)</label>
+        <input id="message" maxlength="500" required>
+        <button id="send" type="submit" disabled>Send to peer</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Events</h2>
+      <div id="log" aria-live="polite"></div>
+    </section>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module">
+      import { EVENTS } from "/events.js";
+
+      const tokenInput = document.querySelector("#token");
+      const connectButton = document.querySelector("#connect");
+      const disconnectButton = document.querySelector("#disconnect");
+      const sendButton = document.querySelector("#send");
+      const status = document.querySelector("#status");
+      const log = document.querySelector("#log");
+      let socket;
+
+      function writeLog(message) {
+        const line = document.createElement("p");
+        line.textContent = `${new Date().toLocaleTimeString()} — ${message}`;
+        log.append(line);
+        log.scrollTop = log.scrollHeight;
+      }
+
+      connectButton.addEventListener("click", () => {
+        socket?.disconnect();
+        status.textContent = "Connecting…";
+        socket = window.io({ auth: { token: tokenInput.value.trim() } });
+
+        socket.on("connect", () => {
+          status.textContent = `Connected (${socket.id})`;
+          connectButton.disabled = true;
+          disconnectButton.disabled = false;
+          sendButton.disabled = false;
+          writeLog("Socket connected.");
+        });
+
+        socket.on(EVENTS.SESSION_READY, ({ userId, name }) => {
+          writeLog(`Session accepted as ${name} (${userId}).`);
+        });
+
+        socket.on(EVENTS.PRESENCE_UPDATE, ({ userId, online }) => {
+          writeLog(`Presence: ${userId} is ${online ? "online" : "offline"}.`);
+        });
+
+        socket.on(EVENTS.CHAT_MESSAGE, ({ fromName, text }) => {
+          writeLog(`${fromName}: ${text}`);
+        });
+
+        socket.on(EVENTS.APP_ERROR, ({ message }) => {
+          writeLog(`Error: ${message}`);
+        });
+
+        socket.on("connect_error", (error) => {
+          status.textContent = `Connection rejected: ${error.message}`;
+          connectButton.disabled = false;
+          disconnectButton.disabled = true;
+          sendButton.disabled = true;
+          writeLog(`Connection error: ${error.message}`);
+        });
+
+        socket.on("disconnect", (reason) => {
+          status.textContent = `Disconnected (${reason})`;
+          connectButton.disabled = false;
+          disconnectButton.disabled = true;
+          sendButton.disabled = true;
+          writeLog(`Socket disconnected: ${reason}.`);
+        });
+      });
+
+      disconnectButton.addEventListener("click", () => socket?.disconnect());
+
+      document.querySelector("#message-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const input = document.querySelector("#message");
+        socket?.emit(EVENTS.CHAT_SEND, { text: input.value });
+        input.value = "";
+      });
+    </script>
+  </body>
+</html>
