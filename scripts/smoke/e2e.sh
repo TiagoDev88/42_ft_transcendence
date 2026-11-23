@@ -41,12 +41,14 @@ psql_q() {
 
 # WebSocket handshake through nginx. Prints the HTTP status, then the first
 # bytes the server sent (the Engine.IO "open" packet after a 101). The key is
-# the RFC 6455 sample nonce. A 101 never ends on its own: --max-time closes it.
+# a fresh random 16-byte nonce, as RFC 6455 section 4.1 requires. A 101 never
+# ends on its own: --max-time closes it.
 ws_handshake() { # origin
 	_ws_out="$(mktemp)"
+	_ws_key="$(head -c 16 /dev/urandom | base64)"
 	_ws_code="$(curl -s --http1.1 --cacert "$CA" --max-time 3 -o "$_ws_out" -w '%{http_code}' \
 		-H "Origin: $1" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
-		-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+		-H 'Sec-WebSocket-Version: 13' -H "Sec-WebSocket-Key: $_ws_key" \
 		"$HTTPS/socket.io/?EIO=4&transport=websocket" || true)"
 	printf '%s %s' "$_ws_code" "$(head -c 64 "$_ws_out" | tr -cd '[:print:]')"
 	rm -f "$_ws_out"
