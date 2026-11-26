@@ -10,7 +10,7 @@ export default function Home() {
         alt="JUNO"
         width={167}
         height={60}
-        priority
+        loading="eager"
       />
       <span className="eyebrow">Movie tracking</span>
       <h1 className="text-4xl">Every movie you watch, in one place.</h1>
