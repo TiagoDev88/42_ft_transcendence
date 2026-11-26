@@ -8,7 +8,7 @@ Each decision follows the same format: context, decision, alternatives, conseque
 ---
 
 ## D-1 · Framework: Next.js (App Router) + TypeScript
-**Status:** Accepted (module "Framework for frontend and backend") · **Date:** 2026-11-09
+**Status:** Accepted (module "Framework for frontend and backend") · **Date:** 2026-11-15
 
 **Context.** The module requires one framework for both frontend and backend. Gabriela builds the backend with route handlers and Server Actions in the same app.
 
@@ -117,16 +117,23 @@ Each decision follows the same format: context, decision, alternatives, conseque
 
 ---
 
-## D-10 · Data in the frontend: mocks first (contract first)
+## D-10 · Interface language: English
+**Status:** Proposed (PO decision, issue #5)
+
+**Decision.** All interface text, code, commits and docs in English. No i18n library (multi-language module is out of scope).
+
+---
+
+## D-11 · Data in the frontend: mocks first (contract first)
 **Status:** Proposed
 
-**Context.** The frontend must not wait for every API.
+**Context.** The frontend is built by one person and must not wait for every API.
 
 **Decision.** At the start of each sprint, each owner publishes the shape of their data (example JSON or TypeScript type). The frontend builds against **mock data in `src/mocks/`**, behind small functions in `src/lib/api/`. When the real API is ready, only `src/lib/api/` changes.
 
 ---
 
-## D-11 · Folder structure
+## D-12 · Folder structure
 **Status:** Proposed
 
 ```

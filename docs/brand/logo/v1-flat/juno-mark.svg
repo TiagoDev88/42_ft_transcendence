@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="JUNO">
+  <title>JUNO</title>
+  <defs>
+    <clipPath id="juno-head">
+      <path d="M32 17 C44 17 50.5 23 50.5 31.5 C50.5 41.5 41.5 51.5 32 51.5 C22.5 51.5 13.5 41.5 13.5 31.5 C13.5 23 20 17 32 17 Z"/>
+    </clipPath>
+  </defs>
+  <circle cx="32" cy="32" r="32" fill="#D39B5B"/>
+  <g transform="translate(32 35) scale(0.86) rotate(-10) translate(-32 -34)">
+    <!-- ears -->
+    <path d="M16 29 L13.5 8 L30 19 Z" fill="#3B2A20" stroke="#3B2A20" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M48 29 L50.5 8 L34 19 Z" fill="#3B2A20" stroke="#3B2A20" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M18.5 23 L17 13.5 L25 19 Z" fill="#7A5A45" stroke="#7A5A45" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M45.5 23 L47 13.5 L39 19 Z" fill="#7A5A45" stroke="#7A5A45" stroke-width="1.5" stroke-linejoin="round"/>
+    <!-- head + seal-point mask -->
+    <g clip-path="url(#juno-head)">
+      <rect x="0" y="0" width="64" height="64" fill="#F3E9D8"/>
+      <path d="M32 23 C38 27.5 46 33 45 41 C44.2 47.5 38.5 52 32 52 C25.5 52 19.8 47.5 19 41 C18 33 26 27.5 32 23 Z" fill="#3B2A20"/>
+    </g>
+    <!-- eyes -->
+    <path d="M17.5 33.5 Q23 27 29.5 32 Q23.5 37 17.5 33.5 Z" fill="#8EC3EE"/>
+    <path d="M46.5 33.5 Q41 27 34.5 32 Q40.5 37 46.5 33.5 Z" fill="#8EC3EE"/>
+    <ellipse cx="23.8" cy="32.3" rx="1.2" ry="2.5" fill="#0B0B0C"/>
+    <ellipse cx="40.2" cy="32.3" rx="1.2" ry="2.5" fill="#0B0B0C"/>
+    <!-- nose -->
+    <path d="M29.8 41 L34.2 41 L32 43.6 Z" fill="#F3E9D8" opacity="0.35" stroke="#F3E9D8" stroke-opacity="0.35" stroke-width="0.8" stroke-linejoin="round"/>
+  </g>
+</svg>
