@@ -1,6 +1,6 @@
 # Frontend decisions (ADR log)
 
-> Issue: #1 · Owner: Bruna (Frontend + PO) · Reviewed by: Gabriel (Tech Lead)
+> Issue: #51 · Owner: Bruna (Frontend + PO) · Reviewed by: Gabriel (Tech Lead)
 > Status of each decision: **Proposed** → **Accepted** after team review. Change the status and the date when it is approved.
 
 Each decision follows the same format: context, decision, alternatives, consequences. Keep it short. If a decision changes later, do not delete it: add a new one that says "supersedes D-x".
@@ -118,7 +118,7 @@ Each decision follows the same format: context, decision, alternatives, conseque
 ---
 
 ## D-10 · Interface language: English
-**Status:** Proposed (PO decision, issue #5)
+**Status:** Proposed (PO decision, issue #55)
 
 **Decision.** All interface text, code, commits and docs in English. No i18n library (multi-language module is out of scope).
 

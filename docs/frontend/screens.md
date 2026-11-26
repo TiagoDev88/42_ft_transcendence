@@ -1,6 +1,6 @@
 # Screens and navigation
 
-> Issue: #3 · Owner: Bruna · Status: **Proposed**
+> Issue: #53 · Owner: Bruna · Status: **Proposed**
 > What each screen shows, where its data comes from, and its states. This is the functional spec the frontend issues point to.
 
 Base design: the **Overview** screen (dark theme, amber accent, serif headings). Every other screen reuses its layout and components.
@@ -30,19 +30,19 @@ Not in the design yet: my own profile (same layout as another user's, with "Edit
 
 | Sidebar item | Route | Access | Issue |
 |---|---|---|---|
-| Overview | `/` | logged in | #20 |
-| Discover | `/discover` | logged in | #21 |
-| Activity | `/activity` | logged in | #26 |
-| My library · Movies | `/lists` | logged in | #15 |
-| My library · Watchlist | `/lists?tab=to-be-watched` | logged in | #15 |
-| Friends | `/friends` | logged in | #24 |
-| Chat | `/chat`, `/chat/[userId]` | logged in | #25 |
-| User card (bottom) | menu: Profile `/users/[username]`, Edit profile `/settings/profile`, Log out | logged in | #11, #17, #18 |
-| — | `/movies/[id]` | logged in | #13 |
-| — | `/login`, `/register` | logged out only | #10, #11 |
-| Footer | `/privacy`, `/terms` | public | #12 |
-| *(bonus)* Stats | `/stats` | logged in | #32, #33 |
-| *(bonus)* Design system | `/design-system` | public | #28 |
+| Overview | `/` | logged in | #80 |
+| Discover | `/discover` | logged in | #95 |
+| Activity | `/activity` | logged in | #100 |
+| My library · Movies | `/lists` | logged in | #92 |
+| My library · Watchlist | `/lists?tab=to-be-watched` | logged in | #92 |
+| Friends | `/friends` | logged in | #102 |
+| Chat | `/chat`, `/chat/[userId]` | logged in | #103 |
+| User card (bottom) | menu: Profile `/users/[username]`, Edit profile `/settings/profile`, Log out | logged in | #87, #97, #98 |
+| — | `/movies/[id]` | logged in | #90 |
+| — | `/login`, `/register` | logged out only | #86, #87 |
+| Footer | `/privacy`, `/terms` | public | #26 |
+| *(bonus)* Stats | `/stats` | logged in | #62 |
+| *(bonus)* Design system | `/design-system` | public | #83 |
 
 **Top bar** (every logged-in page): date · SearchInput (Enter → `/discover?q=...`) · notifications bell (bonus) · "+ Add title" (→ `/discover`).
 
@@ -91,7 +91,7 @@ Empty (new user): hero and rows replaced by one EmptyState "Start your library" 
 
 ### My lists `/lists` · #15, #22
 - Tabs: Watching · To be watched · Watched · Dropped (`?tab=`), with counts.
-- Search, genre filter and sorting inside the list (#22).
+- Search, genre filter and sorting inside the list (#96).
 - Grid of MovieCards. EmptyState per tab.
 
 ### Activity `/activity` · #26

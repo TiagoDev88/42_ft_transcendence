@@ -14,7 +14,7 @@
 | Containerised, runs with **one command** | docker-compose | Gabriel | ❌ |
 | Compatible with latest stable **Google Chrome** | Audit #27 | Bruna | ❌ |
 | **No JS warnings or errors** in the browser console | Audit #27, PR template | Everyone | ❌ |
-| **Privacy Policy + Terms of Service**: accessible (footer), relevant, not placeholder | #12, footer #7 | Bruna | ❌ |
+| **Privacy Policy + Terms of Service**: accessible (footer), relevant, not placeholder | #26, footer #77 | Bruna | ❌ |
 | **Multi-user**: many users logged in, concurrent actions, real-time updates to all, no race conditions | Multi-user test (Sprint 3) | Edgar / Gabriel | ❌ |
 
 ## 2. Technical requirements (chapter III.3) · mandatory
@@ -34,8 +34,8 @@
 | Requirement | Covered |
 |---|---|
 | Roles PO, PM, Tech Lead, Developers assigned | ✅ Bruna PO · Gabriela PM · Gabriel Tech Lead · all developers |
-| All roles documented in the README | P8 |
-| At the evaluation, explain: roles, how work was organised, how the team communicated, each member's contribution | P9 |
+| All roles documented in the README | #112 |
+| At the evaluation, explain: roles, how work was organised, how the team communicated, each member's contribution | #116 |
 
 ## 4. Our modules vs the subject's exact criteria
 
@@ -43,7 +43,7 @@
 |---|---|---|---|
 | Framework front + back (Next.js) | 2 | Full-stack framework counts as both **only if both front and back capabilities are used** | The backend must really use Next.js route handlers / Server Actions (not only the Express socket service) |
 | ORM | 1 | Use an ORM | — |
-| Advanced search | 1 | Filters, sorting, pagination | All three must be demonstrable together (#21) |
+| Advanced search | 1 | Filters, sorting, pagination | All three must be demonstrable together (#95) |
 | Standard user management | 2 | Update profile · avatar with default · friends + **online status** · profile page | Online status must be visible (#23, #24) |
 | Public API | 2 | Secured API key, rate limiting, documentation, **at least 5 endpoints** with GET, POST, PUT, DELETE | 5 endpoints minimum |
 | WebSockets | 2 | Real-time updates across clients · connection/disconnection handled gracefully · efficient broadcasting | Show reconnection in the demo (#19, #26) |
@@ -51,8 +51,8 @@
 | Monitoring (Prometheus + Grafana) | 2 | Prometheus metrics · exporters · custom dashboards · alerting rules · **secured Grafana** | — |
 | **Total MVP** | **14** | | |
 | *Bonus* OAuth 2.0 | 1 | Remote auth (Google, GitHub, 42…) | — |
-| *Bonus* Notifications | 1 | **ALL** creation, update and deletion actions | ⚠️ Broader than "friend requests and messages": every create/update/delete in JUNO needs a notification (#31) |
-| *Bonus* Custom design system | 1 | Colour palette, typography, **icons**, at least 10 reusable components | ⚠️ "Icons" is named explicitly: show them on /design-system (#28) |
+| *Bonus* Notifications | 1 | **ALL** creation, update and deletion actions | ⚠️ Broader than "friend requests and messages": every create/update/delete in JUNO needs a notification (#142) |
+| *Bonus* Custom design system | 1 | Colour palette, typography, **icons**, at least 10 reusable components | ⚠️ "Icons" is named explicitly: show them on /design-system (#83) |
 | *Bonus* Health check / status page | 1 | Health check + status page + automated backups + disaster recovery procedure | — |
 | *Bonus* User activity analytics dashboard | 1 | (no detail in the subject) | Keep it clearly "insights", with charts (#32, #33) |
 | **Total bonus** | **5** | Max 5 counted. Only after the 14 are validated. Each needs a **README justification** | |

@@ -1,6 +1,6 @@
 # Shared components inventory
 
-> Issue: #4 · Owner: Bruna · Status: **Proposed**
+> Issue: #54 · Owner: Bruna · Status: **Proposed**
 > Before building a new component, check this list. If it is not here, add it here first.
 
 All components live in `src/components/ui/` (design system) or `src/components/features/` (built from ui components, specific to JUNO). They only use tokens (see `design-tokens.md`).

@@ -1,6 +1,6 @@
 # Module review checklist
 
-> Issue: P1 · Owner: Bruna (Product Owner)
+> Issue: #107 · Owner: Bruna (Product Owner)
 > Use it once per module issue in Sprint 0, and again at the checkpoint (6 Dec). Copy the block below as a comment in each module issue.
 
 ```md
@@ -33,18 +33,18 @@ Use this table to check that every MVP module has its screens planned.
 
 | Module | Pts | Owner | Frontend issues |
 |---|---|---|---|
-| Framework (Next.js) | 2 | Bruna | #6, #7, #8, #9, #20 |
+| Framework (Next.js) | 2 | Bruna | #76, #77, #78, #79, #80 |
 | ORM (Prisma) | 1 | Gabriela | — (no screen) |
-| Advanced search | 1 | Gabriela | #21, #22 |
-| Standard user management | 2 | Tiago | #17, #18, #23, #24 |
+| Advanced search | 1 | Gabriela | #95, #96 |
+| Standard user management | 2 | Tiago | #97, #98, #101, #102 |
 | Public API | 2 | Tiago | — (API docs page only if any) |
-| WebSockets | 2 | Edgar | #19, #26 |
-| User interaction | 2 | Edgar | #23, #24, #25 |
+| WebSockets | 2 | Edgar | #99, #100 |
+| User interaction | 2 | Edgar | #101, #102, #103 |
 | Monitoring | 2 | Gabriel | — (Grafana) |
-| *Bonus* OAuth | 1 | Tiago | #30 |
-| *Bonus* Notifications | 1 | Edgar | #31 |
-| *Bonus* Design system | 1 | Bruna | #28, #29 |
+| *Bonus* OAuth | 1 | Tiago | #124 |
+| *Bonus* Notifications | 1 | Edgar | #142 |
+| *Bonus* Design system | 1 | Bruna | #83, #84 |
 | *Bonus* Health check / status page | 1 | Gabriel | — (to confirm: does the status page need Bruna?) |
-| *Bonus* Analytics dashboard | 1 | Gabriel | #32, #33 |
-| Mandatory | — | Team | #10, #11, #12, #27 |
-| Product Base | — | Gabriela | #13, #14, #15, #16 |
+| *Bonus* Analytics dashboard | 1 | Gabriel | #62 |
+| Mandatory | — | Team | #86, #87, #26, #28 |
+| Product Base | — | Gabriela | #90, #91, #92, #93 |

@@ -1,6 +1,6 @@
 # Design tokens v1
 
-> Issue: #2 · Owner: Bruna · Code: the tokens become `src/styles/tokens.css` (Tailwind CSS v4 `@theme`) in the Next.js setup task
+> Issue: #52 · Owner: Bruna · Code: the tokens become `src/styles/tokens.css` (Tailwind CSS v4 `@theme`) in the Next.js setup task
 > Source: the JUNO design canvas (10 screens: Overview, Discover, Movie, My lists, Activity, Friends, Messages, Profile, Settings, Log in). Status: **Proposed**
 
 Tokens are the named values (colours, fonts, sizes) that every component uses. If a value changes, it changes here only. They are the base of the custom design system (bonus module).

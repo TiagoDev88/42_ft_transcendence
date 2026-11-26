@@ -1,8 +1,8 @@
 ---
 name: Task
 about: A task that moves across the board (1 to 3 days of after-work time)
-title: "UI: "
-labels: task
+title: "[Frontend] "
+labels: Task
 ---
 
 **Epic:** · **Layer:** front | back | infra · **List:** MVP | BONUS | Product base | Mandatory
@@ -25,7 +25,7 @@ labels: task
 <!-- Filled in Technical Refinement: routes, tables, components, events. -->
 
 ### Contract
-<!-- Only if it depends on another person's API. See docs/process/definition-of-ready.md -->
+<!-- Only if it depends on another person's API. Format in docs/process/definition-of-ready.md; example: PR #153 (docs/realtime/events.md). -->
 
 ### Estimate
 <!-- Hours. If more than 3 days, split. -->

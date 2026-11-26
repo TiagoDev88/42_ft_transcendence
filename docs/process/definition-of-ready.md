@@ -1,16 +1,17 @@
 # Definition of Ready
 
-> Issue: P2 · Owner: Bruna (Product Owner) · Status: **Proposed**
+> Issue: #105 · Owner: Bruna (Product Owner) · Status: **Proposed**
 > A task can only move to **Ready** when every box below is checked. If one is missing, it stays in Refinement.
 
-The **Definition of Done** already exists (PR template, `agile_kanban_guide.md` §6). This document is its counterpart for the start of a task.
+The **Definition of Done** is in `docs/planning/agile_kanban_guide.md` (§6, rule 4). This document is its counterpart for the start of a task.
 
 ---
 
 ## Functional Refinement → Technical Refinement
 Owner: **Product Owner** (or the module owner, reviewed by the PO)
 
-- [ ] **Title** says what the user gets, with a prefix: `UI:`, `API:`, `DB:`, `Infra:`, `PO:`, `Docs:`
+- [ ] **Title** says what the user gets, with the area or module in brackets, as the team already does: `[Frontend]`, `[Design]`, `[Realtime]`, `[ORM]`, `[Auth]`, `[OAuth]`, `[Friends]`, `[Notifications]`, `[Infra]`, `[Docs]`, `[PO]`
+- [ ] Label **`Task`** (the parent module issue has the label `Module`)
 - [ ] **Context:** why the task exists, in one or two sentences
 - [ ] **Acceptance criteria** written as checkable boxes, from the user's point of view
 - [ ] For screens: link to the design or to the section in `docs/frontend/screens.md`
@@ -36,12 +37,18 @@ Paste this in the task, filled by the owner of the API:
 ```md
 ### Contract
 - **Type:** route handler | Server Action | socket event
-- **Name / path:** e.g. `POST /api/lists/{id}/items` or event `movie.rated`
+- **Name / path:** e.g. `POST /api/lists/{id}/items` or event `activity:new`
 - **Input:** { ... }
 - **Output (success):** { ... }
 - **Errors:** 400 validation { field, message } · 401 · 404 · 409 ...
+- **Shared type:** name of the type exported from `@juno/shared`
 - **Ready on:** date / sprint
 ```
+
+Conventions already used by the team:
+- Socket events are named `domain:action` (`activity:new`, `chat:message`, `friend:request`).
+- Payload types live in `packages/shared` and are imported from `@juno/shared` by both `web` and `realtime`.
+- Example of a complete contract: PR #153, `docs/realtime/events.md`.
 
 ---
 
