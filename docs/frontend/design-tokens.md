@@ -117,10 +117,10 @@ On mobile, `text-5xl` → 40 px and `text-4xl` → 32 px.
 | `leading-tight` | 1.1 | Serif headings, poster titles |
 | `leading-snug` | 1.45 | UI text on several lines |
 | `leading-relaxed` | 1.6 | Synopsis, bio, Privacy Policy, Terms |
-| `tracking-eyebrow` | 0.12em | Eyebrow and overline |
+| `tracking-eyebrow` | 0.12em | Eyebrow and label-overline |
 
 **Eyebrow** (`eyebrow` utility): 12 px, uppercase, 0.12em, amber, 600, above a serif section title.
-**Overline** (`overline` utility): 11 px, uppercase, 0.12em, `text-subtle`, 600, sidebar group labels.
+**Label overline** (`label-overline` utility; not `overline`, which is a built-in Tailwind class): 11 px, uppercase, 0.12em, `text-subtle`, 600, sidebar group labels.
 
 ---
 
