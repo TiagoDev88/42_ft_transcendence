@@ -106,7 +106,8 @@ Each decision follows the same format: context, decision, alternatives, conseque
 
 **Decision.** One `SocketProvider` (React context) opened only when the user is logged in, through `wss://`. Components subscribe with a `useSocket()` hook and remove their listeners on unmount.
 
-**To agree with Edgar:** event names, payload types (shared in `src/types/events.ts`), how the session is sent on connection.
+**To agree with Edgar:** the proposed [event names and payload types](../realtime/events.md)
+(shared in `@juno/shared`) and how the session is sent on connection.
 
 ---
 

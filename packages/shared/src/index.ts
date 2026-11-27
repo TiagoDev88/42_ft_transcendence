@@ -11,3 +11,76 @@ export type HealthStatus = {
   service: "web" | "realtime";
   checks?: Record<string, "ok" | "error">;
 };
+
+export type EventUser = {
+  id: string;
+  username: string;
+  name: string;
+  image: string | null;
+};
+
+export type SessionReady = Pick<EventUser, "username" | "name"> & {
+  userId: string;
+};
+
+export type PresenceUpdate = {
+  userId: string;
+  online: boolean;
+};
+
+export type ActivityMovie = {
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+};
+
+type ActivityBase = {
+  id: string;
+  actor: EventUser;
+  movie: ActivityMovie;
+  createdAt: string;
+};
+
+export type Activity = ActivityBase &
+  (
+    | { kind: "list"; status: "to_be_watched" | "watching" | "dropped" }
+    | { kind: "watched"; status: "watched" }
+    | { kind: "rating"; rating: 1 | 2 | 3 | 4 | 5 }
+  );
+
+export type ChatMessage = {
+  id: number;
+  senderId: string;
+  receiverId: string;
+  content: string;
+  createdAt: string;
+};
+
+export type FriendRequest = {
+  requestId: number;
+  from: EventUser;
+  createdAt: string;
+};
+
+export type FriendAccepted = {
+  friend: EventUser;
+};
+
+export type FriendRemoved = {
+  userId: string;
+};
+
+export type AppError = {
+  message: string;
+};
+
+export type ServerToClientEvents = {
+  "session:ready": (payload: SessionReady) => void;
+  "presence:update": (payload: PresenceUpdate) => void;
+  "activity:new": (payload: Activity) => void;
+  "chat:message": (payload: ChatMessage) => void;
+  "friend:request": (payload: FriendRequest) => void;
+  "friend:accepted": (payload: FriendAccepted) => void;
+  "friend:removed": (payload: FriendRemoved) => void;
+  "app:error": (payload: AppError) => void;
+};
