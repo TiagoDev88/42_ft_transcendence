@@ -1,9 +1,24 @@
 import type { Metadata } from "next";
+import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
 
-// Bare scaffold. Fonts (D-7: Fraunces + Inter via next/font) and the layout
-// belong to the frontend owner. Note: next/font/google downloads fonts at
-// build time, so the Docker build then needs internet access.
+// Fonts (D-7): Fraunces for headings, Inter for the interface.
+// next/font self-hosts them, so the browser never calls Google. It downloads
+// them at build time, so the Docker build needs internet access.
+// The CSS variables are read by --font-display and --font-sans in tokens.css.
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  display: "swap",
+  variable: "--font-fraunces",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-inter",
+});
+
 export const metadata: Metadata = {
   title: "JUNO",
   description: "Track the movies you watch, with your friends.",
@@ -11,8 +26,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html
+      lang="en"
+      className={`${fraunces.variable} ${inter.variable} h-full antialiased`}
+    >
+      <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
 }
