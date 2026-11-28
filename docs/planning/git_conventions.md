@@ -321,22 +321,40 @@ If the PO is the author of the pull request, another teammate does the acceptanc
 
 ### 5.6 Merge into `main`
 
-> ⚠️ **To be decided by the team:** the merge method. The options are:
-> - **Create a merge commit:** every commit of the branch goes into `main`, plus one merge commit.
-> - **Squash and merge:** all commits of the branch become one commit on `main`, titled with the pull request title.
-> - **Rebase and merge:** every commit of the branch is replayed on top of `main`, with no merge commit.
->
-> Until this is decided, this section only lists the steps that do not depend on it.
+#### The merge method: squash and merge
+
+GitHub offers three ways to merge a pull request:
+
+| Method | What reaches `main` |
+|---|---|
+| Create a merge commit | Every commit of the branch, plus one merge commit |
+| **Squash and merge** ✅ | **One commit**, made of all the branch's commits |
+| Rebase and merge | Every commit of the branch, replayed on top of `main` |
+
+**We use squash and merge** (team decision, #134). Why:
+
+- **One task, one commit on `main`.** It matches our rule "one task, one branch, one pull request". The history of `main` reads like the list of finished tasks, which is what the evaluators read.
+- **Work-in-progress commits stay in the pull request.** Small steps, fixes after a review and `git merge main` commits are useful while working, but would be noise on `main`. They remain visible in the pull request.
+- **Easy to undo.** If a task breaks something, one `git revert` of one commit removes the whole task.
+
+What it changes for you:
+
+- **The pull request title becomes the commit message on `main`**, followed by the pull request number, e.g. `build(db): set up prisma in apps/web (#156)`. So the **title must follow Conventional Commits** (section 4). Check it before clicking the merge button.
+- GitHub shows the commit message before confirming the merge. Keep the title as the first line; the body may list the branch's commits or summarise the change.
+- After a squash, Git no longer recognises your local branch as merged (its commits are not on `main`, only their combined copy). Delete it with `git branch -D` (step 4).
+- Never keep working on a branch after it is merged. Start the next task from an up-to-date `main`.
+
+#### Steps
 
 1. Check that the pull request is approved by the tester and accepted by the PO.
 2. Check that GitHub shows no conflicts (see below).
-3. The **author** clicks the merge button.
+3. The **author** clicks **Squash and merge** and checks the commit message.
 4. Click **Delete branch**, and delete your local copy:
    ```bash
    git switch main && git pull
-   git branch -d feat/23-prisma-schema
+   git branch -D feat/23-prisma-schema
    ```
-   If Git answers that the branch is "not fully merged" (this happens with squash or rebase merges), first confirm on GitHub that the pull request was merged, then use `git branch -D`.
+   `-D` (capital) deletes a branch that Git does not see as merged, which is always the case after a squash. First confirm on GitHub that the pull request was merged.
 
 #### When `main` changed after the approval
 
@@ -398,7 +416,7 @@ git push
 # Open the PR: Conventional title, "Closes #23", request a reviewer,
 # move the card to "In Testing"
 
-# After the merge
+# After the squash and merge
 git switch main && git pull
-git branch -d feat/23-prisma-schema
+git branch -D feat/23-prisma-schema
 ```
