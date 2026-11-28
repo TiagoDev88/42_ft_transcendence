@@ -37,10 +37,10 @@ Paste this in the task, filled by the owner of the API:
 ```md
 ### Contract
 - **Type:** route handler | Server Action | socket event
-- **Name / path:** e.g. `POST /api/lists/{id}/items` or event `activity:new`
+- **Name / path:** e.g. `POST /api/lists/{status}/movies` or event `activity:new`
 - **Input:** { ... }
 - **Output (success):** { ... }
-- **Errors:** 400 validation { field, message } · 401 · 404 · 409 ...
+- **Errors:** 400 validation `{ "errors": { "<field>": "<message>" } }` · 401 · 404 · 409 (same format when a field is in conflict) ...
 - **Shared type:** name of the type exported from `@juno/shared`
 - **Ready on:** date / sprint
 ```

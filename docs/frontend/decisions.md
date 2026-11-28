@@ -17,7 +17,7 @@ Each decision follows the same format: context, decision, alternatives, conseque
 **Consequences.**
 - Pages are **Server Components** by default. Only interactive pieces (forms, toggles, socket listeners) are Client Components (`"use client"`).
 - Protected routes are checked on the server (layout of the `(app)` route group) and in the request interceptor file. In recent Next.js versions this file is `proxy.ts` (previously `middleware.ts`): check which one the installed version uses.
-- Shared TypeScript types between front and back live in `src/types/`.
+- Shared TypeScript types and Zod schemas between front and back live in `packages/shared` and are imported from `@juno/shared` (ADR-0001), so `realtime` can use them too.
 
 ---
 
@@ -80,11 +80,17 @@ Each decision follows the same format: context, decision, alternatives, conseque
 ---
 
 ## D-6 · Forms and validation: react-hook-form + shared schemas
-**Status:** Proposed, **depends on Tiago's choice of validation library**
+**Status:** Accepted · **Date:** 2026-11-28 · **Issues:** #36, #40 (aligned with auth D-2)
 
 **Context.** The subject requires validation on both frontend and backend. Writing the rules twice creates bugs.
 
-**Decision.** `react-hook-form` for form state. Validation with **the same schema library as the backend** (proposal: **Zod**). Schemas live in a shared folder (e.g. `src/lib/validation/`) and are imported by the form and by the Server Action / route handler.
+**Decision.** `react-hook-form` for form state. Validation with **Zod**, the same library as the backend (auth D-2). Schemas live in `packages/shared` and are imported from `@juno/shared` by the form and by the Server Action / route handler.
+
+Validation errors (400) and conflicts (409, e.g. email already in use) use one message per field, so each form shows the error under its input with `setError`:
+
+```json
+{ "errors": { "email": "Invalid email", "password": "At least 8 characters" } }
+```
 
 **Consequences.** Error messages are written once, in English, in the schema.
 
@@ -158,9 +164,9 @@ src/
     ui/                  design system components
     layout/              Sidebar, TopBar, Footer
     features/            MovieCard, ActivityItem, ChatWindow...
-  lib/                   api/, validation/, socket/, utils (cn)
+  lib/                   api/, socket/, utils (cn)
   mocks/
-  types/
+  types/                 frontend-only types (shared ones come from @juno/shared)
   styles/tokens.css
 ```
 
@@ -175,7 +181,7 @@ src/
 | D-3 | Components | Own components + Radix primitives | Proposed |
 | D-4 | Variants | cva + tailwind-merge | Proposed |
 | D-5 | Icons | lucide-react | Proposed |
-| D-6 | Forms | react-hook-form + shared Zod schemas | Proposed (Tiago) |
+| D-6 | Forms | react-hook-form + Zod schemas in `@juno/shared` | Accepted |
 | D-7 | Fonts | Fraunces + Inter | Proposed |
 | D-8 | Real time | socket.io-client provider | Proposed (Edgar) |
 | D-9 | Charts | Recharts | Proposed |

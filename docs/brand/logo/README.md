@@ -38,12 +38,12 @@ import Link from "next/link";
 export function Logo() {
   return (
     <Link href="/" aria-label="JUNO, go to Overview">
-      <Image src="/juno-logo-dark.svg" alt="JUNO" width={112} height={40} priority />
+      <Image src="/brand/juno-logo-dark.svg" alt="JUNO" width={112} height={40} loading="eager" />
     </Link>
   );
 }
 ```
-Put `juno-logo-dark.svg` and `juno-mark.svg` in `public/`.
+Put `juno-logo-dark.svg` and `juno-mark.svg` in `public/brand/`.
 
 ## Rules
 - Minimum size: mark 16 px, full logo 24 px tall.

@@ -37,7 +37,7 @@ Not in the design yet: my own profile (same layout as another user's, with "Edit
 | My library · Watchlist | `/lists?tab=to-be-watched` | logged in | #92 |
 | Friends | `/friends` | logged in | #102 |
 | Chat | `/chat`, `/chat/[userId]` | logged in | #103 |
-| User card (bottom) | menu: Profile `/users/[username]`, Edit profile `/settings/profile`, Log out | logged in | #87, #97, #98 |
+| User card (bottom) | menu: Profile `/users/[username]`, Edit profile `/settings/profile`, API keys `/settings/api-keys`, Log out | logged in | #87, #97, #98 |
 | — | `/movies/[id]` | logged in | #90 |
 | — | `/login`, `/register` | logged out only | #86, #87 |
 | Footer | `/privacy`, `/terms` | public | #26 |
@@ -61,7 +61,8 @@ Every screen has four states: **loading** (skeleton), **empty**, **error** (mess
 
 ### Register `/register` · #10
 - Username, email, password, confirm password.
-- Inline error under each field (from the shared schema). Server errors: email or username already taken.
+- No display name field: the backend sets `name` to the username (Better Auth requires it). It can be changed in Edit profile.
+- Inline error under each field (from the shared schema). Server errors (409): email or username already taken, shown under that field.
 - After success → `/`.
 
 ### Overview `/` · #20
@@ -101,14 +102,18 @@ Empty (new user): hero and rows replaced by one EmptyState "Start your library" 
 - Empty: "No activity yet. Add friends to see what they watch." → `/friends`.
 
 ### Profile `/users/[username]` · #17, #23
-- Avatar, username, bio, member since, OnlineDot (others only).
+- Avatar, display name, username, bio (if set), member since, OnlineDot (others only).
 - Stat tiles: movies per list, friends.
 - Own profile: "Edit profile". Other user: friend button by state (Add friend / Request sent / Accept · Decline / Friends ▾ Remove) + "Message".
 - Recent activity of that user (optional).
 
 ### Edit profile `/settings/profile` · #18
-- Avatar upload with preview, remove avatar (back to default), username, bio.
+- Avatar upload with preview, remove avatar (back to default), display name, username, bio (optional, max 160 characters, Textarea with counter).
 - Client checks: image type (jpg, png, webp) and size (limit to agree with Tiago).
+
+### API keys `/settings/api-keys` · #44, #49
+- Tab next to Edit profile. Manage personal keys for the Public API (auth D-3) and link to the API documentation (Swagger, `/api/docs`).
+- *Section to be written by Tiago (create with a name, show once, list by prefix, revoke), reviewed by the PO.*
 
 ### Friends `/friends` · #24
 - Sections: Requests received (Accept / Decline), Requests sent (Cancel), Friends (avatar, OnlineDot, Message, Remove with confirm Modal).

@@ -61,10 +61,11 @@ Every movie marked as watched is saved with its date and time, and each movie ke
 ## 3. MVP features (14 points)
 
 ### 3.1 Account and profile *(Standard user management, 2 pts)*
-- My profile has three fields: a **username** (unique, public, chosen at sign-up), a **display name**, and an **avatar**.
-- Edit my username and display name.
+- My profile has a **username** (unique, public, chosen at sign-up), a **display name**, an **avatar** and an optional **bio** (up to 160 characters).
+- The display name starts equal to my username; I can change it later.
+- Edit my username, display name and bio.
 - Upload an avatar. If I do not, a default avatar is shown.
-- Have a profile page that shows my username, display name, avatar and lists.
+- Have a profile page that shows my username, display name, avatar, bio and lists.
 - Add other users as friends and see whether they are online.
 
 ### 3.2 Discover *(Advanced search, 1 pt)*
@@ -93,15 +94,16 @@ For users who want to use their JUNO data from their own tools.
 - Read the **API documentation**.
 - Requests are limited per key, and going over the limit returns a clear error.
 
-Suggested endpoints, to validate with Tiago:
+Endpoints, as decided in `docs/auth/decisions.md` (D-3). Movies are identified by their TMDB id and lists by their status (`to_be_watched`, `watching`, `watched`, `dropped`), so internal ids never leave the backend.
 
 | Verb | Endpoint | What it does |
 |---|---|---|
-| GET | `/api/lists` | My lists |
-| GET | `/api/movies/{id}` | Movie details |
-| POST | `/api/lists/{id}/items` | Add a movie to a list |
-| PUT | `/api/items/{id}/rating` | Update a rating |
-| DELETE | `/api/lists/{id}/items/{movieId}` | Remove a movie from a list |
+| GET | `/api/lists` | All my lists at once *(proposed 6th endpoint, to confirm with Tiago)* |
+| GET | `/api/lists/{status}` | My movies in one list |
+| GET | `/api/movies/{tmdbId}` | Movie details |
+| POST | `/api/lists/{status}/movies` | Add a movie to a list *(if it is already in another list: move it, to confirm with Tiago)* |
+| PUT | `/api/movies/{tmdbId}/rating` | Set or update my rating (1 to 5) |
+| DELETE | `/api/lists/{status}/movies/{tmdbId}` | Remove a movie from a list |
 
 ### 3.6 Behind the scenes (no direct user feature)
 
