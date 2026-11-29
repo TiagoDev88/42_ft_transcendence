@@ -324,7 +324,7 @@ Most of this contract follows decisions already documented:
 | Moving instead of 409; 201 and 200 | #48 (Tiago and Bruna, #154) |
 | All lists grouped by status | #47 |
 | Removing a rating | `product_features.md`, #93 |
-| JUNO users' average rating | Team decision; recorded in `product_features.md` with this contract |
+| JUNO users' average rating | Team decision at the idea stage (not yet in the product document; the Product Owner records the product rules there) |
 | ISO dates, `title`, events after a change | `docs/realtime/events.md` (#153), ADR-0003 |
 | Every route needs a session | #13, frontend decision D-11 (protected pages) |
 
