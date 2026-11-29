@@ -106,11 +106,11 @@ This is our assembly line. A card can only move to the next column when it meets
 3. **Ready:** The task is fully detailed, has an estimate in hours, and is ready to be picked up. *(This is what lives in our Backlog.)*
 4. **In Progress:** The code is being written. Set yourself as **Assignee** first.
 5. **Blocked:** Use this if you cannot move forward (e.g. a Docker error, or you need a teammate's API to be ready). Tell the team in the chat.
-6. **In Testing:** The code is ready. **You have already tested your own work thoroughly.** Write the test steps in the issue and assign the card to a teammate to review and test. **Nobody validates their own code.**
-7. **In Acceptance:** The teammate tested and validated it. The Product Owner confirms the behaviour matches what was expected. Waiting only for the Pull Request to be merged into `main`.
-8. **Done:** Code integrated into `main`, working and delivered.
+6. **In Testing:** The code is ready. **You have already tested your own work thoroughly.** Write the test steps in the issue and assign the card to a teammate to review and test: any teammate except you, ideally the one the change affects. **Nobody validates their own code.**
+7. **In Acceptance:** *Only for changes visible in the app* (pages, forms, behaviour a user sees). The teammate tested and validated it. The Product Owner confirms the behaviour matches what was expected. Waiting only for the Pull Request to be merged into `main`.
+8. **Done:** Code integrated into `main`, working and delivered. Changes **not** visible in the app (backend only, infrastructure, documentation) come here straight from *In Testing* once the teammate approves and the PR is merged.
 
-> **Rule:** no task is merged into `main` without a teammate's validation.
+> **Rule:** no task is merged into `main` without a teammate's validation. Changes visible in the app also need the Product Owner's acceptance. Details: `git_conventions.md`, sections 5.4 and 5.5.
 
 ---
 
