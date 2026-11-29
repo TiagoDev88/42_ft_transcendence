@@ -2,6 +2,11 @@
 // Keep this package dependency-free until the team picks the validation
 // library (#36). Changes here affect both services: Tech Lead review required.
 
+// Web routes contract (#160): docs/api/web_routes.md
+export * from "./http.js";
+export * from "./lists.js";
+export * from "./movies.js";
+
 /** Path where Socket.io is served, behind nginx, on the same origin as the web app. */
 export const SOCKET_PATH = "/socket.io/";
 
