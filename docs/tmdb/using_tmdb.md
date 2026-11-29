@@ -103,7 +103,7 @@ Out of hundreds of TMDB endpoints, JUNO needs five. All are `GET`, and all are p
 
 ### Our backend routes that call TMDB
 
-The frontend never calls TMDB. It calls our routes, which validate the input, call TMDB and convert the answer to our own format. A proposal, to agree in "contract first":
+The frontend never calls TMDB. It calls our routes, which validate the input, call TMDB and convert the answer to our own format. The full contract of these routes (responses, errors, shared types) is in `docs/api/web_routes.md` (#160):
 
 | Our route | Accepted parameters | TMDB endpoint | Cache |
 |---|---|---|---|
@@ -199,17 +199,19 @@ Six small rules. Together they keep TMDB's silent behaviors from reaching users.
 
 | Parameter | Valid values | Missing |
 |---|---|---|
-| `q` | Non-empty text, trimmed, max ~100 characters | 400 |
+| `q` | Text, trimmed, 1 to 100 characters | 400 |
 | `genre` | An id from TMDB's movie genre list (cached) | No genre filter |
 | `year` | Integer from 1900 to the current year | No year filter |
 | `sort` | `recent`, `popular`, `top` | `popular` |
 | `page` | Integer from 1 to 500 | 1 |
 
-Example of the 400 answer:
+Example of the 400 answer, in the app's error format (#154, `docs/api/web_routes.md`):
 
 ```json
-{ "error": "invalid sort", "allowed": ["recent", "popular", "top"] }
+{ "errors": { "sort": "Must be one of: recent, popular, top" } }
 ```
+
+The key is the parameter's name in **our** contract (`sort`), never TMDB's (`sort_by`). The message lists the allowed values, so the client knows how to fix the request.
 
 The message says **what** the client did wrong, never **how** the server works inside (no TMDB URL, no token, no stack trace).
 
