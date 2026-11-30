@@ -256,7 +256,7 @@ Delete my account and everything that belongs to it, at once and for good, as th
 - **Ready on:** Sprint 3 (#167)
 
 - Deleting the `User` row deletes their sessions, accounts, lists, ratings, API keys, friendships and messages (`onDelete: Cascade`, `docs/database/er_diagram_mvp.md`, *Deleting a user*). The avatar file is not in the database, so the route deletes it from the volume too.
-- After the 204, the frontend goes to the home page, logged out.
+- After the 204, the frontend sends the user to `/login`, logged out (`screens.md`, *Edit profile*).
 - Sockets already open for this user stay open until they reconnect; then `GET /internal/session` answers 401 (D-4) and the socket is refused.
 - No password is asked again: users who sign in with OAuth (bonus, #124) have none, so the confirm Modal is the guard. The route only answers to `DELETE`, and the session cookie is `sameSite=lax`, so another site cannot trigger it.
 - Implementation detail for #167: our own route handler, or Better Auth's `deleteUser` behind it; either way the contract is this one.
