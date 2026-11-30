@@ -60,6 +60,7 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?run make env}
       BETTER_AUTH_URL: ${PUBLIC_ORIGIN}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run make env}
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?run make env}
       TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
     depends_on:
       postgres:
@@ -89,6 +90,7 @@ services:
     environment:
       PORT: "4000"
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?run make env}
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?run make env}
     networks:
       - backend
     healthcheck:

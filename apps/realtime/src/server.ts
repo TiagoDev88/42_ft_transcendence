@@ -1,13 +1,17 @@
-// JUNO real-time service: bare scaffold.
-// Infra owns this file's wiring (health, origin check, shutdown). The realtime
-// owner builds rooms, events and session checks on top of it (see ADR-0003).
+// JUNO real-time service: Socket.IO transport and internal event relay.
 import { createServer } from "node:http";
 import express from "express";
 import { Server } from "socket.io";
 import { SOCKET_PATH, type HealthStatus } from "@juno/shared";
 import { loadConfig } from "./config.js";
+import { createEmitter } from "./events.js";
+import { createInternalEventsRouter } from "./internal-events.js";
 
 const config = loadConfig();
+const internalApiSecret = process.env.INTERNAL_API_SECRET;
+if (!internalApiSecret) {
+  throw new Error("INTERNAL_API_SECRET is required (see .env.example)");
+}
 
 const app = express();
 app.disable("x-powered-by");
@@ -38,6 +42,11 @@ const io = new Server(httpServer, {
     callback(null, allowed);
   },
 });
+
+app.use(
+  "/internal/events",
+  createInternalEventsRouter(internalApiSecret, createEmitter(io)),
+);
 
 io.on("connection", (socket) => {
   console.log(`socket connected id=${socket.id} total=${io.engine.clientsCount}`);
