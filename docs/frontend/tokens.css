@@ -1,0 +1,153 @@
+/*
+ * JUNO design tokens (v1) · issue #2
+ * v1 = aligned with the JUNO design canvas (10 screens, Nov 2026).
+ * Tailwind CSS v4: every variable in @theme becomes a utility class.
+ *   --color-surface   -> bg-surface, text-surface, border-surface
+ *   --font-display    -> font-display
+ *   --radius-lg       -> rounded-lg
+ * Import once in src/app/globals.css:
+ *   @import "tailwindcss";
+ *   @import "../styles/tokens.css";
+ * Rule: pages and components use ONLY these tokens. No arbitrary values like bg-[#123456].
+ */
+
+@theme {
+  /* ── Neutrals ── */
+  --color-bg: #0b0b0c;              /* page background */
+  --color-surface: #151516;         /* cards, panels, inputs on the page */
+  --color-surface-alt: #101011;     /* sidebar, form inputs */
+  --color-surface-raised: #1c1c1e;  /* hover, active nav item, selected tab, chips */
+  --color-border: #1f1f21;          /* card, sidebar and footer dividers */
+  --color-border-strong: #2a2a2d;   /* inputs, buttons, segmented controls */
+
+  /* ── Text ── */
+  --color-text: #f5f5f5;            /* titles, main text: 18.0:1 on bg */
+  --color-text-body: #d9d7d2;       /* NEW: long reading text (synopsis, bio): 13.7:1 */
+  --color-text-muted: #a09e99;      /* secondary text, inactive nav: 7.3:1 */
+  --color-text-subtle: #888682;     /* meta: year, runtime, timestamps: 5.4:1 on bg, 5.0:1 on surface */
+
+  /* ── Icons and non-text UI ── */
+  --color-icon-off: #6b6863;        /* NEW: empty star outline, offline dot. >= 3:1 on every surface
+                                       (the design used #4A4845 = 2.2:1, below WCAG 1.4.11) */
+
+  /* ── Accent (amber) ── */
+  --color-accent: #d39b5b;          /* primary buttons, eyebrows, links, active tab, focus ring: 8.1:1 */
+  --color-accent-hover: #ddaa6e;
+  --color-accent-fg: #0b0b0c;       /* text and icons on amber */
+  --color-accent-muted: #2c2117;    /* amber-tinted background: Watching badge, count chips, active filter */
+
+  /* ── Feedback ── */
+  --color-success: #7fa887;         /* Watched, online dot, success toast: 6.0:1 on success-muted */
+  --color-success-muted: #1a231c;
+  --color-danger: #ec5d62;          /* errors, Dropped, destructive actions: 5.9:1 on bg */
+  --color-danger-muted: #2a1314;
+  --color-warning: #e5b045;         /* rate limit warnings */
+
+  /* ── List status (StatusBadge, list tabs) ── */
+  --color-status-planned: var(--color-text-muted);   /* To be watched */
+  --color-status-planned-bg: var(--color-surface-raised);
+  --color-status-watching: var(--color-accent);      /* Watching */
+  --color-status-watching-bg: var(--color-accent-muted);
+  --color-status-watched: var(--color-success);      /* Watched */
+  --color-status-watched-bg: var(--color-success-muted);
+  --color-status-dropped: var(--color-danger);       /* Dropped */
+  --color-status-dropped-bg: var(--color-danger-muted);
+
+  /* ── On posters (text and badges over images) ── */
+  --color-poster-border: rgb(255 255 255 / 0.06);
+  --color-poster-text: rgb(245 245 245 / 0.9);
+  --color-poster-badge-bg: rgb(28 28 30 / 0.92);  /* neutral badge on top of a poster */
+
+  /* ── Typography ── */
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  --text-2xs: 0.6875rem;  /* 11px  label-overline (sidebar group label), badges on posters */
+  --text-xs: 0.75rem;     /* 12px  eyebrow, captions, meta, chips */
+  --text-sm: 0.8125rem;   /* 13px  default UI text: buttons, filters, list rows, nav */
+  --text-base: 0.875rem;  /* 14px  body, form fields, nav items */
+  --text-md: 1rem;        /* 16px  long reading text, search field */
+  --text-lg: 1.125rem;    /* 18px  card titles (serif), panel titles */
+  --text-xl: 1.25rem;     /* 20px  h3 */
+  --text-2xl: 1.5rem;     /* 24px  h2, section titles (serif) */
+  --text-3xl: 2rem;       /* 32px  stat numbers, auth heading */
+  --text-4xl: 2.5rem;     /* 40px  h1 page titles (serif) */
+  --text-5xl: 3rem;       /* 48px  greeting, movie title on the movie page */
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;   /* serif headings and buttons */
+
+  --leading-tight: 1.1;   /* serif headings, titles on posters */
+  --leading-snug: 1.45;   /* UI text on several lines */
+  --leading-relaxed: 1.6; /* long reading text (synopsis, bio, policies) */
+
+  --tracking-eyebrow: 0.12em;
+
+  /* ── Radius ── */
+  --radius-sm: 6px;       /* inputs, badges */
+  --radius-md: 10px;      /* buttons, nav items, posters, small cards, selects */
+  --radius-lg: 14px;      /* cards, panels, segmented-control container */
+  --radius-full: 9999px;  /* avatars, top-bar buttons, count chips, dots */
+
+  /* ── Shadows ── */
+  --shadow-poster: 0 12px 32px rgb(0 0 0 / 0.5);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.6);   /* modals, dropdowns, toasts */
+  --shadow-online: 0 0 0 4px rgb(127 168 135 / 0.2); /* halo around the "Live" dot */
+
+  /* ── Layout ── */
+  --spacing-sidebar: 232px;
+  --container-reading: 720px;   /* synopsis, Privacy Policy, Terms */
+  --container-form: 400px;      /* log in / sign up */
+}
+
+/* Control heights (buttons, inputs, selects, icon buttons) */
+:root {
+  --control-sm: 34px;   /* compact: "Move to…" select, small icon buttons */
+  --control-md: 40px;   /* default: buttons, top bar, filters */
+  --control-lg: 46px;   /* forms on auth pages, tabs, primary CTA */
+
+  --avatar-xs: 32px;    /* chat bubbles, feed */
+  --avatar-sm: 36px;    /* sidebar user card, lists */
+  --avatar-md: 40px;    /* friends, requests */
+  --avatar-lg: 48px;    /* chat header, cards */
+  --avatar-xl: 80px;    /* settings */
+  --avatar-2xl: 112px;  /* profile page */
+
+  --poster-ratio: 2 / 3;
+  --poster-min: 170px;  /* grid: repeat(auto-fill, minmax(var(--poster-min), 1fr)) */
+}
+
+/* Eyebrow: small uppercase amber label above a serif section title ("MY LISTS", "IN MOTION") */
+@utility eyebrow {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+/* label-overline: sidebar group label ("MY LISTS" in the sidebar). Not "overline": Tailwind already has that class (text-decoration-line: overline). */
+@utility label-overline {
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+
+@layer base {
+  html { color-scheme: dark; }
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+  }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: var(--leading-tight); }
+  a { color: var(--color-accent); text-decoration: none; }
+  a:hover { color: var(--color-accent-hover); }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+}
