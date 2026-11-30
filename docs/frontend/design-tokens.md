@@ -74,6 +74,10 @@ Contrast follows WCAG 2.1 AA: **4.5:1** for normal text, **3:1** for large text 
 | Dropped | `danger` | `danger-muted` | x circle |
 
 The badge always shows the label (and a dot or icon): status is never told by colour alone.
+Token names follow the list names in the database and the realtime contract: `status-to-be-watched`, `status-watching`, `status-watched`, `status-dropped`, each with a `-bg` pair.
+
+### Overlay
+`overlay` (`rgb(0 0 0 / 0.6)`): behind modals and the mobile menu drawer.
 
 ### On posters
 | Token | Value | Use |

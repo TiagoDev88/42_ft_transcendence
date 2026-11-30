@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { DisplayDemo } from "./display-demo";
 import { FormsDemo } from "./forms-demo";
 
 export const metadata: Metadata = { title: "Design system · JUNO" };
@@ -26,6 +27,16 @@ export default function DesignSystemPage() {
           </h2>
         </div>
         <FormsDemo />
+      </section>
+
+      <section aria-labelledby="display" className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          <span className="eyebrow">Components</span>
+          <h2 id="display" className="text-2xl">
+            Display and feedback
+          </h2>
+        </div>
+        <DisplayDemo />
       </section>
     </main>
   );
