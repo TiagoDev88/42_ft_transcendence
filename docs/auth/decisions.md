@@ -40,7 +40,7 @@ Session lifetime: 7 days, renewed while the user keeps using the site. These are
 ---
 
 ## D-2 · Input validation: Zod, shared by frontend and backend
-**Status:** Accepted (library) · Proposed (error format) · **Date:** 2026-11-23 · **Issues:** #36, #40
+**Status:** Accepted · **Date:** 2026-11-23 · **Updated:** 2026-11-30 (error format agreed with Bruna in #154 and with Gabriela in #161) · **Issues:** #36, #40
 
 **Context.** The subject requires every form and user input to be validated in both the frontend and the backend. Without a shared library, each member writes the rules twice and in their own way.
 
@@ -54,11 +54,16 @@ export const signUpSchema = z.object({
 });
 ```
 
-Proposed error format, one message per field, so each form shows the error under its input (to agree with Bruna in #40):
+*Error format.* One format for every error of the website and the Public API: one message per field, so each form shows the error under its input. Several invalid fields give several keys.
 
 ```json
 { "errors": { "email": "Invalid email", "password": "At least 8 characters" } }
 ```
+
+- **Errors that belong to no field** use the key `"_"`, for example `{ "errors": { "_": "You need to log in" } }` or a wrong email or password at login. The frontend shows field keys under their input and `"_"` in a toast.
+- **409 uses the same format**, under the field in conflict: `{ "errors": { "username": "Username already taken" } }`, `{ "errors": { "email": "Email already in use" } }`.
+- **Register goes through Better Auth**, which answers with its own error `code`. The server maps those codes to this format, so the form gets the same shape.
+- Saying that an email is already in use tells someone that the account exists. This is normal for sign-up forms and a conscious choice for JUNO.
 
 **Alternatives.**
 - **Valibot:** smaller in the browser, but less known and with a different way of writing rules.
@@ -72,14 +77,14 @@ Proposed error format, one message per field, so each form shows the error under
 ---
 
 ## D-3 · Public API: API keys and rate limiting
-**Status:** Accepted · **Date:** 2026-11-23 · **Issues:** #35, #15
+**Status:** Accepted · **Date:** 2026-11-23 · **Updated:** 2026-11-30 (endpoints and list rules agreed with Bruna in #154 and with Gabriela in #161) · **Issues:** #35, #15
 
 **Context.** The Public API module (#15) requires a secured API key, rate limiting, documentation and at least five endpoints covering GET, POST, PUT and DELETE.
 
 **Decision.**
 
 *Keys.*
-- The user generates a key in their profile settings. It is shown **only once** (e.g. `juno_8f3k...`).
+- The user generates a key on the **API keys** page (`/settings/api-keys`, next to Edit profile). It is shown **only once** (e.g. `juno_8f3k...`).
 - Only a **hash** of the key is stored (`ApiKey.keyHash`, unique), plus a `prefix` to recognise it in the UI. If the database leaks, the keys are useless.
 - Revoking a key deletes its row.
 - Requests send the key in the `x-api-key` header. Missing or wrong key: **401**. A key only gives access to its owner's data.
@@ -92,11 +97,20 @@ Proposed error format, one message per field, so each form shows the error under
 
 | Verb | Endpoint | What it does |
 |---|---|---|
+| GET | `/api/lists` | My four lists at once, grouped by status |
 | GET | `/api/lists/{status}` | My movies in one list |
 | GET | `/api/movies/{tmdbId}` | Movie details |
-| POST | `/api/lists/{status}/movies` | Add a movie to a list |
+| POST | `/api/lists/{status}/movies` | Add a movie to a list, or move it there |
 | PUT | `/api/movies/{tmdbId}/rating` | Set or update my rating (1 to 5) |
 | DELETE | `/api/lists/{status}/movies/{tmdbId}` | Remove a movie from a list |
+| DELETE | `/api/movies/{tmdbId}/rating` | Remove my rating |
+
+*List and rating rules.* The same as on the website (`docs/api/web_routes.md`, #161), because both use the same services:
+- **A movie is in one list at most.** Adding it to a list when it is already in another one **moves** it: **201** if it was in none of my lists, **200** if it moved or was already in this list. No 409, so moving a movie takes one request.
+- **Removing through the wrong list answers 404** and removes nothing (the path says which list).
+- **Only a movie I have watched can be rated**: it must be in `watched`, `watching` or `dropped`. Otherwise the rating answers **409**.
+- **Removing a movie from my lists, or moving it to `to_be_watched`, also removes my rating.**
+- Errors use the format of D-2.
 
 *Documentation.* An OpenAPI file and a Swagger UI page served by our app, installed with npm (not loaded from the internet), so it works offline at the evaluation.
 
