@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { Footer } from "@/components/layout/footer";
+
 import { DisplayDemo } from "./display-demo";
 import { FormsDemo } from "./forms-demo";
 
@@ -38,6 +40,8 @@ export default function DesignSystemPage() {
         </div>
         <DisplayDemo />
       </section>
+
+      <Footer />
     </main>
   );
 }
