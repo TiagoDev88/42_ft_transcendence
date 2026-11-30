@@ -1,6 +1,6 @@
 # Web routes: profile and avatar
 
-This is the proposed contract for the routes the website calls for user profiles and avatars (#109). It lets the frontend build the Profile and Edit profile screens with mocks while the backend is being built; it does not mean these routes are implemented yet. Implementation: #41 (edit profile), #42 (avatar), #43 (profile data).
+This is the proposed contract for the routes the website calls for user profiles, avatars and deleting the account (#109). It lets the frontend build the Profile and Edit profile screens with mocks while the backend is being built; it does not mean these routes are implemented yet. Implementation: #41 (edit profile), #42 (avatar), #43 (profile data and another user's lists), #167 (delete account).
 
 Screens: `docs/frontend/screens.md`, sections *Profile* `/users/[username]` and *Edit profile* `/settings/profile`. Registration, login and the session data are not here: they use the Better Auth client (`docs/auth/decisions.md`, D-1 and D-4).
 
@@ -28,7 +28,7 @@ Errors that belong to no field use the key `"_"` (`docs/auth/decisions.md`, D-2)
 
 | Code | When | Example body |
 |---|---|---|
-| **400** | Invalid field or file | `{ "errors": { "bio": "At most 160 characters" } }` |
+| **400** | Invalid field, file or query parameter | `{ "errors": { "bio": "At most 160 characters" } }` |
 | **401** | No session | `{ "errors": { "_": "You need to log in" } }` |
 | **404** | No user with this username | `{ "errors": { "username": "User not found" } }` |
 | **409** | The new username belongs to someone else | `{ "errors": { "username": "Username already taken" } }` |
@@ -78,7 +78,8 @@ Another user's profile, who sent me a friend request:
   "isMe": false,
   "stats": {
     "lists": { "to_be_watched": 12, "watching": 2, "watched": 40, "dropped": 1 },
-    "friends": 5
+    "friends": 5,
+    "averageRating": 3.9
   },
   "friendship": { "status": "request_received", "requestId": 12 }
 }
@@ -97,7 +98,8 @@ My own profile:
   "isMe": true,
   "stats": {
     "lists": { "to_be_watched": 3, "watching": 0, "watched": 7, "dropped": 0 },
-    "friends": 2
+    "friends": 2,
+    "averageRating": null
   },
   "friendship": null
 }
@@ -106,7 +108,8 @@ My own profile:
 - **`image`** is a path on our own site, used as it is in `<img src>`. `null` means no avatar: the frontend shows the default avatar (`docs/database/er_diagram_mvp.md`, rule 5).
 - **`createdAt`** is the "member since" date.
 - **`isMe`** is `true` on my own profile: the page shows "Edit profile" instead of the friend buttons.
-- **`stats.lists`** has the number of movies in each of my lists; all four keys are always present, `0` when the list is empty.
+- **`stats.lists`** has the number of movies in each of this user's lists; all four keys are always present, `0` when the list is empty.
+- **`stats.averageRating`** is the average of this user's ratings (1 to 5), rounded to one decimal, e.g. `3.9`. `null` when they have rated nothing.
 - **`friendship`** is the relation between me and this user, and drives the friend button on the Profile page. It is `null` on my own profile.
 
 | `friendship.status` | Meaning | Button | `requestId` |
@@ -119,6 +122,44 @@ My own profile:
 The friend actions themselves (send, accept, decline, remove) belong to the User interaction module (#17); the status names are to be confirmed with Edgar.
 
 The online status is not part of this route: it comes from the socket (`presence:update`, `docs/realtime/events.md`).
+
+### `GET /api/users/{username}/lists/{status}`
+
+The movies in one of this user's lists, for the four list tabs of the Profile page. Any logged-in user can see any user's lists and ratings (Privacy Policy, #26).
+
+- **Type:** route handler
+- **Name / path:** `GET /api/users/{username}/lists/{status}?page=`
+- **Input:** `username` and `status` in the path · `page` (optional, default 1)
+- **Output (success):** 200 · `Paginated<ListItem>`, 20 per page, last change first
+- **Errors:** 400 (`status`, `page`) · 401 · 404 (`username`)
+- **Shared type:** `Paginated<ListItem>` (`docs/api/web_routes.md`, #161)
+- **Ready on:** Sprint 3 (#43)
+
+```json
+{
+  "page": 1,
+  "totalPages": 2,
+  "totalResults": 40,
+  "results": [
+    {
+      "tmdbId": 915935,
+      "title": "Anatomy of a Fall",
+      "posterPath": "/kQs6keheMwCxJxrzV83VUwFtHkB.jpg",
+      "releaseDate": "2023-08-23",
+      "genreIds": [80, 18, 9648],
+      "runtimeMinutes": 151,
+      "status": "watched",
+      "watchedAt": "2026-11-21T21:40:00.000Z",
+      "updatedAt": "2026-11-21T21:40:00.000Z",
+      "myRating": 4
+    }
+  ]
+}
+```
+
+- Same shape and order as `GET /api/me/lists/{status}` (#161), so the frontend reuses the same MovieCard. Search, genre and sort stay on my own lists only.
+- **In this route, `myRating` is the rating of the list's owner**, not mine: the Profile page shows *their* stars. My own rating of a movie is on the movie page (`GET /api/catalog/movies/{tmdbId}`).
+- On my own username it gives the same movies as `GET /api/me/lists/{status}`.
 
 ---
 
@@ -200,6 +241,28 @@ If I have no avatar, the answer is the same 200: removing twice is not an error.
 
 ---
 
+## Delete account
+
+### `DELETE /api/me`
+
+Delete my account and everything that belongs to it, at once and for good, as the Privacy Policy promises (#26). The button and the confirm Modal are in Edit profile (#98).
+
+- **Type:** route handler
+- **Name / path:** `DELETE /api/me`
+- **Input:** none (the user is the one of the session cookie)
+- **Output (success):** 204, no body. The session cookie is cleared
+- **Errors:** 401
+- **Shared type:** none
+- **Ready on:** Sprint 3 (#167)
+
+- Deleting the `User` row deletes their sessions, accounts, lists, ratings, API keys, friendships and messages (`onDelete: Cascade`, `docs/database/er_diagram_mvp.md`, *Deleting a user*). The avatar file is not in the database, so the route deletes it from the volume too.
+- After the 204, the frontend goes to the home page, logged out.
+- Sockets already open for this user stay open until they reconnect; then `GET /internal/session` answers 401 (D-4) and the socket is refused.
+- No password is asked again: users who sign in with OAuth (bonus, #124) have none, so the confirm Modal is the guard. The route only answers to `DELETE`, and the session cookie is `sameSite=lax`, so another site cannot trigger it.
+- Implementation detail for #167: our own route handler, or Better Auth's `deleteUser` behind it; either way the contract is this one.
+
+---
+
 ## Shared types
 
 Exported from `@juno/shared` (`packages/shared/src/users.ts`), used by the backend and the frontend:
@@ -210,6 +273,7 @@ Exported from `@juno/shared` (`packages/shared/src/users.ts`), used by the backe
 | `FriendshipStatus` | `UserProfile.friendship.status` |
 | `UpdateProfileInput` | `PATCH /api/me/profile` body |
 | `AvatarResponse` | `PUT` and `DELETE /api/me/avatar` |
+| `Paginated<ListItem>` | `GET /api/users/{username}/lists/{status}`. Defined in `http.ts` and `lists.ts` (#161), not in `users.ts` |
 
 ## Where each rule comes from
 
@@ -223,9 +287,12 @@ Exported from `@juno/shared` (`packages/shared/src/users.ts`), used by the backe
 | Email never shown to other users | #43 |
 | Username length 3 to 20 | Auth D-2 (`signUpSchema`) |
 | Online status from the socket | `docs/realtime/events.md` (`presence:update`) |
+| Any user can see another user's lists and ratings | `product_features.md` (3.1), Privacy Policy (#26), #163 |
+| Delete account deletes everything, at once | Privacy Policy (#26), `er_diagram_mvp.md` (*Deleting a user*), #163 |
 
 ## Depends on
 
 - `bio String?` on `User` (asked of Gabriela in #154; schema tasks #136 to #139).
 - The Docker volume for avatars (Gabriel, #42).
 - The `Friendship` status names, to confirm with Edgar (#17).
+- `ListItem` and `Paginated<T>` from #161.
