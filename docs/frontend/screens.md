@@ -1,0 +1,135 @@
+# Screens and navigation
+
+> Issue: #53 · Owner: Bruna · Status: **Proposed**
+> What each screen shows, where its data comes from, and its states. This is the functional spec the frontend issues point to.
+
+Base design: the **Overview** screen (dark theme, amber accent, serif headings). Every other screen reuses its layout and components.
+
+**Design file:** [JUNO — movie tracking](https://claude.ai/artifact/7hVfzoGihMgjGDRnPe3tgA) (10 screens: Overview, Discover, Movie, My lists, Activity, Friends, Messages, Profile, Settings, Log in / Sign up).
+Not in the design yet: my own profile (same layout as another user's, with "Edit profile" instead of the friend buttons), mobile layouts, Privacy Policy and Terms pages.
+
+---
+
+## 1. Changes to the existing Overview design
+
+| In the design | In JUNO | Why |
+|---|---|---|
+| Name "Reelmark" | **JUNO** | Product name |
+| Series, Books (sidebar, sections, "pages" and "episodes" tiles) | Removed | Movies only |
+| Planned / In progress / Completed | To be watched / Watching / Watched, + **Dropped** | JUNO's four lists |
+| "Continue your stories" with progress bars | "Watching" row of MovieCards | Movies have no progress tracking |
+| "Tonight's pick" hero | Last movie added to Watching, button "Mark as watched" | Recommendations are not planned |
+| "12 day streak", "Your 2026 goal" | Moved to `/stats` (bonus, #33) | Not in the MVP |
+| "Recent activity" (my own actions) | **Friends' live activity** with avatars | Shows the WebSockets module |
+| Footer: Import / Export / Preferences | **Privacy Policy · Terms of Service** | Mandatory; import/export out of scope |
+| Sidebar without social | + Friends, Chat | User interaction module |
+
+---
+
+## 2. Navigation map
+
+| Sidebar item | Route | Access | Issue |
+|---|---|---|---|
+| Overview | `/` | logged in | #80 |
+| Discover | `/discover` | logged in | #95 |
+| Activity | `/activity` | logged in | #100 |
+| My library · Movies | `/lists` | logged in | #92 |
+| My library · Watchlist | `/lists?tab=to-be-watched` | logged in | #92 |
+| Friends | `/friends` | logged in | #102 |
+| Chat | `/chat`, `/chat/[userId]` | logged in | #103 |
+| User card (bottom) | menu: Profile `/users/[username]`, Edit profile `/settings/profile`, API keys `/settings/api-keys`, Log out | logged in | #87, #97, #98 |
+| — | `/movies/[id]` | logged in | #90 |
+| — | `/login`, `/register` | logged out only | #86, #87 |
+| Footer | `/privacy`, `/terms` | public | #26 |
+| *(bonus)* Stats | `/stats` | logged in | #62 |
+| *(bonus)* Design system | `/design-system` | public | #83 |
+
+**Top bar** (every logged-in page): date · SearchInput (Enter → `/discover?q=...`) · notifications bell (bonus) · "+ Add title" (→ `/discover`).
+
+**Redirects:** logged out on a protected page → `/login?next=<page>`. Logged in on `/login` or `/register` → `/`.
+
+---
+
+## 3. Screens
+
+Every screen has four states: **loading** (skeleton), **empty**, **error** (message + retry), **success**. Each one below lists only what is specific.
+
+### Login `/login` · #11
+- Email, password, "Log in" button, link to Register.
+- Error: "Invalid email or password" (never say which one is wrong).
+- Space for "Continue with Google / 42" (bonus #30).
+
+### Register `/register` · #10
+- Username, email, password, confirm password.
+- No display name field: the backend sets `name` to the username (Better Auth requires it). It can be changed in Edit profile.
+- Inline error under each field (from the shared schema). Server errors (409): email or username already taken, shown under that field.
+- After success → `/`.
+
+### Overview `/` · #20
+| Block | Content | Data |
+|---|---|---|
+| Header | "Good evening, {name}." + date | session |
+| Hero | Last movie added to Watching: backdrop, title, year, runtime, "Mark as watched" | lists |
+| Stat tiles | Movies watched · Hours watched · To be watched · Average rating | lists + ratings |
+| Watching | Row of MovieCards | lists |
+| Friends' activity | Last 5 ActivityItems, live, "View all →" `/activity` | activity + socket |
+| Recent ratings | Average + last 3 rated movies | ratings |
+| My movies | Row of MovieCards, "Browse →" `/lists` | lists |
+
+Empty (new user): hero and rows replaced by one EmptyState "Start your library" → Discover.
+
+### Discover `/discover` · #21
+- SearchInput, filters (genre, year, rating), sorting (rating, year, title), pagination.
+- All in the URL: `/discover?q=dune&genre=18&year=2021&sort=rating&page=2`.
+- Results: grid of MovieCards with quick add to a list.
+- Without a query: popular movies (if the backend provides them) or an EmptyState with a prompt.
+- Mobile: filters in a drawer.
+
+### Movie `/movies/[id]` · #13
+- Backdrop, poster, title (serif), year, runtime, genres, synopsis, cast.
+- Status selector (4 lists + remove), StarRating.
+- Not found → 404 page.
+
+### My lists `/lists` · #15, #22
+- Tabs: Watching · To be watched · Watched · Dropped (`?tab=`), with counts.
+- Search, genre filter and sorting inside the list (#96).
+- Grid of MovieCards. EmptyState per tab.
+
+### Activity `/activity` · #26
+- Live feed of friends: "{friend} added {movie} to Watching", "{friend} watched {movie}", "{friend} rated {movie} ★4".
+- New items appear on top without reload. Catch-up after reconnection, no duplicates.
+- Side panel: "Online now" friends.
+- Empty: "No activity yet. Add friends to see what they watch." → `/friends`.
+
+### Profile `/users/[username]` · #17, #23
+- Avatar, display name, username, bio (if set), member since, OnlineDot (others only).
+- Stat tiles: movies per list, friends.
+- Own profile: "Edit profile". Other user: friend button by state (Add friend / Request sent / Accept · Decline / Friends ▾ Remove) + "Message".
+- Recent activity of that user (optional).
+
+### Edit profile `/settings/profile` · #18
+- Avatar upload with preview, remove avatar (back to default), display name, username, bio (optional, max 160 characters, Textarea with counter).
+- Client checks: image type (jpg, png, webp) and size (limit to agree with Tiago).
+
+### API keys `/settings/api-keys` · #44, #49
+- Tab next to Edit profile. Manage personal keys for the Public API (auth D-3) and link to the API documentation (Swagger, `/api/docs`).
+- *Section to be written by Tiago (create with a name, show once, list by prefix, revoke), reviewed by the PO.*
+
+### Friends `/friends` · #24
+- Sections: Requests received (Accept / Decline), Requests sent (Cancel), Friends (avatar, OnlineDot, Message, Remove with confirm Modal).
+- Add friend: search by username.
+
+### Chat `/chat`, `/chat/[userId]` · #25
+- Left: conversations (avatar, name, last message, unread badge). Right: messages, input, send.
+- Desktop: both side by side. Mobile: list, then conversation as a separate view with a back button.
+- Message limits: not empty, max length (agree with Edgar).
+
+### Privacy `/privacy`, Terms `/terms` · #12
+- Static, public, linked from the footer on every page.
+
+---
+
+## 4. Responsive rules
+- **≥1280px:** sidebar fixed, content up to ~1200px wide.
+- **768–1279px:** sidebar collapsible, panels in 2 columns.
+- **<768px:** sidebar as a drawer, everything in 1 column, poster rows scroll horizontally, chat as two views.
