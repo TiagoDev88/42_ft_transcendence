@@ -6,6 +6,8 @@ export type Config = {
   port: number;
   /** Public origin of the app, e.g. https://localhost:8443 (normalized). */
   publicOrigin: string;
+  webInternalUrl: string;
+  internalApiSecret: string;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -22,5 +24,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // https://localhost compare equal, matching what browsers send.
   const publicOrigin = new URL(rawOrigin).origin;
 
-  return { port, publicOrigin };
+  const rawWebInternalUrl = env.WEB_INTERNAL_URL;
+  if (!rawWebInternalUrl) {
+    throw new Error("WEB_INTERNAL_URL is required (see .env.example)");
+  }
+  const webInternalUrl = new URL(rawWebInternalUrl);
+  if (webInternalUrl.protocol !== "http:" || webInternalUrl.pathname !== "/") {
+    throw new Error("WEB_INTERNAL_URL must be an http origin, e.g. http://web:3000");
+  }
+
+  const internalApiSecret = env.INTERNAL_API_SECRET;
+  if (!internalApiSecret) {
+    throw new Error("INTERNAL_API_SECRET is required (see .env.example)");
+  }
+
+  return { port, publicOrigin, webInternalUrl: webInternalUrl.origin, internalApiSecret };
 }
