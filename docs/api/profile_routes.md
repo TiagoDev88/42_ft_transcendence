@@ -119,7 +119,7 @@ My own profile:
 | `request_received` | This user sent me a request, still pending | Accept · Decline | the request's id, the same as in the `friend:request` event |
 | `friends` | We are friends | Friends ▾ Remove | `null` |
 
-The friend actions themselves (send, accept, decline, remove) belong to the User interaction module (#17); the status names are to be confirmed with Edgar.
+The friend actions themselves (send, accept, decline, remove) belong to the User interaction module (#17). Edgar, who owns that module, confirmed these status names in #109.
 
 The online status is not part of this route: it comes from the socket (`presence:update`, `docs/realtime/events.md`).
 
@@ -287,6 +287,7 @@ Exported from `@juno/shared` (`packages/shared/src/users.ts`), used by the backe
 | Email never shown to other users | #43 |
 | Username length 3 to 20 | Auth D-2 (`signUpSchema`) |
 | Online status from the socket | `docs/realtime/events.md` (`presence:update`) |
+| `friendship.status` names | Confirmed by Edgar in #109 |
 | Any user can see another user's lists and ratings | `product_features.md` (3.1), Privacy Policy (#26), #163 |
 | Delete account deletes everything, at once | Privacy Policy (#26), `er_diagram_mvp.md` (*Deleting a user*), #163 |
 
@@ -294,5 +295,4 @@ Exported from `@juno/shared` (`packages/shared/src/users.ts`), used by the backe
 
 - `bio String?` on `User` (asked of Gabriela in #154; schema tasks #136 to #139).
 - The Docker volume for avatars (Gabriel, #42).
-- The `Friendship` status names, to confirm with Edgar (#17).
 - `ListItem` and `Paginated<T>` from #161.
