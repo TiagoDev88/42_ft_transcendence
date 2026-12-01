@@ -1,0 +1,8 @@
+# Code owners: GitHub requests a review from the owner when a pull request
+# changes these files. The last matching line wins.
+
+# Database schema and migrations (ORM module, #12)
+/apps/web/prisma/    @gongabriela
+
+# Who owns what: changes to this file need the Tech Lead's review
+/.github/CODEOWNERS  @ghenriqub
