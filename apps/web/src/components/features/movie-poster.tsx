@@ -1,0 +1,48 @@
+import Image from "next/image";
+
+import { posterUrl, type PosterSize } from "@/lib/tmdb";
+import { cn } from "@/lib/utils";
+
+type MoviePosterProps = {
+  title: string;
+  posterPath: string | null;
+  size?: PosterSize;
+  // Width the poster takes on screen, so the browser picks the right file.
+  sizes?: string;
+  // Small posters (rows) leave out the title: it is written next to them.
+  showTitle?: boolean;
+  className?: string;
+};
+
+// 2:3 poster from TMDB. Without a poster, the title on a dark gradient, as in
+// the design. Decorative (alt=""): the title is always written next to it.
+export function MoviePoster({
+  title,
+  posterPath,
+  size = "w342",
+  sizes = "170px",
+  showTitle = true,
+  className,
+}: MoviePosterProps) {
+  const src = posterUrl(posterPath, size);
+  return (
+    <span
+      className={cn(
+        "relative block aspect-(--poster-ratio) overflow-hidden rounded-md border border-poster-border bg-linear-to-br from-surface-raised to-bg",
+        className,
+      )}
+    >
+      {src ? (
+        // unoptimized: the browser loads the image from TMDB, not through our server.
+        <Image src={src} alt="" fill sizes={sizes} unoptimized className="object-cover" />
+      ) : showTitle ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 flex items-end p-3 font-display text-lg leading-tight text-poster-text"
+        >
+          {title}
+        </span>
+      ) : null}
+    </span>
+  );
+}
