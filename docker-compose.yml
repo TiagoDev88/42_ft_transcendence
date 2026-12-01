@@ -90,6 +90,7 @@ services:
     environment:
       PORT: "4000"
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?run make env}
+      WEB_INTERNAL_URL: http://web:3000
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?run make env}
     networks:
       - backend
