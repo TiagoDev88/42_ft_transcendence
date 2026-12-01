@@ -72,7 +72,7 @@ const sections: LegalSection[] = [
       <ul>
         <li>Do not try to access other users&apos; accounts or data, or parts of JUNO you are not allowed to use.</li>
         <li>
-          Do not attack, overload or disrupt the service, and do not scrape it. The Developer API is the way to
+          Do not attack, overload or disrupt the service, and do not scrape it. The Public API is the way to
           read your own data with your own tools, within its request limits.
         </li>
         <li>Do not create accounts automatically or use JUNO to collect data about other users.</li>

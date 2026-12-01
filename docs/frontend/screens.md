@@ -110,6 +110,7 @@ Empty (new user): hero and rows replaced by one EmptyState "Start your library" 
 ### Edit profile `/settings/profile` · #18
 - Avatar upload with preview, remove avatar (back to default), display name, username, bio (optional, max 160 characters, Textarea with counter).
 - Client checks: image type (jpg, png, webp) and size (limit to agree with Tiago).
+- **Change password**: current password, new password, confirm. Backend by Tiago (Better Auth); promised by the Terms of Service (#26).
 - Danger zone at the bottom: **Delete account** (danger Button) opens a confirm Modal that says what is deleted and that it cannot be undone. After deleting, the user is logged out and sent to `/login`. Promised by the Privacy Policy (#26).
 
 ### API keys `/settings/api-keys` · #44, #49

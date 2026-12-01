@@ -5,4 +5,4 @@ export const CONTACT_EMAIL = "bb@juno.com";
 
 // Date shown as "Last updated" on the Privacy Policy and the Terms.
 // Change it every time one of the two pages changes.
-export const LEGAL_LAST_UPDATED = "30 November 2026";
+export const LEGAL_LAST_UPDATED = "1 December 2026";

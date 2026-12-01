@@ -53,7 +53,7 @@ const sections: LegalSection[] = [
             and your browser&apos;s user agent, so we can keep you logged in and end the session when you log out.
           </li>
           <li>
-            <strong>API keys:</strong> if you create keys for the Developer API, their name, the first characters
+            <strong>API keys:</strong> if you create keys for the Public API, their name, the first characters
             (to recognise them) and when each was last used. The full key is shown to you once and we keep only a
             hash of it.
           </li>
@@ -78,7 +78,10 @@ const sections: LegalSection[] = [
         <li>Your username, display name, avatar and bio let other users find you and recognise you.</li>
         <li>Your lists and ratings are the core of JUNO: tracking the movies you watch.</li>
         <li>Friends, messages and online status make the social features work.</li>
-        <li>Sessions keep you logged in securely; IP address and user agent help us spot a stolen session.</li>
+        <li>
+          Sessions keep you logged in securely. Your IP address and user agent are saved with each session and deleted
+          with it; we do not use them for anything else.
+        </li>
       </ul>
     ),
   },
@@ -186,6 +189,9 @@ const sections: LegalSection[] = [
           <li>
             <strong>Change</strong> your username, display name, avatar and bio in{" "}
             <Link href="/settings/profile">Settings → Edit profile</Link>.
+          </li>
+          <li>
+            <strong>Change</strong> your password in Settings.
           </li>
           <li>
             <strong>Remove</strong> a movie from your lists or a rating at any time, and remove a friend.

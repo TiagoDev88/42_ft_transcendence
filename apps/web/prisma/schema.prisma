@@ -1,0 +1,16 @@
+// JUNO database schema (ORM module, #12).
+// The design lives in docs/database/er_diagram_mvp.md; keep both in sync.
+// Models are added in #136 to #139, each with its own migration.
+
+// Generates the Prisma Client into apps/web/src/generated/prisma (not in Git).
+// The app imports it from "@/generated/prisma/client".
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// Which SQL dialect to use. The connection URL is not here: it is read from
+// the DATABASE_URL environment variable in prisma.config.ts.
+datasource db {
+  provider = "postgresql"
+}
