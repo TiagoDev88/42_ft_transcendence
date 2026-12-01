@@ -157,8 +157,9 @@ Our columns use camelCase; TMDB's fields keep TMDB's own names (snake_case), bec
 | `Title` column (ours) | TMDB field | Empty value seen in the PoC | Stored as |
 |---|---|---|---|
 | `tmdbId` | `id` | | |
-| `name` | `title` | | |
+| `title` | `title` | | |
 | `posterPath` | `poster_path` | `null` (3 of 10) | `null` |
+| `backdropPath` | `backdrop_path` | | `null` |
 | `releaseDate` | `release_date` | `""` possible | `null` |
 | `runtimeMinutes` | `runtime` | **`0`** (9 of 10) | `null` |
 | genres (`TitleGenre`) | `genres[].id` | `[]` (4 of 10) | No rows |
@@ -331,7 +332,7 @@ If TMDB is down, users can still see their lists, ratings, stats, friends, chat 
 See `docs/database/er_diagram_mvp.md`. In short:
 - Movies only: no tables for series or episodes, and no `Title.type` column.
 - `Title.tmdbId` is unique on its own.
-- Fields TMDB may leave empty are nullable: `posterPath`, `releaseDate`, `runtimeMinutes` (TMDB's `0` is stored as `null`).
+- Fields TMDB may leave empty are nullable: `posterPath`, `backdropPath`, `releaseDate`, `runtimeMinutes` (TMDB's `0` is stored as `null`).
 - TMDB's `vote_average` is not stored: sorting by rating runs on TMDB.
 - `Genre` and `TitleGenre` store each movie's genres: genre is the one filter on users' own lists.
 

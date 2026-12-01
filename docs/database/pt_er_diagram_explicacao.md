@@ -16,7 +16,7 @@ string  userId  FK  "UK with titleId"
 tipo    nome    chave  comentário
 ```
 
-- **Tipos:** `int` (inteiro), `string` (texto), `boolean` (verdadeiro/falso), `date` (só a data), `datetime` (data e hora).
+- **Tipos:** `int` (inteiro), `string` (texto), `uuid` (identificador único universal, ver abaixo), `boolean` (verdadeiro/falso), `date` (só a data), `datetime` (data e hora).
 - **PK** (chave primária): identifica cada linha. Nunca se repete e nunca é nula.
 - **FK** (chave estrangeira): aponta para o `id` de outra tabela. **Tem sempre o mesmo tipo** que o `id` para onde aponta.
 - **UK** (única): não se pode repetir. Quando o comentário diz "UK with X", é a combinação das duas colunas que não se pode repetir.
@@ -45,14 +45,16 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 - **Contínua (`--`)**: relação **identificadora**. A FK faz parte da PK da tabela filha. No JUNO só acontece em `TitleGenre`.
 - **Tracejada (`..`)**: relação **não identificadora**. A tabela filha tem o seu próprio `id`, e a FK é uma coluna normal. São todas as outras.
 
-### Os `id`: texto ou número?
+### Os `id`: UUID ou número?
 | Tabelas | Tipo do `id` | Exemplo |
 |---|---|---|
-| Do Better Auth: `User`, `Session`, `Account`, `Verification` | Texto (UUID) | `"3f2a9c1e-7b4d-..."` |
+| Do Better Auth: `User`, `Session`, `Account`, `Verification` | `uuid` do PostgreSQL, gerado pela base de dados | `"3f2a9c1e-7b4d-..."` |
 | Nossas: `Friendship`, `Message`, `ApiKey`, `Title`, `Genre`, `Tracking`, `TitleRating` | Número (1, 2, 3…) | `7` |
-| Todas as FKs para o `User` (`userId`, `requesterId`, `addresseeId`, `senderId`, `receiverId`) | Texto, para bater com `User.id` | |
+| Todas as FKs para o `User` (`userId`, `requesterId`, `addresseeId`, `senderId`, `receiverId`) | `uuid`, para bater com `User.id` | |
 
-Uma tabela pode misturar os dois: no `Tracking`, o `userId` é texto (aponta para o `User`) e o `titleId` é número (aponta para o `Title`).
+Uma tabela pode misturar os dois: no `Tracking`, o `userId` é `uuid` (aponta para o `User`) e o `titleId` é número (aponta para o `Title`).
+
+**`uuid` não é texto livre.** É um tipo próprio do PostgreSQL que só aceita UUIDs: é o que a ferramenta do Better Auth gera com a opção `generateId: "uuid"` (#136). No TypeScript continua a ser uma `string`. Por isso, uma rota que recebe um id de utilizador de fora valida-o com `z.uuid()` antes da query: um valor como `"abc"` daria um erro da base de dados (500) em vez de um 404.
 
 **Porque não obrigamos o Better Auth a usar números?** Existe uma opção para isso, mas o código do Better Auth continua a tratar o `id` como texto. Teríamos `"1"` no código e `1` na base de dados, com conversões espalhadas pelo projeto. Aceitar o que a biblioteca faz é mais simples e evita bugs. Vantagem extra: um UUID não deixa adivinhar outros perfis (`/users/43`) nem quantos utilizadores existem.
 
@@ -67,12 +69,13 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 ### `User`: as contas e o perfil
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | Texto (UUID), gerado pelo Better Auth |
+| `id` | PK | `uuid`, gerado pela base de dados (`gen_random_uuid()`) |
 | `name` | | Nome a mostrar (ex.: "Maria Silva"). Obrigatório no Better Auth |
 | `email` | UK | Login, único |
 | `emailVerified` | | Se o email foi confirmado. Fica sempre `false`: o JUNO não verifica emails |
 | `image` | | Caminho do avatar enviado. **Nullable**: nulo = mostra o avatar default |
-| `username` | UK | Nome público e único (ex.: "maria_s"). Vem do plugin `username` do Better Auth. O formulário de registo torna-o obrigatório |
+| `username` | UK | Nome público e único (ex.: "maria_s"). Vem do plugin `username` do Better Auth. **Nullable** na base de dados (quem entrar por Google ou 42 começa sem username); o formulário de registo torna-o obrigatório |
+| `bio` | | **Nosso**, não do Better Auth (#154). Texto curto do perfil, **nullable**. O limite de 160 caracteres está no Zod |
 | `createdAt` | | Data de registo |
 | `updatedAt` | | Última alteração |
 
@@ -126,11 +129,12 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | Número |
-| `requesterId` | FK → `User.id` | Quem enviou o pedido (texto) |
-| `addresseeId` | FK → `User.id` | Quem recebeu (texto) |
-| `status` | | `pending`, `accepted` ou `declined` |
+| `requesterId` | FK → `User.id` | Quem enviou o pedido (`uuid`) |
+| `addresseeId` | FK → `User.id` | Quem recebeu (`uuid`) |
+| `status` | | `pending`, `accepted` ou `declined`. Um **enum** do PostgreSQL (`FriendshipStatus`) |
 | `createdAt` | | |
 
+- **Índice** (`addresseeId`): "os pedidos que recebi". A UK já cobre "os que enviei".
 - **UK:** (`requesterId`, `addresseeId`). É a tabela de ligação de um relacionamento N:M do `User` consigo próprio (unário/recursivo).
 - **Setas:** `User ||..o{ Friendship` duas vezes ("requests" e "receives"), uma por cada FK.
 - **Módulos:** User interaction **(MVP)**, no sistema de amizade. Standard user management **(MVP)** também pede "add friends and see online status".
@@ -140,12 +144,13 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | Número |
-| `senderId` | FK → `User.id` | Quem enviou (texto) |
-| `receiverId` | FK → `User.id` | Quem recebe (texto) |
+| `senderId` | FK → `User.id` | Quem enviou (`uuid`) |
+| `receiverId` | FK → `User.id` | Quem recebe (`uuid`) |
 | `content` | | Texto |
 | `createdAt` | | Para ordenar a conversa |
 
 - Não há UK, porque podem existir mil mensagens entre as mesmas duas pessoas.
+- **Índices** (`senderId`, `receiverId`, `createdAt`) e (`receiverId`, `senderId`, `createdAt`): uma conversa tem dois sentidos, um índice para cada.
 - **Módulos:** User interaction **(MVP)**, no chat. A entrega instantânea é feita pelo WebSockets **(MVP)**.
 - A regra "só amigos podem conversar" fica no backend.
 
@@ -164,6 +169,7 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 
 - **Revogar uma chave = apagar a linha.** No pedido seguinte, o hash não é encontrado e a resposta é 401. É mais simples do que uma coluna `revokedAt`, que obrigaria cada pedido a verificar "existe **e** não está revogada?".
 - A chave completa só é mostrada **uma vez**, quando é criada.
+- **Índice** (`userId`): "as minhas chaves". O `keyHash` é UK, o que também indexa a verificação de cada pedido.
 - O rate limit (60 pedidos por minuto por chave) **não** fica aqui: é um contador em memória (#35).
 - **Módulo:** Public API **(MVP)**. Quando o script pede "as minhas listas", o Tiago chama os **teus services** (`tracking`, `ratings`), os mesmos que o site usa.
 
@@ -178,8 +184,9 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 |---|---|---|
 | `id` | PK | O nosso id interno (número) |
 | `tmdbId` | UK | A "ponte" para o TMDB. Garante que o mesmo filme não entra duas vezes |
-| `name` | | Título |
+| `title` | | Título (o mesmo nome do contrato das rotas, #161) |
 | `posterPath` | | Caminho da imagem no TMDB. **Nullable**: há filmes sem poster, e o frontend mostra uma imagem default |
+| `backdropPath` | | Caminho da imagem de fundo no TMDB, para as listas (#161). **Nullable** |
 | `releaseDate` | | Data de estreia. **Nullable**: filmes anunciados podem não ter data |
 | `runtimeMinutes` | | Duração, para as estatísticas. **Nullable**: quando não sabe, o TMDB envia `0`, e nós guardamos `null` |
 | `lastSyncedAt` | | Última atualização a partir do TMDB. Os termos do TMDB proíbem guardar dados mais de 6 meses |
@@ -219,13 +226,14 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | Número |
-| `userId` | FK → `User.id` | Texto |
+| `userId` | FK → `User.id` | `uuid` |
 | `titleId` | FK → `Title.id` | Número |
-| `status` | | `to_be_watched`, `watching`, `watched` ou `dropped` |
+| `status` | | `to_be_watched`, `watching`, `watched` ou `dropped`. É um **enum** do PostgreSQL (`ListStatus`): a base de dados recusa qualquer outro valor (#138) |
 | `watchedAt` | | A **última** vez que o filme foi marcado como visto (nulo nos outros casos). Alimenta as estatísticas |
 | `updatedAt` | | |
 
 - **UK:** (`userId`, `titleId`). Um filme só pode estar numa lista de cada vez.
+- **Índice** (`userId`, `status`, `updatedAt`): é a pergunta de todas as páginas de listas ("os filmes deste utilizador nesta lista, do mais recente para o mais antigo"). Um índice é como o índice de um livro: a base de dados salta logo para as linhas certas.
 - É a tabela de ligação do N:M `User ↔ Title`, com atributos próprios (como a `Matriculas` com `Nota`, no curso).
 - **Módulos:** Product base (as listas). Advanced search **(MVP)**: filtrar as minhas listas por género (`Tracking` → `Title` → `TitleGenre`). Public API **(MVP)**: ler listas, adicionar e remover. WebSockets **(MVP)**: o feed ao vivo ("a Maria viu o *Inception*").
 - `TitleGenre` usa PK composta; `Tracking` usa `id` + UK composta. As duas são válidas. Usa-se `id` quando é preciso referir uma linha concreta (por exemplo, num evento do feed ou num log). As rotas não precisam dele: identificam o filme pelo `tmdbId`, e o utilizador vem da sessão ou da API key.
@@ -234,12 +242,14 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | Número |
-| `userId` | FK → `User.id` | Texto |
+| `userId` | FK → `User.id` | `uuid` |
 | `titleId` | FK → `Title.id` | O filme avaliado |
-| `value` | | A nota: inteiro de **1 a 5** (estrelas, sem meias). Validado com Zod |
+| `value` | | A nota: inteiro de **1 a 5** (estrelas, sem meias). Validado com Zod e no serviço (o Prisma não sabe escrever um `CHECK`) |
 | `createdAt` | | |
+| `updatedAt` | | Muda quando a nota muda. O feed ao vivo usa-a para o id de cada evento (#161) |
 
 - **UK:** (`userId`, `titleId`). Uma avaliação por pessoa e por filme.
+- **Índice** (`titleId`): a média do JUNO na página de cada filme junta todas as notas desse filme.
 - **Porque não fica no `Tracking`?** A avaliação tem a sua própria data e o seu próprio evento no feed, e pode ser apagada sem tirar o filme da lista. Em tabelas separadas, cada coisa muda sem mexer na outra.
 - **Módulos:** Product base. Public API **(MVP)**: "update rating". WebSockets **(MVP)**: feed.
 
@@ -303,9 +313,9 @@ Escolhemos sempre a opção mais simples que cumpre os requisitos dos módulos.
 | Sessões (#34) | Better Auth, com as tabelas `User`, `Session`, `Account` e `Verification` | Login, logout, sessões e o futuro OAuth vêm prontos. O logout acaba mesmo com a sessão |
 | Password | Fica no `Account.password`, não no `User` | Cada forma de login é uma linha no `Account`; o OAuth não muda o schema |
 | API keys (#35) | Tabela `ApiKey` nossa; revogar = apagar a linha | Cada pedido só verifica se o hash existe |
-| Tipos de `id` | Texto nas tabelas do Better Auth e nas FKs para o `User`; números nas nossas | Não lutamos contra a biblioteca |
-| Nomes | camelCase em tabelas e colunas | Uma só convenção, igual ao código |
-| Perfil | `username`, `name`, `image`. Sem `bio` | O mínimo que o módulo pede; acrescentar depois é fácil |
+| Tipos de `id` | `uuid` do PostgreSQL nas tabelas do Better Auth e nas FKs para o `User`; números nas nossas | É o que a ferramenta do Better Auth gera (#136). Não lutamos contra a biblioteca |
+| Nomes | camelCase nos modelos e colunas; tabelas em minúsculas com `_` no PostgreSQL (`title_genre`) | Igual ao código; e as tabelas iguais às do Better Auth (#137) |
+| Perfil | `username`, `name`, `image` e `bio` (opcional, #154) | O mínimo que os ecrãs pedem |
 | Escala das avaliações | Inteiro de **1 a 5** (estrelas, sem meias) | Um `int` e uma validação `1 ≤ valor ≤ 5` |
 | Rever um filme | **Não se regista.** Marcar outra vez como visto só atualiza o `watchedAt` | Não precisa de tabela nova |
 | `vote_average` do TMDB | Não se guarda | Ordenar por nota corre no TMDB |
@@ -315,9 +325,9 @@ Escolhemos sempre a opção mais simples que cumpre os requisitos dos módulos.
 
 Também rejeitámos: forçar `id` numéricos no Better Auth, usar o plugin de API keys do Better Auth (o Tiago tem de explicar as chaves na avaliação) e mudar o nome de `Title` para `Movie`.
 
-### Ainda em aberto
+### Amizades e chat: regras que a base de dados não consegue impor
 
-Por fechar com o Edgar (módulo User interaction):
+Ficam nos serviços do Edgar (#139):
 
-1. **Amizade nos dois sentidos:** se o João pede a Maria e a Maria pede o João, como evitamos duas linhas com os papéis trocados? Proposta: antes de criar um pedido, o backend procura uma linha nos **dois** sentidos; se já houver um pedido pendente ao contrário, aceita-o em vez de criar outro.
-2. **"Só amigos podem conversar":** é uma regra do backend, verificada em cada mensagem. A base de dados não a consegue impor.
+1. **Amizade nos dois sentidos** (#146): se o João pede a Maria e a Maria pede o João, a UK não impede duas linhas com os papéis trocados. Antes de criar um pedido, o serviço procura uma linha nos **dois** sentidos, dentro de uma transação; se já houver um pedido pendente ao contrário, aceita-o em vez de criar outro.
+2. **"Só amigos podem conversar"** (#60): verificado pelo serviço em cada mensagem.
