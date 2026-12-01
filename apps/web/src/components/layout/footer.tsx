@@ -13,7 +13,10 @@ export function Footer({ className }: { className?: string }) {
     >
       <div className="flex flex-wrap items-center gap-4">
         <span>© 2026 JUNO</span>
-        <nav aria-label="Legal" className="flex flex-wrap gap-5 sm:ml-auto">
+        <nav aria-label="Footer" className="flex flex-wrap gap-5 sm:ml-auto">
+          <Link href="/design-system" className="text-text-muted hover:text-text">
+            Design system
+          </Link>
           <Link href="/privacy" className="text-text-muted hover:text-text">
             Privacy Policy
           </Link>
