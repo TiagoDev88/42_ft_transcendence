@@ -1,6 +1,6 @@
 # Web routes: profile and avatar
 
-This is the proposed contract for the routes the website calls for user profiles, avatars and deleting the account (#109). It lets the frontend build the Profile and Edit profile screens with mocks while the backend is being built; it does not mean these routes are implemented yet. Implementation: #41 (edit profile), #42 (avatar), #43 (profile data and another user's lists), #167 (delete account).
+This is the proposed contract for the routes the website calls for user profiles, avatars and deleting the account (#109). It lets the frontend build the Profile and Edit profile screens with mocks while the backend is being built; it does not mean these routes are implemented yet. Implementation: #41 (edit profile), #42 (avatar), #43 (profile data and another user's lists), #167 (delete account), #173 (change password).
 
 Screens: `docs/frontend/screens.md`, sections *Profile* `/users/[username]` and *Edit profile* `/settings/profile`. Registration, login and the session data are not here: they use the Better Auth client (`docs/auth/decisions.md`, D-1 and D-4).
 
@@ -46,6 +46,8 @@ The same rules are used by the forms and by the route handlers, through the shar
 | `username` | 3 to 20 characters: lowercase letters `a-z`, digits `0-9` and `_` only | `"3 to 20 characters: a-z, 0-9 and _"` |
 | `bio` | Optional, at most 160 characters. An empty bio is stored as `null` | `"At most 160 characters"` |
 | `avatar` | A JPG, PNG or WebP image, at most 2 MB. The real file type is checked from the file's content, not from its name | `"Use a JPG, PNG or WebP image up to 2 MB"` |
+| `currentPassword` | Required (only checked against the stored hash, like the login password) | `"Enter your password"` |
+| `newPassword` | 8 to 128 characters, same rule as sign up | `"At least 8 characters"` |
 
 The `email` is never shown and cannot be changed in JUNO.
 
@@ -241,6 +243,27 @@ If I have no avatar, the answer is the same 200: removing twice is not an error.
 
 ---
 
+## Change password
+
+### `PUT /api/me/password`
+
+Change my password from Edit profile (asked by Bruna in #165 and #163; the Terms say the user can change it).
+
+- **Type:** route handler. It calls Better Auth's `changePassword`, so the errors follow D-2 like every other route
+- **Name / path:** `PUT /api/me/password`
+- **Input:** `ChangePasswordInput`, `{ "currentPassword": "...", "newPassword": "..." }`. The form also has `confirmPassword`, checked in the browser only (same as sign up, `signUpFormSchema`)
+- **Output (success):** 204, no body
+- **Errors:** 400, 401
+- **Shared type:** `ChangePasswordInput`, `ChangePasswordFormInput`
+- **Ready on:** Sprint 3 (#173)
+
+- **Wrong current password:** 400 under the field, `{ "errors": { "currentPassword": "Current password is incorrect" } }`. Not 401: on this route 401 still means "no session", so the frontend can send the user to `/login` without confusing the two.
+- **My other sessions are logged out** (other browsers and devices); the session I am using stays, so I am not sent to the login page. Sockets already open elsewhere stay until they reconnect (D-4).
+- The new password is hashed the same way as at sign up (D-1). Nothing else of the account changes.
+- OAuth users (bonus, #124) have no password: the section is hidden for them and the route answers 400 with `"_"`. Decided with the OAuth task, not in the MVP.
+
+---
+
 ## Delete account
 
 ### `DELETE /api/me`
@@ -273,6 +296,7 @@ Exported from `@juno/shared` (`packages/shared/src/users.ts`), used by the backe
 | `FriendshipStatus` | `UserProfile.friendship.status` |
 | `UpdateProfileInput` | `PATCH /api/me/profile` body |
 | `AvatarResponse` | `PUT` and `DELETE /api/me/avatar` |
+| `ChangePasswordInput` | `PUT /api/me/password` body. `ChangePasswordFormInput` adds `confirmPassword` for the form. In `auth.ts`, next to the sign up schemas |
 | `Paginated<ListItem>` | `GET /api/users/{username}/lists/{status}`. Defined in `http.ts` and `lists.ts` (#161), not in `users.ts` |
 
 ## Where each rule comes from
@@ -290,6 +314,7 @@ Exported from `@juno/shared` (`packages/shared/src/users.ts`), used by the backe
 | `friendship.status` names | Confirmed by Edgar in #109 |
 | Any user can see another user's lists and ratings | `product_features.md` (3.1), Privacy Policy (#26), #163 |
 | Delete account deletes everything, at once | Privacy Policy (#26), `er_diagram_mvp.md` (*Deleting a user*), #163 |
+| Change password, other sessions logged out | Terms of Service (#165), Bruna in #163 |
 
 ## Depends on
 
