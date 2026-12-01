@@ -1,13 +1,23 @@
-// JUNO real-time service: bare scaffold.
-// Infra owns this file's wiring (health, origin check, shutdown). The realtime
-// owner builds rooms, events and session checks on top of it (see ADR-0003).
+// JUNO real-time service: session-authenticated Socket.io connections.
 import { createServer } from "node:http";
 import express from "express";
 import { Server } from "socket.io";
-import { SOCKET_PATH, type HealthStatus } from "@juno/shared";
+import {
+  SOCKET_PATH,
+  type HealthStatus,
+  type ServerToClientEvents,
+} from "@juno/shared";
 import { loadConfig } from "./config.js";
+import {
+  createSessionMiddleware,
+  type SessionUser,
+  type SocketData,
+} from "./session.js";
 
 const config = loadConfig();
+
+type ClientToServerEvents = Record<string, (...args: never[]) => void>;
+type InterServerEvents = Record<string, (...args: never[]) => void>;
 
 const app = express();
 app.disable("x-powered-by");
@@ -18,16 +28,40 @@ app.get("/health", (_req, res) => {
   res.json(body);
 });
 
-// Readiness: no external dependencies yet. Add checks here when the service
-// starts calling web (session validation) or anything else.
-app.get("/health/ready", (_req, res) => {
-  const body: HealthStatus = { status: "ok", service: "realtime", checks: {} };
-  res.json(body);
+// Readiness includes web because new socket connections depend on its session
+// endpoint being available.
+app.get("/health/ready", async (_req, res) => {
+  let webStatus: "ok" | "error" = "error";
+  try {
+    const response = await fetch(new URL("/api/health/ready", config.webInternalUrl), {
+      signal: AbortSignal.timeout(2_000),
+    });
+    if (response.ok) {
+      webStatus = "ok";
+    } else {
+      console.error(`Web readiness check returned ${response.status}`);
+    }
+  } catch (error) {
+    console.error("Web readiness check failed:", error);
+  }
+
+  const status = webStatus === "ok" ? "ok" : "error";
+  const body: HealthStatus = {
+    status,
+    service: "realtime",
+    checks: { web: webStatus },
+  };
+  res.status(status === "ok" ? 200 : 503).json(body);
 });
 
 const httpServer = createServer(app);
 
-const io = new Server(httpServer, {
+const io = new Server<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  InterServerEvents,
+  SocketData
+>(httpServer, {
   path: SOCKET_PATH,
   serveClient: false,
   // Same-origin deployment behind nginx: no CORS. We still check Origin on
@@ -39,10 +73,24 @@ const io = new Server(httpServer, {
   },
 });
 
+io.use(createSessionMiddleware(config));
+
 io.on("connection", (socket) => {
-  console.log(`socket connected id=${socket.id} total=${io.engine.clientsCount}`);
+  const user: SessionUser = socket.data.user;
   socket.on("disconnect", (reason) => {
     console.log(`socket disconnected id=${socket.id} reason=${reason}`);
+  });
+
+  void Promise.resolve(socket.join(`user:${user.id}`)).then(() => {
+    socket.emit("session:ready", {
+      userId: user.id,
+      username: user.username,
+      name: user.name,
+    });
+    console.log(`socket connected id=${socket.id} userId=${user.id} total=${io.engine.clientsCount}`);
+  }).catch((error: unknown) => {
+    console.error(`Failed to join socket room for user ${user.id}:`, error);
+    socket.disconnect(true);
   });
 });
 
