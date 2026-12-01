@@ -112,7 +112,7 @@ erDiagram
     int id PK
     uuid userId FK "UK with titleId"
     int titleId FK
-    string status "to_be_watched, watching, watched, dropped"
+    enum status "ListStatus: to_be_watched, watching, watched, dropped"
     datetime watchedAt "nullable; last time watched"
     datetime updatedAt
   }
@@ -122,6 +122,7 @@ erDiagram
     int titleId FK
     int value "1 to 5"
     datetime createdAt
+    datetime updatedAt "changes with the rating (feed)"
   }
 ```
 
@@ -194,6 +195,13 @@ A foreign key always has the same type as the key it points to. One table can mi
 | `Friendship` | `requesterId`, `addresseeId` | Repeated requests in the same direction (see open question 1) |
 
 `TitleGenre` has a composite primary key (`titleId`, `genreId`).
+
+## Enums and indexes
+
+- **`Tracking.status` is a Postgres enum** (`ListStatus`, type `list_status`): the database refuses any value other than the four lists, whatever writes it (routes, Public API, seed, Prisma Studio) (#138). `TitleRating.value` (1 to 5) is checked by Zod and the rating service only: Prisma cannot write a `CHECK` constraint in the schema.
+- **Indexes** for the most frequent queries (#138). Postgres does not index foreign keys by itself:
+  - `Tracking (userId, status, updatedAt)`: every list page ("this user's movies in this list, last change first");
+  - `TitleRating (titleId)`: the JUNO users' average on each movie page.
 
 ## Deleting a user
 

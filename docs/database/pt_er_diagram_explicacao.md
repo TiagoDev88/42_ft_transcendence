@@ -223,13 +223,14 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | Número |
-| `userId` | FK → `User.id` | Texto |
+| `userId` | FK → `User.id` | `uuid` |
 | `titleId` | FK → `Title.id` | Número |
-| `status` | | `to_be_watched`, `watching`, `watched` ou `dropped` |
+| `status` | | `to_be_watched`, `watching`, `watched` ou `dropped`. É um **enum** do PostgreSQL (`ListStatus`): a base de dados recusa qualquer outro valor (#138) |
 | `watchedAt` | | A **última** vez que o filme foi marcado como visto (nulo nos outros casos). Alimenta as estatísticas |
 | `updatedAt` | | |
 
 - **UK:** (`userId`, `titleId`). Um filme só pode estar numa lista de cada vez.
+- **Índice** (`userId`, `status`, `updatedAt`): é a pergunta de todas as páginas de listas ("os filmes deste utilizador nesta lista, do mais recente para o mais antigo"). Um índice é como o índice de um livro: a base de dados salta logo para as linhas certas.
 - É a tabela de ligação do N:M `User ↔ Title`, com atributos próprios (como a `Matriculas` com `Nota`, no curso).
 - **Módulos:** Product base (as listas). Advanced search **(MVP)**: filtrar as minhas listas por género (`Tracking` → `Title` → `TitleGenre`). Public API **(MVP)**: ler listas, adicionar e remover. WebSockets **(MVP)**: o feed ao vivo ("a Maria viu o *Inception*").
 - `TitleGenre` usa PK composta; `Tracking` usa `id` + UK composta. As duas são válidas. Usa-se `id` quando é preciso referir uma linha concreta (por exemplo, num evento do feed ou num log). As rotas não precisam dele: identificam o filme pelo `tmdbId`, e o utilizador vem da sessão ou da API key.
@@ -238,12 +239,14 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | Número |
-| `userId` | FK → `User.id` | Texto |
+| `userId` | FK → `User.id` | `uuid` |
 | `titleId` | FK → `Title.id` | O filme avaliado |
-| `value` | | A nota: inteiro de **1 a 5** (estrelas, sem meias). Validado com Zod |
+| `value` | | A nota: inteiro de **1 a 5** (estrelas, sem meias). Validado com Zod e no serviço (o Prisma não sabe escrever um `CHECK`) |
 | `createdAt` | | |
+| `updatedAt` | | Muda quando a nota muda. O feed ao vivo usa-a para o id de cada evento (#161) |
 
 - **UK:** (`userId`, `titleId`). Uma avaliação por pessoa e por filme.
+- **Índice** (`titleId`): a média do JUNO na página de cada filme junta todas as notas desse filme.
 - **Porque não fica no `Tracking`?** A avaliação tem a sua própria data e o seu próprio evento no feed, e pode ser apagada sem tirar o filme da lista. Em tabelas separadas, cada coisa muda sem mexer na outra.
 - **Módulos:** Product base. Public API **(MVP)**: "update rating". WebSockets **(MVP)**: feed.
 

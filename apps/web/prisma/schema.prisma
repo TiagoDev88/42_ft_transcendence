@@ -29,13 +29,13 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 model User {
-  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name          String
   email         String
-  emailVerified Boolean   @default(false)
+  emailVerified Boolean       @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
   // Username plugin. Optional here because OAuth users (#124) start without
   // one; the sign-up form and its Zod schema require it.
   username      String?
@@ -43,6 +43,9 @@ model User {
   bio           String?
   sessions      Session[]
   accounts      Account[]
+  // Relations to our own tables (Prisma only, no columns).
+  trackings     Tracking[]
+  ratings       TitleRating[]
 
   @@unique([email])
   @@unique([username])
@@ -106,17 +109,19 @@ model Verification {
 // ---------------------------------------------------------------------------
 
 model Title {
-  id             Int          @id @default(autoincrement())
-  tmdbId         Int          @unique
+  id             Int           @id @default(autoincrement())
+  tmdbId         Int           @unique
   title          String
   // TMDB's empty values ("", 0) are stored as null (using_tmdb.md, section 5).
   posterPath     String?
   backdropPath   String?
-  releaseDate    DateTime?    @db.Date
+  releaseDate    DateTime?     @db.Date
   runtimeMinutes Int?
   // When the copy was made or last refreshed from TMDB (30-day refresh, #158).
-  lastSyncedAt   DateTime     @default(now())
+  lastSyncedAt   DateTime      @default(now())
   genres         TitleGenre[]
+  trackings      Tracking[]
+  ratings        TitleRating[]
 
   @@map("title")
 }
@@ -140,4 +145,59 @@ model TitleGenre {
 
   @@id([titleId, genreId])
   @@map("title_genre")
+}
+
+// ---------------------------------------------------------------------------
+// Lists and ratings (#138)
+// Deleting a user deletes their rows (Cascade). A movie that is in someone's
+// list or rating cannot be deleted (Restrict). The rule "rating only after
+// watching" lives in the rating service (#158), not here.
+// ---------------------------------------------------------------------------
+
+// The four lists. A Postgres enum: the database refuses any other value.
+// Same values as ListStatus in @juno/shared.
+enum ListStatus {
+  to_be_watched
+  watching
+  watched
+  dropped
+
+  @@map("list_status")
+}
+
+model Tracking {
+  id        Int        @id @default(autoincrement())
+  userId    String     @db.Uuid
+  titleId   Int
+  status    ListStatus
+  // Last time the movie was marked as watched; null if never.
+  watchedAt DateTime?
+  updatedAt DateTime   @updatedAt
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     Title      @relation(fields: [titleId], references: [id], onDelete: Restrict)
+
+  // A movie is in one list at most.
+  @@unique([userId, titleId])
+  // Every list page: this user's movies in this list, last change first.
+  @@index([userId, status, updatedAt])
+  @@map("tracking")
+}
+
+model TitleRating {
+  id        Int      @id @default(autoincrement())
+  userId    String   @db.Uuid
+  titleId   Int
+  // Whole stars from 1 to 5, checked by Zod and the rating service.
+  value     Int
+  createdAt DateTime @default(now())
+  // Changes when the rating changes (live feed event ids, #161).
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     Title    @relation(fields: [titleId], references: [id], onDelete: Restrict)
+
+  // One rating per movie and user.
+  @@unique([userId, titleId])
+  // The JUNO users' average on each movie page.
+  @@index([titleId])
+  @@map("title_rating")
 }
