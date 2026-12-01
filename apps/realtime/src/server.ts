@@ -13,6 +13,7 @@ import {
   type SessionUser,
   type SocketData,
 } from "./session.js";
+import { registerSocketMetrics, registry } from "./metrics.js";
 
 const config = loadConfig();
 
@@ -54,6 +55,15 @@ app.get("/health/ready", async (_req, res) => {
   res.status(status === "ok" ? 200 : 503).json(body);
 });
 
+// Prometheus scrape endpoint (ADR-0008). Internal only: nginx proxies just
+// /socket.io/ to this service, so /metrics is unreachable from outside.
+app.get("/metrics", async (_req, res) => {
+  res
+    .set("Content-Type", registry.contentType)
+    .set("Cache-Control", "no-store")
+    .send(await registry.metrics());
+});
+
 const httpServer = createServer(app);
 
 const io = new Server<
@@ -74,6 +84,8 @@ const io = new Server<
 });
 
 io.use(createSessionMiddleware(config));
+
+registerSocketMetrics(io);
 
 io.on("connection", (socket) => {
   const user: SessionUser = socket.data.user;
