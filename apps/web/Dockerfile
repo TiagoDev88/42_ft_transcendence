@@ -40,7 +40,7 @@ CMD ["sh", "-c", "npm run build -w @juno/shared && npm run dev -w @juno/web -- -
 FROM deps AS build
 COPY packages/shared packages/shared
 COPY apps/web apps/web
-# Prisma (#12): `prisma generate` goes here, before `next build`.
+# Prisma (#12): the `build` script of @juno/web runs `prisma generate` before `next build`.
 RUN npm run build -w @juno/shared && npm run build -w @juno/web
 
 # --- runner: only the traced standalone output, no dev dependencies.
