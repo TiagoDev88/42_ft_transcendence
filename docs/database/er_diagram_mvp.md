@@ -70,7 +70,7 @@ erDiagram
     int id PK
     uuid requesterId FK "UK with addresseeId"
     uuid addresseeId FK
-    string status "pending, accepted, declined"
+    enum status "FriendshipStatus: pending, accepted, declined"
     datetime createdAt
   }
   Message {
@@ -192,16 +192,19 @@ A foreign key always has the same type as the key it points to. One table can mi
 |---|---|---|
 | `Tracking` | `userId`, `titleId` | Two statuses for the same user and movie |
 | `TitleRating` | `userId`, `titleId` | Two ratings of the same movie by one user |
-| `Friendship` | `requesterId`, `addresseeId` | Repeated requests in the same direction (see open question 1) |
+| `Friendship` | `requesterId`, `addresseeId` | Repeated requests in the same direction (the swapped pair: see *Friendships and chat* below) |
 
 `TitleGenre` has a composite primary key (`titleId`, `genreId`).
 
 ## Enums and indexes
 
-- **`Tracking.status` is a Postgres enum** (`ListStatus`, type `list_status`): the database refuses any value other than the four lists, whatever writes it (routes, Public API, seed, Prisma Studio) (#138). `TitleRating.value` (1 to 5) is checked by Zod and the rating service only: Prisma cannot write a `CHECK` constraint in the schema.
+- **`Tracking.status` and `Friendship.status` are Postgres enums** (`ListStatus`, `FriendshipStatus`). `Tracking.status`: the database refuses any value other than the four lists, whatever writes it (routes, Public API, seed, Prisma Studio) (#138). `TitleRating.value` (1 to 5) is checked by Zod and the rating service only: Prisma cannot write a `CHECK` constraint in the schema.
 - **Indexes** for the most frequent queries (#138). Postgres does not index foreign keys by itself:
   - `Tracking (userId, status, updatedAt)`: every list page ("this user's movies in this list, last change first");
-  - `TitleRating (titleId)`: the JUNO users' average on each movie page.
+  - `TitleRating (titleId)`: the JUNO users' average on each movie page;
+  - `Friendship (addresseeId)`: "requests I received" (the unique pair already covers "requests I sent");
+  - `Message (senderId, receiverId, createdAt)` and `(receiverId, senderId, createdAt)`: one per direction of a conversation, in time order;
+  - `ApiKey (userId)`: "my keys" in Settings (`keyHash` is unique, which also indexes the check of every API request).
 
 ## Deleting a user
 
@@ -251,9 +254,9 @@ The project has no real users, so the database can be reset (`prisma migrate res
 | Movie removed from TMDB (404) | **Keep the local copy unchanged.** Lists keep showing it; its page shows "Movie not found" |
 | Refresh job | **On demand only**: when someone opens a movie whose `lastSyncedAt` is older than 30 days. JUNO lives about 6 weeks and the database is dropped after the evaluation, so no copy reaches the 6-month limit. Owner: Core Backend |
 
-## Open questions
+## Friendships and chat
 
-Both belong to the User interaction module, to close with Edgar:
+Two rules of the User interaction module that the database cannot hold, so they live in Edgar's services (#139):
 
-1. **Friendship pair order:** if João requests Maria and Maria requests João, how do we avoid two rows with swapped roles? Proposal: before creating a request, the backend looks for a row in **both** directions; if the reverse request is pending, it accepts it instead.
-2. **Only friends can chat:** a backend rule, checked on every message. The database cannot enforce it.
+1. **Friendship pair order** (#146): if João requests Maria and Maria requests João, the unique pair does not stop two rows with swapped roles. Before creating a request, the service looks for a row in **both** directions, inside a transaction; if the reverse request is pending, it accepts it instead.
+2. **Only friends can chat** (#60): checked by the service on every message.

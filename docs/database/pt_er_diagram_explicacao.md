@@ -131,9 +131,10 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 | `id` | PK | Número |
 | `requesterId` | FK → `User.id` | Quem enviou o pedido (`uuid`) |
 | `addresseeId` | FK → `User.id` | Quem recebeu (`uuid`) |
-| `status` | | `pending`, `accepted` ou `declined` |
+| `status` | | `pending`, `accepted` ou `declined`. Um **enum** do PostgreSQL (`FriendshipStatus`) |
 | `createdAt` | | |
 
+- **Índice** (`addresseeId`): "os pedidos que recebi". A UK já cobre "os que enviei".
 - **UK:** (`requesterId`, `addresseeId`). É a tabela de ligação de um relacionamento N:M do `User` consigo próprio (unário/recursivo).
 - **Setas:** `User ||..o{ Friendship` duas vezes ("requests" e "receives"), uma por cada FK.
 - **Módulos:** User interaction **(MVP)**, no sistema de amizade. Standard user management **(MVP)** também pede "add friends and see online status".
@@ -149,6 +150,7 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 | `createdAt` | | Para ordenar a conversa |
 
 - Não há UK, porque podem existir mil mensagens entre as mesmas duas pessoas.
+- **Índices** (`senderId`, `receiverId`, `createdAt`) e (`receiverId`, `senderId`, `createdAt`): uma conversa tem dois sentidos, um índice para cada.
 - **Módulos:** User interaction **(MVP)**, no chat. A entrega instantânea é feita pelo WebSockets **(MVP)**.
 - A regra "só amigos podem conversar" fica no backend.
 
@@ -167,6 +169,7 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 
 - **Revogar uma chave = apagar a linha.** No pedido seguinte, o hash não é encontrado e a resposta é 401. É mais simples do que uma coluna `revokedAt`, que obrigaria cada pedido a verificar "existe **e** não está revogada?".
 - A chave completa só é mostrada **uma vez**, quando é criada.
+- **Índice** (`userId`): "as minhas chaves". O `keyHash` é UK, o que também indexa a verificação de cada pedido.
 - O rate limit (60 pedidos por minuto por chave) **não** fica aqui: é um contador em memória (#35).
 - **Módulo:** Public API **(MVP)**. Quando o script pede "as minhas listas", o Tiago chama os **teus services** (`tracking`, `ratings`), os mesmos que o site usa.
 
@@ -310,9 +313,9 @@ Escolhemos sempre a opção mais simples que cumpre os requisitos dos módulos.
 | Sessões (#34) | Better Auth, com as tabelas `User`, `Session`, `Account` e `Verification` | Login, logout, sessões e o futuro OAuth vêm prontos. O logout acaba mesmo com a sessão |
 | Password | Fica no `Account.password`, não no `User` | Cada forma de login é uma linha no `Account`; o OAuth não muda o schema |
 | API keys (#35) | Tabela `ApiKey` nossa; revogar = apagar a linha | Cada pedido só verifica se o hash existe |
-| Tipos de `id` | Texto nas tabelas do Better Auth e nas FKs para o `User`; números nas nossas | Não lutamos contra a biblioteca |
-| Nomes | camelCase em tabelas e colunas | Uma só convenção, igual ao código |
-| Perfil | `username`, `name`, `image`. Sem `bio` | O mínimo que o módulo pede; acrescentar depois é fácil |
+| Tipos de `id` | `uuid` do PostgreSQL nas tabelas do Better Auth e nas FKs para o `User`; números nas nossas | É o que a ferramenta do Better Auth gera (#136). Não lutamos contra a biblioteca |
+| Nomes | camelCase nos modelos e colunas; tabelas em minúsculas com `_` no PostgreSQL (`title_genre`) | Igual ao código; e as tabelas iguais às do Better Auth (#137) |
+| Perfil | `username`, `name`, `image` e `bio` (opcional, #154) | O mínimo que os ecrãs pedem |
 | Escala das avaliações | Inteiro de **1 a 5** (estrelas, sem meias) | Um `int` e uma validação `1 ≤ valor ≤ 5` |
 | Rever um filme | **Não se regista.** Marcar outra vez como visto só atualiza o `watchedAt` | Não precisa de tabela nova |
 | `vote_average` do TMDB | Não se guarda | Ordenar por nota corre no TMDB |
@@ -322,9 +325,9 @@ Escolhemos sempre a opção mais simples que cumpre os requisitos dos módulos.
 
 Também rejeitámos: forçar `id` numéricos no Better Auth, usar o plugin de API keys do Better Auth (o Tiago tem de explicar as chaves na avaliação) e mudar o nome de `Title` para `Movie`.
 
-### Ainda em aberto
+### Amizades e chat: regras que a base de dados não consegue impor
 
-Por fechar com o Edgar (módulo User interaction):
+Ficam nos serviços do Edgar (#139):
 
-1. **Amizade nos dois sentidos:** se o João pede a Maria e a Maria pede o João, como evitamos duas linhas com os papéis trocados? Proposta: antes de criar um pedido, o backend procura uma linha nos **dois** sentidos; se já houver um pedido pendente ao contrário, aceita-o em vez de criar outro.
-2. **"Só amigos podem conversar":** é uma regra do backend, verificada em cada mensagem. A base de dados não a consegue impor.
+1. **Amizade nos dois sentidos** (#146): se o João pede a Maria e a Maria pede o João, a UK não impede duas linhas com os papéis trocados. Antes de criar um pedido, o serviço procura uma linha nos **dois** sentidos, dentro de uma transação; se já houver um pedido pendente ao contrário, aceita-o em vez de criar outro.
+2. **"Só amigos podem conversar"** (#60): verificado pelo serviço em cada mensagem.

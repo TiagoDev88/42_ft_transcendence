@@ -29,23 +29,29 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 model User {
-  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name          String
-  email         String
-  emailVerified Boolean       @default(false)
-  image         String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String
+  email            String
+  emailVerified    Boolean       @default(false)
+  image            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
   // Username plugin. Optional here because OAuth users (#124) start without
   // one; the sign-up form and its Zod schema require it.
-  username      String?
+  username         String?
   // Ours, not Better Auth's (#154). The 160-character limit is in Zod.
-  bio           String?
-  sessions      Session[]
-  accounts      Account[]
+  bio              String?
+  sessions         Session[]
+  accounts         Account[]
   // Relations to our own tables (Prisma only, no columns).
-  trackings     Tracking[]
-  ratings       TitleRating[]
+  trackings        Tracking[]
+  ratings          TitleRating[]
+  // Two relations to the same table need a name each.
+  sentRequests     Friendship[]  @relation("FriendshipRequester")
+  receivedRequests Friendship[]  @relation("FriendshipAddressee")
+  sentMessages     Message[]     @relation("MessageSender")
+  receivedMessages Message[]     @relation("MessageReceiver")
+  apiKeys          ApiKey[]
 
   @@unique([email])
   @@unique([username])
@@ -200,4 +206,72 @@ model TitleRating {
   // The JUNO users' average on each movie page.
   @@index([titleId])
   @@map("title_rating")
+}
+
+// ---------------------------------------------------------------------------
+// Friends, chat and API keys (#139)
+// All deleted with their user (Cascade), in both directions for Friendship
+// and Message. Rules the database cannot hold live in the services: no
+// swapped duplicate pair (#146, in a transaction) and only friends can chat.
+// ---------------------------------------------------------------------------
+
+// As in the ER diagram and #139.
+enum FriendshipStatus {
+  pending
+  accepted
+  declined
+
+  @@map("friendship_status")
+}
+
+model Friendship {
+  id          Int              @id @default(autoincrement())
+  requesterId String           @db.Uuid
+  addresseeId String           @db.Uuid
+  status      FriendshipStatus @default(pending)
+  createdAt   DateTime         @default(now())
+  requester   User             @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee   User             @relation("FriendshipAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  // No repeated request in the same direction. The swapped pair (B asks A
+  // while A asked B) is prevented by the service, which looks both ways (#146).
+  @@unique([requesterId, addresseeId])
+  // "Requests I received"; the unique pair already covers "requests I sent".
+  @@index([addresseeId])
+  @@map("friendship")
+}
+
+model Message {
+  id         Int      @id @default(autoincrement())
+  senderId   String   @db.Uuid
+  receiverId String   @db.Uuid
+  content    String
+  createdAt  DateTime @default(now())
+  sender     User     @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  // A conversation has two directions: one index for each, in time order.
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, senderId, createdAt])
+  @@map("message")
+}
+
+// Public API keys (auth D-3). Only a hash of the key is stored; revoking a
+// key deletes its row.
+model ApiKey {
+  id         Int       @id @default(autoincrement())
+  userId     String    @db.Uuid
+  // Given by the user, e.g. "spreadsheet script".
+  name       String
+  // First characters of the key, to recognise it in the UI.
+  prefix     String
+  // Never the key itself.
+  keyHash    String    @unique
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // "My keys" in Settings.
+  @@index([userId])
+  @@map("api_key")
 }
