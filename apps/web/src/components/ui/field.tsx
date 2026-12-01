@@ -21,10 +21,12 @@ export const controlClasses = cn(
   "aria-invalid:border-danger",
 );
 
+// Phones: 44 px or more to tap, and 16 px text, because iOS zooms the page
+// into any field with smaller text. Compact sizes from md up.
 export const controlSizes = {
-  sm: "h-(--control-sm) px-2.5 text-sm",
-  md: "h-(--control-md) px-3 text-base",
-  lg: "h-(--control-lg) px-3.5 text-base",
+  sm: "h-11 px-2.5 text-md md:h-(--control-sm) md:text-sm",
+  md: "h-11 px-3 text-md md:h-(--control-md) md:text-base",
+  lg: "h-(--control-lg) px-3.5 text-md md:text-base",
 } as const;
 
 export type ControlSize = keyof typeof controlSizes;
