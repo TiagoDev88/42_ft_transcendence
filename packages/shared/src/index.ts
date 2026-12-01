@@ -2,6 +2,7 @@
 // Changes here affect both services: Tech Lead review required.
 
 export * from "./auth.js";
+export * from "./errors.js";
 
 /** Path where Socket.io is served, behind nginx, on the same origin as the web app. */
 export const SOCKET_PATH = "/socket.io/";
