@@ -13,6 +13,7 @@ export type ListItem = {
   tmdbId: number;
   title: string;
   posterPath: string | null;
+  backdropPath: string | null;
   releaseDate: string | null;
   genreIds: number[];
   runtimeMinutes: number | null;
@@ -23,8 +24,15 @@ export type ListItem = {
   myRating: RatingValue | null;
 };
 
-/** `GET /api/me/lists`: every list, grouped by status. */
-export type ListsByStatus = Record<ListStatus, ListItem[]>;
+/**
+ * `GET /api/me/lists`: the latest movies of each list (for the home page rows)
+ * and how many movies each list has (for the sidebar and the tabs).
+ */
+export type ListsOverview = {
+  /** Up to 12 per list, last change first. */
+  lists: Record<ListStatus, ListItem[]>;
+  counts: Record<ListStatus, number>;
+};
 
 /** Body of `POST /api/me/lists/{status}/movies`. */
 export type AddToListRequest = {

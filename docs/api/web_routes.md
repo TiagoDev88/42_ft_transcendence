@@ -15,7 +15,8 @@ The response types are exported from `@juno/shared` (`packages/shared/src/movies
 - **Every field is always present**; `null` when there is no value.
 - **Dates are ISO 8601 strings**: `"2010-07-15"` for a release date, UTC timestamps such as `"2026-11-29T14:03:00.000Z"` for our own dates.
 - **Movies are identified by their TMDB id; lists by their status**: `to_be_watched`, `watching`, `watched`, `dropped`.
-- **Posters are paths, not URLs.** The frontend builds the URL with the size each screen needs: `https://image.tmdb.org/t/p/` + size + `posterPath` (`docs/tmdb/using_tmdb.md`, section 10). A `null` poster shows our placeholder.
+- **Images are paths, not URLs** (`posterPath`, `backdropPath`, `profilePath`). The frontend builds the URL with the size each screen needs: `https://image.tmdb.org/t/p/` + size + path (`docs/tmdb/using_tmdb.md`, section 10). A `null` image shows our placeholder.
+- **Three different ratings**, never mixed: TMDB's (`voteAverage`, 0 to 10, live from TMDB, shown as text "TMDB 7.8"), the JUNO users' average (`junoRating`, 1 to 5) and mine (`myRating`, whole stars from 1 to 5).
 
 ## Pagination
 
@@ -63,6 +64,8 @@ Errors never expose how the server works inside: no TMDB URL, token, stack trace
 
 ## Catalog
 
+The catalog comes from TMDB. Each movie in a result also has **my** `myStatus` and `myRating` (so a card can show its list badge and my stars), read from our database with one query per page. So these routes need both TMDB and our database.
+
 ### `GET /api/catalog/search`
 
 Search movies by title. TMDB orders the results by relevance; this route has no filters and no sorting (TMDB ignores them on text search).
@@ -87,7 +90,9 @@ Search movies by title. TMDB orders the results by relevance; this route has no 
       "posterPath": "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg",
       "releaseDate": "2010-07-15",
       "genreIds": [28, 878, 80],
-      "voteAverage": 8.373
+      "voteAverage": 8.373,
+      "myStatus": "watching",
+      "myRating": null
     }
   ]
 }
@@ -98,10 +103,10 @@ Search movies by title. TMDB orders the results by relevance; this route has no 
 Browse the catalog with filters, sorting and pagination (the Advanced search module). All parameters are optional and combine.
 
 - **Type:** route handler
-- **Name / path:** `GET /api/catalog/explore?genre=&year=&sort=&page=`
-- **Input:** `genre` (a TMDB genre id from `GET /api/catalog/genres`) · `year` (1900 to the current year) · `sort` (`recent`, `popular`, `top`; default `popular`) · `page` (1 to 500, default 1)
+- **Name / path:** `GET /api/catalog/explore?genre=&year=&minRating=&sort=&page=`
+- **Input:** `genre` (a TMDB genre id from `GET /api/catalog/genres`) · `year` (1900 to the current year) · `minRating` (TMDB's rating, a number from 0 to 10) · `sort` (`recent`, `popular`, `top`; default `popular`) · `page` (1 to 500, default 1)
 - **Output (success):** 200 · `Paginated<MovieSummary>`, same shape as `search`
-- **Errors:** 400 (`genre`, `year`, `sort`, `page`) · 401 · 502 · 503
+- **Errors:** 400 (`genre`, `year`, `minRating`, `sort`, `page`) · 401 · 502 · 503
 - **Shared type:** `Paginated<MovieSummary>`, `CatalogSort`
 - **Ready on:** Sprint 3 (#13)
 
@@ -111,7 +116,9 @@ What each `sort` means (the backend adds hidden rules, `docs/tmdb/using_tmdb.md`
 |---|---|---|
 | `recent` | Newest release first | Released movies only, with at least 50 votes |
 | `popular` | TMDB's popularity | None |
-| `top` | Highest TMDB rating | At least 1000 votes |
+| `top` | Highest TMDB rating ("Rating, high to low") | At least 1000 votes |
+
+**`minRating`** keeps movies whose TMDB rating is at least that value (the "Minimum rating" filter). The backend also requires at least 50 votes, so a movie rated 10 by a single voter does not pass (same lesson as the sort orders). Checked against TMDB on 2026-12-01: comedies with `minRating=8` gave 152 movies, the lowest rated 8.
 
 ### `GET /api/catalog/genres`
 
@@ -135,7 +142,7 @@ The genre list, for the Explore filter (TMDB has 19 movie genres). Not paginated
 
 ### `GET /api/catalog/movies/{tmdbId}`
 
-The movie page. Always live from TMDB (cached for hours), whether the user came from a search or from their lists. Adds the JUNO users' average rating and the user's own status and rating.
+The movie page. Always live from TMDB (cached for hours), whether the user came from a search or from their lists. Adds the JUNO users' average rating and the user's own status and rating. The directors come from the credits that TMDB already returns with the movie (no extra request).
 
 - **Type:** route handler
 - **Name / path:** `GET /api/catalog/movies/{tmdbId}`
@@ -149,7 +156,9 @@ The movie page. Always live from TMDB (cached for hours), whether the user came 
 {
   "tmdbId": 27205,
   "title": "Inception",
+  "originalTitle": "Inception",
   "posterPath": "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg",
+  "backdropPath": "/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
   "releaseDate": "2010-07-15",
   "voteAverage": 8.373,
   "overview": "Cobb, a skilled thief who commits corporate espionage by infiltrating the subconscious of his targets is offered a chance to regain his old life as payment for ...",
@@ -159,6 +168,7 @@ The movie page. Always live from TMDB (cached for hours), whether the user came 
     { "id": 878, "name": "Science Fiction" },
     { "id": 80, "name": "Crime" }
   ],
+  "directors": ["Christopher Nolan"],
   "cast": [
     { "name": "Leonardo DiCaprio", "character": "Dom Cobb", "profilePath": "/wo2hJpn04vbtmh0B9utCFdsQhxM.jpg" }
   ],
@@ -170,6 +180,8 @@ The movie page. Always live from TMDB (cached for hours), whether the user came 
 
 - `junoRating`: the average of JUNO users' ratings (1 to 5) and how many there are; `null` when nobody in JUNO rated the movie.
 - `myStatus`: `null` when the movie is in none of my lists. `myRating`: `null` when I have not rated it.
+- `originalTitle`: the title in the original language (e.g. "Anatomie d'une chute"); the same as `title` for many movies, as here.
+- `directors`: usually one name; an empty list when TMDB has none.
 - `cast`: the first actors only (up to 10). `profilePath` is a path, like `posterPath`.
 - `overview` is shortened in this example.
 
@@ -177,39 +189,48 @@ The movie page. Always live from TMDB (cached for hours), whether the user came 
 
 ## My lists
 
-Lists come from our database only: they never call TMDB, so they keep working when TMDB is down. A `ListItem` has no `voteAverage`, because TMDB's rating is not stored.
+Lists come from our database only: they never call TMDB, so they keep working when TMDB is down. A `ListItem` has no `voteAverage`, because TMDB's rating is not stored. Its `backdropPath` comes from our local copy of the movie (stored with the poster when the movie is first added to a list).
 
 ### `GET /api/me/lists`
 
-Every list at once, grouped by status (for the home page rows). Mirrors `GET /api/lists` of the Public API (#47).
+The summary of my lists: the latest movies of each list (for the home page rows) and how many movies each list has (for the sidebar and the tabs, on every page). Full lists come paginated from `GET /api/me/lists/{status}`.
 
 - **Type:** route handler
 - **Name / path:** `GET /api/me/lists`
 - **Input:** none
-- **Output (success):** 200 · `ListsByStatus`: the four keys are always present; an empty list is `[]`. Each list is ordered by `updatedAt`, newest first.
+- **Output (success):** 200 · `ListsOverview`: `lists` has up to **12 movies per list**, last change first; `counts` has the total of each list, whatever `lists` returns. The four keys are always present in both; an empty list is `[]` with a count of `0`.
 - **Errors:** 401
-- **Shared type:** `ListsByStatus`, `ListItem`
+- **Shared type:** `ListsOverview`, `ListItem`
 - **Ready on:** Sprint 3 (#158)
 
 ```json
 {
-  "to_be_watched": [],
-  "watching": [
-    {
-      "tmdbId": 27205,
-      "title": "Inception",
-      "posterPath": "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg",
-      "releaseDate": "2010-07-15",
-      "genreIds": [28, 878, 80],
-      "runtimeMinutes": 148,
-      "status": "watching",
-      "watchedAt": null,
-      "updatedAt": "2026-11-29T14:03:00.000Z",
-      "myRating": null
-    }
-  ],
-  "watched": [],
-  "dropped": []
+  "lists": {
+    "to_be_watched": [],
+    "watching": [
+      {
+        "tmdbId": 27205,
+        "title": "Inception",
+        "posterPath": "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg",
+        "backdropPath": "/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
+        "releaseDate": "2010-07-15",
+        "genreIds": [28, 878, 80],
+        "runtimeMinutes": 148,
+        "status": "watching",
+        "watchedAt": null,
+        "updatedAt": "2026-11-29T14:03:00.000Z",
+        "myRating": null
+      }
+    ],
+    "watched": [],
+    "dropped": []
+  },
+  "counts": {
+    "to_be_watched": 0,
+    "watching": 1,
+    "watched": 0,
+    "dropped": 0
+  }
 }
 ```
 
@@ -315,14 +336,15 @@ Most of this contract follows decisions already documented:
 | Rule | Source |
 |---|---|
 | Catalog routes, parameters and valid values; 20 per page and the 500-page cap; the hidden sort rules; 19 genres; text search ignores filters | `docs/tmdb/using_tmdb.md` sections 5 and 6, TMDB proof of concept (#33) |
-| Our parameter names (`genre`, `year`, `sort`) are translated to TMDB's (`with_genres`, `primary_release_year`, `sort_by`) in the backend only | `using_tmdb.md` section 6 |
+| Our parameter names (`genre`, `year`, `minRating`, `sort`) are translated to TMDB's (`with_genres`, `primary_release_year`, `vote_average.gte`, `sort_by`) in the backend only | `using_tmdb.md` section 6 |
 | TMDB errors mapped to 404, 502 and 503; nothing internal in error bodies | `using_tmdb.md` section 11 |
-| Poster URLs built from `posterPath` | `using_tmdb.md` section 10 |
+| Image URLs built from `posterPath`, `backdropPath`, `profilePath` | `using_tmdb.md` section 10 |
 | Lists never call TMDB; no `voteAverage` in lists | `using_tmdb.md` section 6 (rule 6), ER diagram (v1, change 4) |
 | A movie is copied locally the first time it is added to a list; re-watches update `watchedAt` | ER diagram (notes, product rules) |
 | Error format for fields | #154, D-2, #40 |
 | Moving instead of 409; 201 and 200 | #48 (Tiago and Bruna, #154) |
 | All lists grouped by status | #47 |
+| TMDB's rating shown on Discover cards as text; a minimum rating filter on Explore; the backdrop, original title and directors on the movie page; list counts | Bruna, review of #161 (frontend screens, #154) |
 | Removing a rating | `product_features.md`, #93 |
 | JUNO users' average rating | Team decision at the idea stage (not yet in the product document; the Product Owner records the product rules there) |
 | ISO dates, `title`, events after a change | `docs/realtime/events.md` (#153), ADR-0003 |
@@ -339,8 +361,12 @@ Rules that no earlier document had decided. Those that change a teammate's work 
 
 **About the shape of these routes only:**
 - Every field is always present, with `null` when there is no value
+- Search and Explore results carry my `myStatus` and `myRating`, read from our database (one query per page)
+- `minRating` always adds at least 50 votes, like the sort orders
 - An empty result is 200 with `"results": []`
-- My lists: 20 per page; default order `updated` (last change first); each list in `GET /api/me/lists` ordered by `updatedAt`
+- My lists: 20 per page; default order `updated` (last change first)
+- `GET /api/me/lists` returns up to 12 movies per list (last change first) and the total of each list
+- A `ListItem` has a `backdropPath`, so `Title` stores it (schema, #137)
 - The movie page returns up to 10 actors
 - `PUT .../rating` returns `{ tmdbId, value }`
 - The wording of the error messages
