@@ -181,8 +181,9 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 |---|---|---|
 | `id` | PK | O nosso id interno (número) |
 | `tmdbId` | UK | A "ponte" para o TMDB. Garante que o mesmo filme não entra duas vezes |
-| `name` | | Título |
+| `title` | | Título (o mesmo nome do contrato das rotas, #161) |
 | `posterPath` | | Caminho da imagem no TMDB. **Nullable**: há filmes sem poster, e o frontend mostra uma imagem default |
+| `backdropPath` | | Caminho da imagem de fundo no TMDB, para as listas (#161). **Nullable** |
 | `releaseDate` | | Data de estreia. **Nullable**: filmes anunciados podem não ter data |
 | `runtimeMinutes` | | Duração, para as estatísticas. **Nullable**: quando não sabe, o TMDB envia `0`, e nós guardamos `null` |
 | `lastSyncedAt` | | Última atualização a partir do TMDB. Os termos do TMDB proíbem guardar dados mais de 6 meses |

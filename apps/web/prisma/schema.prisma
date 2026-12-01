@@ -22,10 +22,14 @@ datasource db {
 // displayUsername, and `generateId: "uuid"`. Do not rename or remove these
 // fields: Better Auth reads and writes them. Our own fields are marked.
 // Ids are PostgreSQL `uuid`; every foreign key to User must be `@db.Uuid` too.
+// One change from the CLI output: it writes the id default as
+// `pg_catalog.gen_random_uuid()`. Postgres reports it back without the
+// `pg_catalog.` prefix, so Prisma saw a difference and repeated an
+// `ALTER ... SET DEFAULT` in every new migration. Same function, no prefix.
 // ---------------------------------------------------------------------------
 
 model User {
-  id            String    @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name          String
   email         String
   emailVerified Boolean   @default(false)
@@ -46,7 +50,7 @@ model User {
 }
 
 model Session {
-  id        String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   expiresAt DateTime
   token     String
   createdAt DateTime @default(now())
@@ -62,7 +66,7 @@ model Session {
 }
 
 model Account {
-  id                    String    @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   accountId             String
   providerId            String
   userId                String    @db.Uuid
@@ -83,7 +87,7 @@ model Account {
 }
 
 model Verification {
-  id         String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   identifier String
   value      String
   expiresAt  DateTime
@@ -92,4 +96,48 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// Catalog (#137)
+// The minimal local copy of TMDB data: only the movies a user puts in a list
+// or rates. Overview, cast and TMDB's rating stay live from TMDB.
+// Our tables are lowercase with "_" in Postgres, like Better Auth's.
+// ---------------------------------------------------------------------------
+
+model Title {
+  id             Int          @id @default(autoincrement())
+  tmdbId         Int          @unique
+  title          String
+  // TMDB's empty values ("", 0) are stored as null (using_tmdb.md, section 5).
+  posterPath     String?
+  backdropPath   String?
+  releaseDate    DateTime?    @db.Date
+  runtimeMinutes Int?
+  // When the copy was made or last refreshed from TMDB (30-day refresh, #158).
+  lastSyncedAt   DateTime     @default(now())
+  genres         TitleGenre[]
+
+  @@map("title")
+}
+
+model Genre {
+  id     Int          @id @default(autoincrement())
+  tmdbId Int          @unique
+  name   String
+  titles TitleGenre[]
+
+  @@map("genre")
+}
+
+// Which genres each movie has (N:M). Its rows only describe the movie, so
+// they are deleted with their title or genre.
+model TitleGenre {
+  titleId Int
+  genreId Int
+  title   Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([titleId, genreId])
+  @@map("title_genre")
 }
