@@ -16,7 +16,7 @@ string  userId  FK  "UK with titleId"
 tipo    nome    chave  comentário
 ```
 
-- **Tipos:** `int` (inteiro), `string` (texto), `boolean` (verdadeiro/falso), `date` (só a data), `datetime` (data e hora).
+- **Tipos:** `int` (inteiro), `string` (texto), `uuid` (identificador único universal, ver abaixo), `boolean` (verdadeiro/falso), `date` (só a data), `datetime` (data e hora).
 - **PK** (chave primária): identifica cada linha. Nunca se repete e nunca é nula.
 - **FK** (chave estrangeira): aponta para o `id` de outra tabela. **Tem sempre o mesmo tipo** que o `id` para onde aponta.
 - **UK** (única): não se pode repetir. Quando o comentário diz "UK with X", é a combinação das duas colunas que não se pode repetir.
@@ -45,14 +45,16 @@ O texto na linha (`tracks`, `has`, `sends`) é só uma descrição para leres em
 - **Contínua (`--`)**: relação **identificadora**. A FK faz parte da PK da tabela filha. No JUNO só acontece em `TitleGenre`.
 - **Tracejada (`..`)**: relação **não identificadora**. A tabela filha tem o seu próprio `id`, e a FK é uma coluna normal. São todas as outras.
 
-### Os `id`: texto ou número?
+### Os `id`: UUID ou número?
 | Tabelas | Tipo do `id` | Exemplo |
 |---|---|---|
-| Do Better Auth: `User`, `Session`, `Account`, `Verification` | Texto (UUID) | `"3f2a9c1e-7b4d-..."` |
+| Do Better Auth: `User`, `Session`, `Account`, `Verification` | `uuid` do PostgreSQL, gerado pela base de dados | `"3f2a9c1e-7b4d-..."` |
 | Nossas: `Friendship`, `Message`, `ApiKey`, `Title`, `Genre`, `Tracking`, `TitleRating` | Número (1, 2, 3…) | `7` |
-| Todas as FKs para o `User` (`userId`, `requesterId`, `addresseeId`, `senderId`, `receiverId`) | Texto, para bater com `User.id` | |
+| Todas as FKs para o `User` (`userId`, `requesterId`, `addresseeId`, `senderId`, `receiverId`) | `uuid`, para bater com `User.id` | |
 
-Uma tabela pode misturar os dois: no `Tracking`, o `userId` é texto (aponta para o `User`) e o `titleId` é número (aponta para o `Title`).
+Uma tabela pode misturar os dois: no `Tracking`, o `userId` é `uuid` (aponta para o `User`) e o `titleId` é número (aponta para o `Title`).
+
+**`uuid` não é texto livre.** É um tipo próprio do PostgreSQL que só aceita UUIDs: é o que a ferramenta do Better Auth gera com a opção `generateId: "uuid"` (#136). No TypeScript continua a ser uma `string`. Por isso, uma rota que recebe um id de utilizador de fora valida-o com `z.uuid()` antes da query: um valor como `"abc"` daria um erro da base de dados (500) em vez de um 404.
 
 **Porque não obrigamos o Better Auth a usar números?** Existe uma opção para isso, mas o código do Better Auth continua a tratar o `id` como texto. Teríamos `"1"` no código e `1` na base de dados, com conversões espalhadas pelo projeto. Aceitar o que a biblioteca faz é mais simples e evita bugs. Vantagem extra: um UUID não deixa adivinhar outros perfis (`/users/43`) nem quantos utilizadores existem.
 
@@ -67,12 +69,13 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 ### `User`: as contas e o perfil
 | Coluna | Chave | O que é |
 |---|---|---|
-| `id` | PK | Texto (UUID), gerado pelo Better Auth |
+| `id` | PK | `uuid`, gerado pela base de dados (`gen_random_uuid()`) |
 | `name` | | Nome a mostrar (ex.: "Maria Silva"). Obrigatório no Better Auth |
 | `email` | UK | Login, único |
 | `emailVerified` | | Se o email foi confirmado. Fica sempre `false`: o JUNO não verifica emails |
 | `image` | | Caminho do avatar enviado. **Nullable**: nulo = mostra o avatar default |
-| `username` | UK | Nome público e único (ex.: "maria_s"). Vem do plugin `username` do Better Auth. O formulário de registo torna-o obrigatório |
+| `username` | UK | Nome público e único (ex.: "maria_s"). Vem do plugin `username` do Better Auth. **Nullable** na base de dados (quem entrar por Google ou 42 começa sem username); o formulário de registo torna-o obrigatório |
+| `bio` | | **Nosso**, não do Better Auth (#154). Texto curto do perfil, **nullable**. O limite de 160 caracteres está no Zod |
 | `createdAt` | | Data de registo |
 | `updatedAt` | | Última alteração |
 
@@ -126,8 +129,8 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | Número |
-| `requesterId` | FK → `User.id` | Quem enviou o pedido (texto) |
-| `addresseeId` | FK → `User.id` | Quem recebeu (texto) |
+| `requesterId` | FK → `User.id` | Quem enviou o pedido (`uuid`) |
+| `addresseeId` | FK → `User.id` | Quem recebeu (`uuid`) |
 | `status` | | `pending`, `accepted` ou `declined` |
 | `createdAt` | | |
 
@@ -140,8 +143,8 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 | Coluna | Chave | O que é |
 |---|---|---|
 | `id` | PK | Número |
-| `senderId` | FK → `User.id` | Quem enviou (texto) |
-| `receiverId` | FK → `User.id` | Quem recebe (texto) |
+| `senderId` | FK → `User.id` | Quem enviou (`uuid`) |
+| `receiverId` | FK → `User.id` | Quem recebe (`uuid`) |
 | `content` | | Texto |
 | `createdAt` | | Para ordenar a conversa |
 

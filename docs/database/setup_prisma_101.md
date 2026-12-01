@@ -406,8 +406,10 @@ The `web` container starts with the variable already set, and Prisma reads it fr
 Postgres publishes **no port** to the host: it lives on the internal `backend` network, with no route to the outside (ADR-0003, ADR-0004). Only `web` talks to it. This is a security measure, and it has one practical consequence: **Prisma commands that talk to the database (`migrate dev`, `migrate status`, `studio`) run inside the `web` container**, where the host `postgres` exists:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml exec web npx prisma migrate dev --name add_genre
+docker compose -f docker-compose.yml -f docker-compose.dev.yml exec -w /repo/apps/web web npx prisma migrate dev --name add_genre
 ```
+
+`-w /repo/apps/web` runs the command in the folder of `prisma.config.ts` and `prisma/`. Without it, the command runs at the repository root and fails with *"Could not find Prisma Schema"*.
 
 Run from the host, the same command fails: the host does not know any machine called `postgres`. A shorter `make` target is being discussed with the Infra owner ([section 14](#14-open-points)).
 
