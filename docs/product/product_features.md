@@ -66,6 +66,7 @@ Every movie marked as watched is saved with its date and time, and each movie ke
 - Edit my username, display name and bio.
 - Upload an avatar. If I do not, a default avatar is shown.
 - Have a profile page that shows my username, display name, avatar, bio and lists.
+- Delete my account from Settings. Everything that belongs to me is deleted with it (lists, ratings, friendships, messages, API keys, sessions, avatar), as the Privacy Policy promises.
 - Add other users as friends and see whether they are online.
 
 ### 3.2 Discover *(Advanced search, 1 pt)*

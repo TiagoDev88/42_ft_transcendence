@@ -44,14 +44,17 @@
   --color-warning: #e5b045;         /* rate limit warnings */
 
   /* ── List status (StatusBadge, list tabs) ── */
-  --color-status-planned: var(--color-text-muted);   /* To be watched */
-  --color-status-planned-bg: var(--color-surface-raised);
+  --color-status-to-be-watched: var(--color-text-muted);   /* To be watched */
+  --color-status-to-be-watched-bg: var(--color-surface-raised);
   --color-status-watching: var(--color-accent);      /* Watching */
   --color-status-watching-bg: var(--color-accent-muted);
   --color-status-watched: var(--color-success);      /* Watched */
   --color-status-watched-bg: var(--color-success-muted);
   --color-status-dropped: var(--color-danger);       /* Dropped */
   --color-status-dropped-bg: var(--color-danger-muted);
+
+  /* ── Overlays ── */
+  --color-overlay: rgb(0 0 0 / 0.6);  /* behind modals and the mobile menu drawer */
 
   /* ── On posters (text and badges over images) ── */
   --color-poster-border: rgb(255 255 255 / 0.06);
