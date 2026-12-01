@@ -1,20 +1,25 @@
-import Image from "next/image";
+import { Film } from "lucide-react";
+import Link from "next/link";
 
-// Placeholder for the Overview home page (#80). For now it shows that the
-// tokens, the fonts and the logo are wired up.
+import { buttonVariants } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SectionHeader } from "@/components/ui/section-header";
+
+// Placeholder for the Overview home page (#80), inside the app shell.
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-      <Image
-        src="/brand/juno-logo-dark.svg"
-        alt="JUNO"
-        width={167}
-        height={60}
-        loading="eager"
+    <div className="flex flex-col gap-8">
+      <SectionHeader as="h1" eyebrow="Overview" title="Every movie you watch, in one place." />
+      <EmptyState
+        icon={Film}
+        title="Start your library"
+        text="Find a movie and add it to one of your lists."
+        action={
+          <Link href="/discover" className={buttonVariants()}>
+            Discover movies
+          </Link>
+        }
       />
-      <span className="eyebrow">Movie tracking</span>
-      <h1 className="text-4xl">Every movie you watch, in one place.</h1>
-      <p className="text-text-muted">The app starts here.</p>
-    </main>
+    </div>
   );
 }
