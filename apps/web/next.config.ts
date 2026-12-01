@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
   // (packages/shared) are copied into the standalone output.
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   poweredByHeader: false,
+  // Loaded with Node's require instead of being bundled: the metrics client
+  // uses Node internals (perf_hooks, v8, cluster), and one module instance
+  // per process keeps a single set of metrics across route bundles (ADR-0008).
+  serverExternalPackages: ["@prometheus-io/client"],
   turbopack: {
     root: path.join(import.meta.dirname, "../.."),
     rules: {
