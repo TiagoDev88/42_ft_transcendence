@@ -4,7 +4,7 @@ Everything you need to understand before touching `schema.prisma`: what an ORM i
 
 > **Status:** study and reference document for the ORM module (#12), written while preparing the Prisma setup (#135).
 > Facts about Prisma were checked against the [official Prisma 7 documentation](#16-sources) and the npm registry on **2026-11-28**. Facts about JUNO were checked against the repository (`main` at `a4d0c5a`).
-> Related documents: the database design is in `docs/database/er_diagram_mvp.md`; the Docker setup in `docs/infra/README.md`; the architecture decisions in `docs/architecture/adr/`.
+> Related documents: day-to-day commands (apply migrations, see the tables, change the schema) are in `docs/database/prisma_guide.md`; the database design is in `docs/database/er_diagram_mvp.md`; the Docker setup in `docs/infra/README.md`; the architecture decisions in `docs/architecture/adr/`.
 
 ---
 
