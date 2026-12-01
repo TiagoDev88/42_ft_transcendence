@@ -1,6 +1,8 @@
 // Contracts shared by apps/web and apps/realtime.
-// Keep this package dependency-free until the team picks the validation
-// library (#36). Changes here affect both services: Tech Lead review required.
+// Changes here affect both services: Tech Lead review required.
+
+export * from "./auth.js";
+export * from "./errors.js";
 
 /** Path where Socket.io is served, behind nginx, on the same origin as the web app. */
 export const SOCKET_PATH = "/socket.io/";
