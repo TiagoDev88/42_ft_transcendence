@@ -16,7 +16,8 @@ export async function emitEvent<K extends InternalEventName>(
 ): Promise<void> {
   const parsedEvent = internalEventSchema.safeParse({ type, payload, recipients });
   if (!parsedEvent.success) {
-    throw parsedEvent.error;
+    console.error(`Realtime event ${type} failed validation:`, parsedEvent.error);
+    return;
   }
   if (parsedEvent.data.recipients.length === 0) {
     return;
@@ -24,7 +25,8 @@ export async function emitEvent<K extends InternalEventName>(
 
   const internalApiSecret = process.env.INTERNAL_API_SECRET;
   if (!internalApiSecret) {
-    throw new Error("INTERNAL_API_SECRET is required to emit realtime events");
+    console.error("INTERNAL_API_SECRET is required to emit realtime events");
+    return;
   }
 
   let response: Response;
