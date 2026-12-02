@@ -1,4 +1,4 @@
-// JUNO real-time service: session-authenticated Socket.io connections.
+// JUNO real-time service: authenticated Socket.IO transport and internal event relay.
 import { createServer } from "node:http";
 import express from "express";
 import { Server } from "socket.io";
@@ -8,6 +8,8 @@ import {
   type ServerToClientEvents,
 } from "@juno/shared";
 import { loadConfig } from "./config.js";
+import { createEmitter } from "./events.js";
+import { createInternalEventsRouter } from "./internal-events.js";
 import {
   createSessionMiddleware,
   type SessionUser,
@@ -73,6 +75,10 @@ const io = new Server<
   },
 });
 
+app.use(
+  "/internal/events",
+  createInternalEventsRouter(config.internalApiSecret, createEmitter(io)),
+);
 io.use(createSessionMiddleware(config));
 
 io.on("connection", (socket) => {
