@@ -16,9 +16,12 @@ export const auth = betterAuth({
     maxPasswordLength: 128,
   },
 
-  // Sign up only through POST /api/register, which validates with Zod (auth D-2).
-  // Blocks the HTTP route only: auth.api.signUpEmail still works on the server.
-  disabledPaths: ["/sign-up/email"],
+  // Sign up only through POST /api/register and log in only through POST /api/login,
+  // which validate the body with Zod (auth D-2). Login is by email, so the username
+  // route is closed too. This blocks the HTTP routes only: auth.api.* calls on the
+  // server still work.
+  disabledPaths: ["/sign-up/email", "/sign-in/email",
+     "/sign-in/username"],
 
   /*socialProviders: {
     github: {

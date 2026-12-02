@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     // name = username: Better Auth requires a name; the user changes it in Edit profile.
     await auth.api.signUpEmail({
       body: { email, password, username, name: username },
+      headers: request.headers,
     });
   } catch (error) {
     // Better Auth answers with its own error codes: map them to 409 under the field.
