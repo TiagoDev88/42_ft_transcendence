@@ -1,9 +1,9 @@
 # Real-time server-to-client events
 
-This is the proposed contract for the Real-Time Social Hub. It lets the
-frontend use mocks while the backend is being built; it does not mean these
-events are implemented or approved yet. Coordinate validation with Tiago
-(#40) and review screen requirements with Bruna.
+This is the shared event contract for the Real-Time Social Hub. The event
+payloads are exported as `ServerToClientEvents` from `@juno/shared`; the
+internal event endpoint validates them with the shared Zod schema. Producers
+and screens can be implemented independently against these shapes.
 
 The shared TypeScript payloads and Socket.IO event map are exported from
 `@juno/shared` as `ServerToClientEvents`. Event names use `domain:action`.
@@ -15,6 +15,28 @@ to `web` over HTTP, not via the PoC's `chat:send` socket event. Only `web`
 writes to the database; it emits after a successful save, and `realtime`
 delivers to the intended users. Sockets must be authenticated before receiving
 private events.
+
+## Internal event delivery
+
+After saving an action, `web` sends the event to
+`POST http://realtime:4000/internal/events` with the shared
+`INTERNAL_API_SECRET` in the `x-internal-api-secret` header. The JSON body is:
+
+```json
+{
+  "type": "presence:update",
+  "payload": {
+    "userId": "11111111-1111-4111-8111-111111111111",
+    "online": true
+  },
+  "recipients": ["22222222-2222-4222-8222-222222222222"]
+}
+```
+
+The endpoint returns **204** after dispatch, **400** for an invalid event, or
+**401** for a missing or incorrect secret. It accepts JSON bodies up to 16 KiB.
+Recipients are user IDs; realtime emits once to their `user:<id>` rooms.
+`session:ready` is emitted locally by realtime and is not accepted here.
 
 ## `session:ready`
 
