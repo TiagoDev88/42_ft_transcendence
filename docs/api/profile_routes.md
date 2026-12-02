@@ -122,6 +122,8 @@ My own profile:
 | `friends` | We are friends | Friends ▾ Remove | `null` |
 
 The friend actions themselves (send, accept, decline, remove) belong to the User interaction module (#17). Edgar, who owns that module, confirmed these status names in #109.
+The Friends API routes and event behavior are documented in
+[`docs/social/friends_api.md`](../social/friends_api.md).
 
 The online status is not part of this route: it comes from the socket (`presence:update`, `docs/realtime/events.md`).
 
