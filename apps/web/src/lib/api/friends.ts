@@ -4,6 +4,7 @@ import {
   type FriendRelationship,
   type FriendsResponse,
   type SendFriendRequestInput,
+  FORM_ERROR_KEY,
 } from "@juno/shared";
 import { emitEvent } from "@/lib/realtime/emit-event";
 import { prisma } from "@/lib/prisma";
@@ -33,9 +34,16 @@ export class FriendsApiError extends Error {
   }
 }
 
-function toFriendProfile(user: FriendUser): FriendProfile {
+function toFriendProfile(
+  user: FriendUser,
+  missingUsernameError = new FriendsApiError(
+    409,
+    FORM_ERROR_KEY,
+    "Complete your profile before using friends",
+  ),
+): FriendProfile {
   if (!user.username) {
-    throw new FriendsApiError(409, "_", "Complete your profile before using friends");
+    throw missingUsernameError;
   }
   return {
     id: user.id,
@@ -58,7 +66,14 @@ export async function findFriendProfile(
           where: { id: input.userId },
           select: FRIEND_USER_SELECT,
         });
-  return user ? toFriendProfile(user) : null;
+  if (!user) {
+    return null;
+  }
+  const field = "username" in input ? "username" : "userId";
+  return toFriendProfile(
+    user,
+    new FriendsApiError(404, field, "User not found"),
+  );
 }
 
 export async function getFriendProfile(userId: string): Promise<FriendProfile | null> {
@@ -66,7 +81,13 @@ export async function getFriendProfile(userId: string): Promise<FriendProfile | 
     where: { id: userId },
     select: FRIEND_USER_SELECT,
   });
-  return user ? toFriendProfile(user) : null;
+  if (!user) {
+    return null;
+  }
+  return toFriendProfile(
+    user,
+    new FriendsApiError(409, FORM_ERROR_KEY, "Complete your profile before using friends"),
+  );
 }
 
 export async function getFriendProfileByUsername(
@@ -76,7 +97,13 @@ export async function getFriendProfileByUsername(
     where: { username },
     select: FRIEND_USER_SELECT,
   });
-  return user ? toFriendProfile(user) : null;
+  if (!user) {
+    return null;
+  }
+  return toFriendProfile(
+    user,
+    new FriendsApiError(404, "username", "User not found"),
+  );
 }
 
 export async function getFriendIds(userId: string): Promise<string[]> {
@@ -195,7 +222,7 @@ export async function createFriendRequest(
   addresseeId: string,
 ): Promise<SendFriendRequestResult> {
   if (requesterId === addresseeId) {
-    throw new FriendsApiError(400, "_", "You cannot add yourself");
+    throw new FriendsApiError(400, FORM_ERROR_KEY, "You cannot add yourself");
   }
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -218,14 +245,14 @@ export async function createFriendRequest(
 
           const active = relationships.filter(({ status }) => status !== "declined");
           if (active.some(({ status }) => status === "accepted")) {
-            throw new FriendsApiError(409, "_", "You are already friends");
+            throw new FriendsApiError(409, FORM_ERROR_KEY, "You are already friends");
           }
 
           const outgoing = active.find(
             ({ requesterId: from, status }) => from === requesterId && status === "pending",
           );
           if (outgoing) {
-            throw new FriendsApiError(409, "_", "A friend request is already pending");
+            throw new FriendsApiError(409, FORM_ERROR_KEY, "A friend request is already pending");
           }
 
           const incoming = active.find(
@@ -248,13 +275,16 @@ export async function createFriendRequest(
         { isolationLevel: "Serializable" },
       );
     } catch (error) {
-      if (!isRetryableTransactionError(error) || attempt === 2) {
+      if (!isRetryableTransactionError(error)) {
         throw error;
+      }
+      if (attempt === 2) {
+        throw new FriendsApiError(409, FORM_ERROR_KEY, "Please retry the friend request");
       }
     }
   }
 
-  throw new FriendsApiError(409, "_", "Please retry the friend request");
+  throw new FriendsApiError(409, FORM_ERROR_KEY, "Please retry the friend request");
 }
 
 export async function acceptFriendRequest(
@@ -271,7 +301,7 @@ export async function acceptFriendRequest(
         throw new FriendsApiError(404, "requestId", "Friend request not found");
       }
       if (request.addresseeId !== userId) {
-        throw new FriendsApiError(403, "_", "You cannot accept this friend request");
+        throw new FriendsApiError(403, FORM_ERROR_KEY, "You cannot accept this friend request");
       }
       if (request.status !== "pending") {
         throw new FriendsApiError(409, "requestId", "Friend request is no longer pending");
@@ -306,7 +336,7 @@ async function deletePendingRequest(
       }
       const ownerId = role === "requester" ? request.requesterId : request.addresseeId;
       if (ownerId !== userId) {
-        throw new FriendsApiError(403, "_", "You cannot change this friend request");
+        throw new FriendsApiError(403, FORM_ERROR_KEY, "You cannot change this friend request");
       }
       if (request.status !== "pending") {
         throw new FriendsApiError(409, "requestId", "Friend request is no longer pending");

@@ -10,7 +10,7 @@ import {
   validationErrorResponse,
   withFriendSession,
 } from "@/lib/api/friends-http";
-import { sendFriendRequestSchema } from "@juno/shared";
+import { FORM_ERROR_KEY, sendFriendRequestSchema } from "@juno/shared";
 
 export function POST(request: Request) {
   return withFriendSession(request, async (requesterId) => {
@@ -32,12 +32,18 @@ export function POST(request: Request) {
       return Response.json({ errors: { [field]: "User not found" } }, { status: 404 });
     }
     if (addressee.id === requesterId) {
-      return Response.json({ errors: { _: "You cannot add yourself" } }, { status: 400 });
+      return Response.json(
+        { errors: { [FORM_ERROR_KEY]: "You cannot add yourself" } },
+        { status: 400 },
+      );
     }
 
     const requester = await getFriendProfile(requesterId);
     if (!requester) {
-      return Response.json({ errors: { _: "You need to log in" } }, { status: 401 });
+      return Response.json(
+        { errors: { [FORM_ERROR_KEY]: "You need to log in" } },
+        { status: 401 },
+      );
     }
 
     const result = await createFriendRequest(requesterId, addressee.id);
