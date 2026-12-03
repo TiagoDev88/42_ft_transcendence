@@ -5,6 +5,7 @@
 #
 # Targets:
 #   dev     - all dependencies, source bind-mounted by docker-compose.dev.yml
+#   migrate - one-shot `prisma migrate deploy`, run before web starts (#74)
 #   runner  - production image (default): standalone server, non-root
 
 ARG NODE_IMAGE=node:26-trixie-slim
@@ -21,6 +22,26 @@ COPY apps/web/package.json apps/web/
 COPY apps/realtime/package.json apps/realtime/
 COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+
+# --- migrate: applies the pending migrations, then exits (#74).
+# The runner has no Prisma CLI (standalone output, no devDependencies), so
+# migrations get their own target. It needs only the CLI (from deps), the
+# config and prisma/ (schema + migrations): no app source, no Next.js build.
+FROM deps AS migrate
+ENV NODE_ENV=production \
+    CHECKPOINT_DISABLE=1
+WORKDIR /repo/apps/web
+COPY apps/web/prisma.config.ts ./
+COPY apps/web/prisma ./prisma
+# Build-time guard. `migrate deploy` runs a native schema engine that npm ci's
+# postinstall downloads for the detected platform. At runtime the container
+# has no internet (backend network) and runs as `node`, which cannot write to
+# node_modules: a missing engine would fail there with "Can't write to
+# .../@prisma/engines". `prisma --version` fetches it now if needed, and
+# fails the build (exit 1) if it cannot.
+RUN /repo/node_modules/.bin/prisma --version
+USER node
+CMD ["/repo/node_modules/.bin/prisma", "migrate", "deploy"]
 
 # --- dev: used with bind mounts; the source is not copied.
 FROM deps AS dev
