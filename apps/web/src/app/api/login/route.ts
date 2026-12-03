@@ -1,17 +1,13 @@
 import { signInSchema, toApiErrors } from "@juno/shared";
 import { isAPIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { readJsonBody } from "@/lib/api/read-json-body";
 
 // Log in (#38): validates the body and creates the session through Better Auth.
 export async function POST(request: Request) {
-  // A body that is not JSON: 400.
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ errors: { "_": "Invalid JSON" } }, { status: 400 });
-  }
+  // The body must be JSON: 415 for another content type (login CSRF), 400 if it does not parse.
+  const body = await readJsonBody(request);
+  if (body instanceof Response) return body;
 
   // Validate again on the server with the shared schema.
   const result = signInSchema.safeParse(body);
@@ -19,9 +15,6 @@ export async function POST(request: Request) {
     return Response.json(toApiErrors(result.error), { status: 400 });
   }
   const { email, password } = result.data;
-
-  // Privacy Policy (#165): Better Auth does not delete expired sessions on its own.
-  await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
 
   try {
     // Headers let Better Auth store the IP and user agent in the session.

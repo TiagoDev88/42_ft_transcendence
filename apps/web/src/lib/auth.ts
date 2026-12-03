@@ -20,10 +20,22 @@ export const auth = betterAuth({
   // which validate the body with Zod (auth D-2). Login is by email, so the username
   // route is closed too. This blocks the HTTP routes only: auth.api.* calls on the
   // server still work.
-  disabledPaths: ["/sign-up/email", "/sign-in/email",
-     "/sign-in/username"],
+  disabledPaths: ["/sign-up/email", "/sign-in/email", "/sign-in/username"],
 
-  /*socialProviders: {
+  // Privacy Policy (#165): Better Auth does not delete expired sessions on its own,
+  // so each new session first removes the expired ones.
+  databaseHooks: {
+    session: {
+      create: {
+        before: async () => {
+          await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+        },
+      },
+    },
+  },
+
+  /*
+  socialProviders: {
     github: {
       clientId: process.env.GITHUB_CLIENT_ID as string,
       clientSecret: process.env.GITHUB_CLIENT_SECRET as string,

@@ -3,7 +3,6 @@
 
 import type { SidebarCounts } from "@/lib/api/session";
 
-
 export const mockSidebarCounts: SidebarCounts = {
   lists: { watching: 4, to_be_watched: 38, watched: 148, dropped: 6 },
   friendRequests: 2,
