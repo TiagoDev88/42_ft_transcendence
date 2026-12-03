@@ -47,6 +47,7 @@ export function RegisterForm() {
     if (result.ok) {
       toast({ variant: "success", title: "Welcome to JUNO", description: "Your account is ready." });
       router.replace("/");
+      router.refresh();
       return;
     }
     // Focus goes to the first field with an error, so keyboard and screen

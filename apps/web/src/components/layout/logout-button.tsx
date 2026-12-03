@@ -24,6 +24,8 @@ export function LogoutButton({ onDone }: { onDone?: () => void }) {
     if (result.ok) {
       onDone?.();
       router.replace("/login");
+      // Drop the pages kept in the background, which still show the old user.
+      router.refresh();
       toast({ title: "You are logged out" });
     } else {
       toast({ variant: "error", title: "Could not log out", description: "Try again." });

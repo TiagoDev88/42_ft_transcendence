@@ -4,10 +4,14 @@ import { Suspense } from "react";
 
 import { AuthHeading, AuthSwitch } from "@/components/features/auth-switch";
 import { LoginForm } from "@/components/features/login-form";
+import { redirectIfLoggedIn } from "@/lib/api/require-user";
 
 export const metadata: Metadata = { title: "Log in · JUNO" };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  // Already logged in: go to Overview (#178).
+  await redirectIfLoggedIn();
+
   return (
     <>
       <AuthHeading title="Welcome back" text="Log in to pick up where you left off." />

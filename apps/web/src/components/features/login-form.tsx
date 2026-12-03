@@ -1,14 +1,14 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FORM_ERROR_KEY, signInSchema, type SignInInput } from "@juno/shared";
+import { FORM_ERROR_KEY, safeNextPath, signInSchema, type SignInInput } from "@juno/shared";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { safeNextPath, signIn } from "@/lib/api/auth";
+import { signIn } from "@/lib/api/auth";
 
 // Log in (#87). Rules come from the shared schema (#40), the same the server uses.
 export function LoginForm() {
@@ -25,7 +25,9 @@ export function LoginForm() {
   async function onSubmit(values: SignInInput) {
     const result = await signIn(values);
     if (result.ok) {
+      // Only a path of our own site (open redirect, docs/auth/protecting_routes.md).
       router.replace(safeNextPath(next));
+      router.refresh();
       return;
     }
     let focused = false;
