@@ -5,20 +5,30 @@ import { MOCK_DELAY_MS, mockAccounts } from "@/mocks/auth";
 // Log in, sign up and log out, as the screens need them. Errors use the team
 // format (auth D-2): one message per field, "_" for errors with no field.
 //
-// TODO(#37, #38): call the Better Auth client instead of the mocks. Better
-// Auth answers with its own error codes; map them here to the same format,
-// so the forms do not change.
+// Sign up calls the real route (#37). TODO(#38): log in and log out through
+// Better Auth too; map its error codes here to the same format, so the forms
+// do not change.
 
 export type AuthResult = { ok: true } | { ok: false; errors: Record<string, string> };
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
 
+// POST /api/register (#37): 201 creates the account and logs the user in;
+// 400 and 409 come back with the message under the field.
 export async function signUp(input: SignUpInput): Promise<AuthResult> {
-  await wait();
-  const errors: Record<string, string> = {};
-  if (mockAccounts.some((a) => a.username === input.username)) errors.username = "Username already taken";
-  if (mockAccounts.some((a) => a.email === input.email.toLowerCase())) errors.email = "Email already in use";
-  return Object.keys(errors).length ? { ok: false, errors } : { ok: true };
+  try {
+    const response = await fetch("/api/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    if (response.ok) return { ok: true };
+    const body = (await response.json().catch(() => null)) as { errors?: Record<string, string> } | null;
+    return { ok: false, errors: body?.errors ?? { [FORM_ERROR_KEY]: "Something went wrong" } };
+  } catch {
+    // No answer at all: offline, or the server is down.
+    return { ok: false, errors: { [FORM_ERROR_KEY]: "Could not reach JUNO. Check your connection." } };
+  }
 }
 
 export async function signIn(input: SignInInput): Promise<AuthResult> {

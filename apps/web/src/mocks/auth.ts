@@ -1,5 +1,5 @@
-// Mock accounts for the log in and sign up screens until Better Auth is in
-// (#37 registration, #38 login). Only src/lib/api/ imports this file (D-11).
+// Mock account for the log in screen until Better Auth login is in
+// (#38 login). Only src/lib/api/ imports this file (D-11).
 // Test values only: they exist nowhere else.
 
 export const mockAccounts = [{ username: "maya", email: "maya@example.com", password: "password123" }];
