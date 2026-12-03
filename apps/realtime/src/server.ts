@@ -10,17 +10,18 @@ import {
 import { loadConfig } from "./config.js";
 import { createEmitter } from "./events.js";
 import { createInternalEventsRouter } from "./internal-events.js";
+import { PresenceManager } from "./presence.js";
+import { registerPresenceSocketHandlers } from "./presence-sockets.js";
 import {
-  createSessionMiddleware,
-  type SessionUser,
+  type ClientToServerEvents,
+  type InterServerEvents,
+  type RealtimeServer,
   type SocketData,
+  createSessionMiddleware,
 } from "./session.js";
-import { registerSocketMetrics, registry } from "./metrics.js";
+import { countEvent, registerSocketMetrics, registry } from "./metrics.js";
 
 const config = loadConfig();
-
-type ClientToServerEvents = Record<string, (...args: never[]) => void>;
-type InterServerEvents = Record<string, (...args: never[]) => void>;
 
 const app = express();
 app.disable("x-powered-by");
@@ -68,7 +69,7 @@ app.get("/metrics", async (_req, res) => {
 
 const httpServer = createServer(app);
 
-const io = new Server<
+const io: RealtimeServer = new Server<
   ClientToServerEvents,
   ServerToClientEvents,
   InterServerEvents,
@@ -85,32 +86,24 @@ const io = new Server<
   },
 });
 
+const emitter = createEmitter(io);
+const presence = new PresenceManager((userId, online, friendIds) => {
+  if (friendIds.length === 0) {
+    return;
+  }
+  emitter.toUsers(friendIds, "presence:update", { userId, online });
+  countEvent("presence:update");
+});
+
 app.use(
   "/internal/events",
-  createInternalEventsRouter(config.internalApiSecret, createEmitter(io)),
+  createInternalEventsRouter(config.internalApiSecret, emitter, presence),
 );
 io.use(createSessionMiddleware(config));
 
-registerSocketMetrics(io);
+registerSocketMetrics(io, () => presence.connectedUserCount);
 
-io.on("connection", (socket) => {
-  const user: SessionUser = socket.data.user;
-  socket.on("disconnect", (reason) => {
-    console.log(`socket disconnected id=${socket.id} reason=${reason}`);
-  });
-
-  void Promise.resolve(socket.join(`user:${user.id}`)).then(() => {
-    socket.emit("session:ready", {
-      userId: user.id,
-      username: user.username,
-      name: user.name,
-    });
-    console.log(`socket connected id=${socket.id} userId=${user.id} total=${io.engine.clientsCount}`);
-  }).catch((error: unknown) => {
-    console.error(`Failed to join socket room for user ${user.id}:`, error);
-    socket.disconnect(true);
-  });
-});
+registerPresenceSocketHandlers(io, emitter, presence);
 
 httpServer.listen(config.port, "0.0.0.0", () => {
   console.log(`realtime listening on :${config.port} (origin ${config.publicOrigin})`);
@@ -121,6 +114,7 @@ httpServer.listen(config.port, "0.0.0.0", () => {
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     console.log(`${signal} received, shutting down`);
+    presence.close();
     io.close(() => process.exit(0));
     setTimeout(() => process.exit(1), 5000).unref();
   });

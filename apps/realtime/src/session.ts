@@ -1,21 +1,35 @@
-import type { ServerToClientEvents } from "@juno/shared";
-import type { Socket } from "socket.io";
+import {
+  friendUserIdSchema,
+  INTERNAL_API_SECRET_HEADER,
+  type ServerToClientEvents,
+} from "@juno/shared";
+import type { Server, Socket } from "socket.io";
 import type { Config } from "./config.js";
 
 export type SessionUser = {
   id: string;
   username: string;
   name: string;
+  friendIds: string[];
 };
 
-type ClientToServerEvents = Record<string, (...args: never[]) => void>;
-type InterServerEvents = Record<string, (...args: never[]) => void>;
+type SessionIdentity = Pick<SessionUser, "id" | "username" | "name">;
+
+export type ClientToServerEvents = Record<string, (...args: never[]) => void>;
+export type InterServerEvents = Record<string, (...args: never[]) => void>;
 
 export type SocketData = {
   user: SessionUser;
 };
 
 export type RealtimeSocket = Socket<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  InterServerEvents,
+  SocketData
+>;
+
+export type RealtimeServer = Server<
   ClientToServerEvents,
   ServerToClientEvents,
   InterServerEvents,
@@ -29,7 +43,6 @@ type SessionHandshakeSocket = {
 
 type SessionConfig = Pick<Config, "webInternalUrl" | "internalApiSecret">;
 
-export const INTERNAL_API_SECRET_HEADER = "x-internal-api-secret";
 const SESSION_VALIDATION_TIMEOUT_MS = 2_000;
 
 export class SessionValidationError extends Error {
@@ -91,14 +104,87 @@ export async function fetchSessionUser(
     );
   }
 
-  if (!isSessionUser(payload)) {
+  if (!isSessionIdentity(payload)) {
     throw new SessionValidationError(
       "unavailable",
       "Web session endpoint returned an invalid user",
     );
   }
 
-  return payload;
+  const friendIds = await fetchFriendIds(cookie, config, fetcher);
+  return { ...payload, friendIds };
+}
+
+async function fetchFriendIds(
+  cookie: string,
+  config: SessionConfig,
+  fetcher: typeof fetch,
+): Promise<string[]> {
+  let response: Response;
+  try {
+    response = await fetcher(new URL("/api/me/friends", config.webInternalUrl), {
+      method: "GET",
+      headers: { cookie },
+      signal: AbortSignal.timeout(SESSION_VALIDATION_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new SessionValidationError("unavailable", "Web friends request failed", {
+      cause: error,
+    });
+  }
+
+  if (response.status === 401) {
+    throw new SessionValidationError("unauthorized", "Web rejected the session");
+  }
+  if (!response.ok) {
+    throw new SessionValidationError(
+      "unavailable",
+      `Web friends endpoint returned ${response.status}`,
+    );
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    throw new SessionValidationError(
+      "unavailable",
+      "Web friends endpoint returned invalid JSON",
+      { cause: error },
+    );
+  }
+
+  const friendIds = parseFriendIds(payload);
+  if (!friendIds) {
+    throw new SessionValidationError(
+      "unavailable",
+      "Web friends endpoint returned an invalid response",
+    );
+  }
+  return friendIds;
+}
+
+function parseFriendIds(value: unknown): string[] | null {
+  if (typeof value !== "object" || value === null || !("friends" in value)) {
+    return null;
+  }
+  const { friends } = value;
+  if (!Array.isArray(friends)) {
+    return null;
+  }
+
+  const friendIds: string[] = [];
+  for (const friend of friends) {
+    if (typeof friend !== "object" || friend === null || !("id" in friend)) {
+      return null;
+    }
+    const result = friendUserIdSchema.safeParse(friend.id);
+    if (!result.success) {
+      return null;
+    }
+    friendIds.push(result.data);
+  }
+  return [...new Set(friendIds)];
 }
 
 export function createSessionMiddleware(
@@ -128,7 +214,7 @@ export function createSessionMiddleware(
   };
 }
 
-function isSessionUser(value: unknown): value is SessionUser {
+function isSessionIdentity(value: unknown): value is SessionIdentity {
   if (typeof value !== "object" || value === null) {
     return false;
   }

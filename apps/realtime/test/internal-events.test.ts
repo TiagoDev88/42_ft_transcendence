@@ -8,6 +8,7 @@ import {
   type SocketEventServer,
 } from "../src/events.js";
 import { createInternalEventsRouter } from "../src/internal-events.js";
+import { PresenceManager } from "../src/presence.js";
 
 const internalApiSecret = "test-internal-api-secret";
 const actorId = "11111111-1111-4111-8111-111111111111";
@@ -22,6 +23,8 @@ type EmittedCall = {
 
 async function startTestServer() {
   const calls: EmittedCall[] = [];
+  const presence = new PresenceManager(() => {});
+  presence.connect(actorId, "actor-socket", []);
   const io: SocketEventServer = {
     to(rooms) {
       return {
@@ -42,7 +45,7 @@ async function startTestServer() {
   const app = express();
   app.use(
     "/internal/events",
-    createInternalEventsRouter(internalApiSecret, createEmitter(io)),
+    createInternalEventsRouter(internalApiSecret, createEmitter(io), presence),
   );
   const server = createServer(app);
   server.listen(0, "127.0.0.1");
@@ -55,6 +58,7 @@ async function startTestServer() {
 
   return {
     calls,
+    presence,
     server,
     url: `http://127.0.0.1:${address.port}/internal/events`,
   };
@@ -209,10 +213,12 @@ test("friend acceptance emits the friend's current presence to the recipient", a
       payload: { userId: actorId, online: true },
     },
   ]);
+  assert.deepEqual(fixture.presence.getFriendIds(recipientId), [actorId]);
 });
 
 test("friend removal sends a final presence snapshot before the removal event", async (t) => {
   const fixture = await startTestServer();
+  fixture.presence.addFriend(recipientId, actorId);
   t.after(() => closeServer(fixture.server));
 
   const response = await fetch(fixture.url, {
@@ -241,4 +247,5 @@ test("friend removal sends a final presence snapshot before the removal event", 
       payload: { userId: actorId },
     },
   ]);
+  assert.deepEqual(fixture.presence.getFriendIds(recipientId), []);
 });

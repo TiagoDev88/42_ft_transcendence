@@ -30,13 +30,22 @@ export function countEvent(event: keyof ServerToClientEvents): void {
  * Registers the connected-clients gauge. Read from Socket.io at scrape time
  * instead of counting connects and disconnects, so the value cannot drift.
  */
-export function registerSocketMetrics(io: Server): void {
+export function registerSocketMetrics(io: Server, getConnectedUserCount: () => number): void {
   new Gauge({
     name: "socketio_connected_clients",
     help: "Socket.io clients currently connected.",
     registers: [registry],
     collect() {
       this.set(io.engine.clientsCount);
+    },
+  });
+
+  new Gauge({
+    name: "realtime_connected_users",
+    help: "Users with at least one authenticated Socket.io connection.",
+    registers: [registry],
+    collect() {
+      this.set(getConnectedUserCount());
     },
   });
 }
