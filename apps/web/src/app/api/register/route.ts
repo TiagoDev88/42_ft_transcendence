@@ -1,17 +1,14 @@
 import { signUpSchema, toApiErrors } from "@juno/shared";
 import { isAPIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
+import { readJsonBody } from "@/lib/api/read-json-body";
 
 // Sign up (#37): validates the body, creates the account through Better Auth
 // and logs the user in. Errors use the format of auth D-2.
 export async function POST(request: Request) {
-  // A body that is not JSON is the client's fault: 400, not 500.
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ errors: { "_": "Invalid JSON" } }, { status: 400 });
-  }
+  // The body must be JSON: 415 for another content type (login CSRF), 400 if it does not parse.
+  const body = await readJsonBody(request);
+  if (body instanceof Response) return body;
 
   // The backend never trusts the form: validate again with the shared schema.
   const result = signUpSchema.safeParse(body);
@@ -25,6 +22,7 @@ export async function POST(request: Request) {
     // name = username: Better Auth requires a name; the user changes it in Edit profile.
     await auth.api.signUpEmail({
       body: { email, password, username, name: username },
+      headers: request.headers,
     });
   } catch (error) {
     // Better Auth answers with its own error codes: map them to 409 under the field.
