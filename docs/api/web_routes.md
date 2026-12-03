@@ -8,7 +8,7 @@ The response types are exported from `@juno/shared` (`packages/shared/src/movies
 
 ## Conventions
 
-- **Every route needs a session** (the website's pages are protected). The user is the one of the session cookie: no user id ever appears in a URL or a body.
+- **Every route needs a session** (the website's pages are protected). The user is the one of the session cookie: no user id ever appears in a URL or a body. How to protect a route: [`docs/auth/protecting_routes.md`](../auth/protecting_routes.md).
 - **`/api/me/...`** means "the logged-in user". **`/api/catalog/...`** is the movie catalog, searched live on TMDB through our backend.
 - **Identity in the path** (`{status}`, `{tmdbId}`), **filters and sorting in the query string**.
 - **Our names, in camelCase**, never TMDB's (`posterPath`, not `poster_path`). The movie name is `title`, as in the realtime events.
