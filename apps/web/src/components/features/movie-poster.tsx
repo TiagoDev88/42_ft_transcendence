@@ -10,7 +10,8 @@ type MoviePosterProps = {
   // Width the poster takes on screen, so the browser picks the right file.
   sizes?: string;
   // Small posters (rows) leave out the title: it is written next to them.
-  showTitle?: boolean;
+  // "md": only from md up, for cards that are rows on phones.
+  showTitle?: boolean | "md";
   className?: string;
 };
 
@@ -38,7 +39,10 @@ export function MoviePoster({
       ) : showTitle ? (
         <span
           aria-hidden="true"
-          className="absolute inset-0 flex items-end p-3 font-display text-lg leading-tight text-poster-text"
+          className={cn(
+            "absolute inset-0 items-end p-3 font-display text-lg leading-tight text-poster-text",
+            showTitle === "md" ? "hidden md:flex" : "flex",
+          )}
         >
           {title}
         </span>

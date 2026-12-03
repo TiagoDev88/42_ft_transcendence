@@ -1,6 +1,7 @@
 import type { MovieDetails } from "@juno/shared";
 import { cache } from "react";
 
+import { mockLibrary } from "@/mocks/library";
 import { MOCK_DELAY_MS, mockMovieDetails } from "@/mocks/movies";
 
 // The movie catalog, as in docs/api/web_routes.md (#161).
@@ -12,10 +13,34 @@ import { MOCK_DELAY_MS, mockMovieDetails } from "@/mocks/movies";
 // cache: the page and its <title> ask once per request.
 export const getMovie = cache(async (tmdbId: number): Promise<MovieDetails | null> => {
   await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
-  return mockMovieDetails.get(tmdbId) ?? null;
+  return mockMovieDetails.get(tmdbId) ?? fromLibrary(tmdbId);
 });
 
 // "27205" → 27205. Anything else ("abc", "0", "1.5") is not a TMDB id.
 export function parseTmdbId(value: string): number | null {
   return /^[1-9]\d{0,9}$/.test(value) ? Number(value) : null;
+}
+
+// The other mock movies of my lists have no details: build a page with what
+// the list knows, so every card opens a movie page.
+function fromLibrary(tmdbId: number): MovieDetails | null {
+  const item = mockLibrary.find((m) => m.tmdbId === tmdbId);
+  if (!item) return null;
+  return {
+    tmdbId: item.tmdbId,
+    title: item.title,
+    originalTitle: item.title,
+    posterPath: item.posterPath,
+    backdropPath: item.backdropPath,
+    releaseDate: item.releaseDate,
+    voteAverage: null,
+    overview: null,
+    runtimeMinutes: item.runtimeMinutes,
+    genres: [],
+    directors: [],
+    cast: [],
+    junoRating: null,
+    myStatus: item.status,
+    myRating: item.myRating,
+  };
 }

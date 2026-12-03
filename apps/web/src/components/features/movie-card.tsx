@@ -26,7 +26,8 @@ export type CardMovie = {
 type MovieCardProps = {
   movie: CardMovie;
   // "poster": grids and rows of posters. "row": compact list on phones.
-  layout?: "poster" | "row";
+  // "auto": a row on phones and a poster from md up (my lists).
+  layout?: "poster" | "row" | "auto";
   className?: string;
 };
 
@@ -52,6 +53,44 @@ export function MovieCard({ movie, layout = "poster", className }: MovieCardProp
   const tracking = useTracking(movie);
   const href = `/movies/${movie.tmdbId}`;
   const year = releaseYear(movie.releaseDate);
+
+  if (layout === "auto") {
+    return (
+      <article
+        className={cn(
+          "flex items-center gap-3 rounded-lg border border-border bg-surface p-2.5",
+          "md:flex-col md:items-stretch md:gap-2.5 md:rounded-none md:border-0 md:bg-transparent md:p-0",
+          className,
+        )}
+      >
+        <Link href={href} tabIndex={-1} aria-hidden="true" className="relative block w-14 shrink-0 md:w-auto">
+          <MoviePoster
+            title={movie.title}
+            posterPath={movie.posterPath}
+            sizes="(min-width: 768px) 220px, 56px"
+            showTitle="md"
+          />
+          {tracking.status && (
+            <StatusBadge
+              status={tracking.status}
+              className="absolute top-2.5 left-2.5 hidden shadow-overlay md:inline-flex"
+            />
+          )}
+        </Link>
+        <div className="flex min-w-0 flex-1 flex-col gap-2 md:gap-2.5">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h3 className="truncate font-sans text-base font-medium">
+              <Link href={href} className="text-text hover:text-text">
+                {movie.title}
+              </Link>
+            </h3>
+            <Meta year={year} rating={tracking.rating} />
+          </div>
+          <ListSelector title={movie.title} tracking={tracking} />
+        </div>
+      </article>
+    );
+  }
 
   if (layout === "row") {
     return (
