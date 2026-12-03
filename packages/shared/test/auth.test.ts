@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { signInSchema, signUpFormSchema, signUpSchema } from "../src/auth.js";
+import { signInSchema, signUpFormSchema, signUpSchema, safeNextPath } from "../src/auth.js";
 
 // Valid data: each test changes only ONE field, so you know what is being tested
 const validSignUp = { username: "tiago_88", email: "tiago@example.com", password: "password123" };
@@ -62,4 +62,15 @@ test("sign in rejects an empty password", () => {
   const result = signInSchema.safeParse({ ...validSignIn, password: "" });
   assert.equal(result.success, false);
   assert.deepEqual(result.error?.issues[0]?.path, ["password"]);
+});
+
+test("safeNextPath keeps a path of our own site", () => {
+  assert.equal(safeNextPath("/discover?q=dune"), "/discover?q=dune");
+});
+
+test("safeNextPath sends anything else to /", () => {
+  const unsafe = ["//evil.com", "/\\evil.com", "/\t/evil.com", "https://evil.com", "javascript:alert(1)", null, ""];
+  for (const next of unsafe) {
+    assert.equal(safeNextPath(next), "/", next);
+  }
 });
