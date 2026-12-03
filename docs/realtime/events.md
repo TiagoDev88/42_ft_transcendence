@@ -55,7 +55,11 @@ Sent to the newly connected socket after its session is validated.
 Sent to the user's friends when the user becomes online or offline. Online
 means at least one authenticated socket is connected; emit offline only after
 the last socket disconnects. This event describes changes, not an initial
-presence snapshot.
+presence snapshot, except for the one-time snapshot sent on friendship
+acceptance or removal. That snapshot reports whether the other user's
+authenticated Socket.IO room currently has any connected sockets. On removal,
+the final snapshot precedes `friend:removed`; no later presence updates are
+sent to that former friend.
 
 ```json
 {

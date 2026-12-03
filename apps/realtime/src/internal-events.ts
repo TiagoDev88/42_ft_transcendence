@@ -17,14 +17,14 @@ export function createInternalEventsRouter(
     "/",
     requireInternalSecret(internalApiSecret),
     express.json({ limit: "16kb" }),
-    (req, res) => {
+    async (req, res) => {
       const event = internalEventSchema.safeParse(req.body);
       if (!event.success) {
         res.status(400).json({ error: "Invalid internal event" });
         return;
       }
 
-      dispatchEvent(event.data, emitter);
+      await dispatchEvent(event.data, emitter);
       res.sendStatus(204);
     },
   );
@@ -53,16 +53,34 @@ function isSecretEqual(provided: string, expected: string): boolean {
   );
 }
 
-function dispatchEvent(event: InternalEvent, emitter: RealtimeEmitter): void {
+async function dispatchEvent(event: InternalEvent, emitter: RealtimeEmitter): Promise<void> {
   switch (event.type) {
     case "presence:update":
     case "activity:new":
     case "chat:message":
     case "friend:request":
-    case "friend:accepted":
-    case "friend:removed":
     case "app:error":
       emitter.toUsers(event.recipients, event.type, event.payload);
       return;
+    case "friend:accepted":
+      emitter.toUsers(event.recipients, event.type, event.payload);
+      await emitFriendPresence(event.recipients, event.payload.friend.id, emitter);
+      return;
+    case "friend:removed":
+      await emitFriendPresence(event.recipients, event.payload.userId, emitter);
+      emitter.toUsers(event.recipients, event.type, event.payload);
+      return;
   }
+}
+
+async function emitFriendPresence(
+  recipients: readonly string[],
+  friendId: string,
+  emitter: RealtimeEmitter,
+): Promise<void> {
+  if (recipients.length === 0) {
+    return;
+  }
+  const online = await emitter.isUserOnline(friendId);
+  emitter.toUsers(recipients, "presence:update", { userId: friendId, online });
 }
