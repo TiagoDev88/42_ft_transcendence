@@ -4,7 +4,8 @@
 #
 # Topology (ADR-0004):
 #   browser --https/wss--> nginx --http--> web:3000 ----> postgres:5432
-#                                  \-----> realtime:4000
+#                                  \-----> realtime:4000      ^
+#   migrate (one-shot, before web): prisma migrate deploy -----/
 # Only nginx publishes ports. Postgres and realtime are on an internal network
 # with no route to the internet; web also joins `edge` for outbound TMDB calls.
 
@@ -19,6 +20,10 @@ x-logging: &logging
 x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
+
+# One definition for every service that talks to Postgres (web, migrate).
+# Host = service name, not localhost. Secrets are hex (URL-safe).
+x-database-url: &database-url postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
 
 services:
   postgres:
@@ -44,6 +49,28 @@ services:
       start_period: 20s
     logging: *logging
 
+  # One-shot (#74): applies the pending Prisma migrations, then exits. web
+  # starts only if it exits 0, so a failed migration stops `make` with a
+  # clear error instead of a running app without tables. Runs on every
+  # `make`; with nothing pending it does nothing.
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: migrate
+    image: juno-migrate:local
+    <<: *hardening
+    cap_drop: [ALL]
+    restart: "no"
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+    logging: *logging
+
   web:
     build:
       context: .
@@ -55,8 +82,7 @@ services:
     init: true
     restart: unless-stopped
     environment:
-      # Host = service name, not localhost. Secrets are hex (URL-safe).
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: *database-url
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?run make env}
       BETTER_AUTH_URL: ${PUBLIC_ORIGIN}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run make env}
@@ -65,6 +91,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       - backend
       - edge

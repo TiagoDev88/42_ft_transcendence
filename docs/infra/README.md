@@ -1,7 +1,7 @@
 # JUNO infrastructure: developer guide
 
 How to run JUNO locally, what runs where, and what to do when something breaks.
-Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #71 (parent #57).
+Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #71, #74 (parent #57).
 Architecture decisions: `docs/architecture/adr/` (ADR-0001 to 0006, proposed in #122).
 
 ---
@@ -63,7 +63,8 @@ Every target is scoped to the Compose project `juno`. None of them touches other
 
 ```text
 browser ──https / wss──▶ nginx :443 ──▶ web :3000 ──▶ postgres :5432
-           (host :8443)           └──▶ realtime :4000
+           (host :8443)           └──▶ realtime :4000      ▲
+                          migrate (one-shot, before web) ──┘
 ```
 
 | Service | Image | Role | Reachable from |
@@ -71,7 +72,8 @@ browser ──https / wss──▶ nginx :443 ──▶ web :3000 ──▶ post
 | `nginx` | `infra/nginx` (nginx 1.30, Debian trixie) | TLS, HTTP→HTTPS redirect, routing, security headers | the host (only service with published ports, bound to `127.0.0.1` by default) |
 | `web` | `apps/web` (Node 26, Next.js standalone) | Frontend + backend; the **only** service that talks to Postgres | nginx |
 | `realtime` | `apps/realtime` (Node 26, Express + Socket.io) | WebSockets at `/socket.io/` | nginx |
-| `postgres` | `postgres:18-trixie` | Database, volume `juno_pgdata` | web only |
+| `postgres` | `postgres:18-trixie` | Database, volume `juno_pgdata` | web and migrate only |
+| `migrate` | `apps/web` (target `migrate`) | **One-shot**: `prisma migrate deploy`, then exits. Shows as `Exited (0)` in `make ps`: that is normal | nothing (it only connects to postgres) |
 
 **Networks**
 
@@ -102,7 +104,10 @@ docker compose exec nginx curl -s http://web:3000/api/metrics
 docker compose exec nginx curl -s http://realtime:4000/metrics
 ```
 
-Start order is enforced with health conditions: `postgres` healthy → `web` healthy, `realtime` healthy → `nginx`.
+Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`.
+
+**Migrations run on every `make` and `make dev`** (#74). `migrate` applies only the migrations that are pending (`prisma migrate deploy`): with nothing pending it does nothing. It never creates migrations and never resets the database: creating them is `migrate dev`, a development command for the schema owner (`docs/database/prisma_guide.md`). If a migration fails, `web` does not start and `make` stops with `service "migrate" didn't complete successfully`: see the logs with `make logs s=migrate`.
+
 Every service has `restart: unless-stopped`, so the stack comes back after a reboot if the Docker service is enabled (`systemctl is-enabled docker`).
 
 ---
@@ -194,6 +199,7 @@ Runs on every pull request to `main` (and on pushes to `main`):
 - the redirect to `PUBLIC_ORIGIN`, including with a forged `Host`;
 - TLS 1.1 rejected (the client is forced to offer it: OpenSSL 3 clients refuse it by default, so a plain check would always pass);
 - the certificate verified without `-k`;
+- `migrate` exited 0 and **every migration folder in the repo is applied**, on the first start and again after the restart (a re-run with nothing pending must succeed);
 - pages, health endpoints and database readiness;
 - `/api/metrics` and `/internal/*` blocked;
 - a `wss://` handshake that reaches Socket.io (HTTP 101 plus the Engine.IO `open` packet), and a foreign Origin rejected;
@@ -210,7 +216,7 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 | Owner | Where | What to know |
 |---|---|---|
 | Bruna (frontend) | `apps/web/src/` | Bare scaffold: Next.js 16 App Router, Tailwind v4, no fonts yet. `next/font/google` (D-7) downloads fonts at **build time**, so the Docker build then needs internet. |
-| Gabriela (Prisma) | `apps/web/prisma/` | Add `prisma generate` to the `build` stage of `apps/web/Dockerfile` (marked). Migrations should run as a one-shot `migrate` service before `web` starts (`service_completed_successfully`): we set it up together in the schema PR. `DATABASE_URL` is already in `web`'s environment. |
+| Gabriela (Prisma) | `apps/web/prisma/` | `prisma generate` runs in the `build` script of `@juno/web`. Migrations merged to `main` are applied by the `migrate` service on the next `make` / `make dev` (#74): nobody runs `migrate deploy` by hand. The `migrate` image copies `prisma.config.ts` and `prisma/` only: if the config ever imports another file, add it to the `migrate` stage of `apps/web/Dockerfile`. |
 | Edgar (realtime) | `apps/realtime/src/` | Socket.io is served at `/socket.io/` on the **same origin** as the web app (no CORS, no extra port). The client connects with `io({ path: "/socket.io/" })`, with no hard-coded host. The Origin check in `allowRequest` must stay. |
 | Tiago (auth, API) | `web` environment | `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (= `PUBLIC_ORIGIN`) are already wired. nginx forwards `Host` with the port and `X-Forwarded-Proto: https`, which Server Actions and secure cookies need. The upload limit is 5 MB (`client_max_body_size`); tell me if avatars need a different limit. |
 | Everyone | `packages/shared/` | Cross-service contracts (event names, payload types). Dependency-free until the validation library is chosen (#36). |
@@ -230,6 +236,9 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 | "Invalid Server Actions request" | Same cause: the origin seen by Next.js differs from the browser's. |
 | `/api/health/ready` returns 503 | Database not reachable or wrong credentials: `make logs s=web` shows the reason. If you changed `POSTGRES_PASSWORD` after the first start, Postgres still has the old one: `make clean` (deletes data) or change it with `ALTER USER`. |
 | `/health/ready` returns 503 for realtime | `web` is unavailable or not ready. Check `make logs s=realtime` and `make logs s=web`. |
+| `service "migrate" didn't complete successfully` | A migration failed, so `web` was not started. `make logs s=migrate` shows the SQL error. Common causes: a migration file edited after it was applied (restore it and create a new migration), or a migration that conflicts with existing data. |
+| `migrate` shows `Exited (0)` in `make ps` | Normal: it is a one-shot service. It runs again on the next `make`. |
+| `Can't write to .../@prisma/engines` in `make logs s=migrate` | The image has no schema engine for this platform. The build guard in the `migrate` stage should prevent it: rebuild with `docker compose build --no-cache migrate` and report it. |
 | CSS/JS 404 in production mode | Static assets missing from the image: check the `COPY` of `.next/static` and `public` in `apps/web/Dockerfile`. |
 | `EACCES` in `make dev` | `DEV_UID`/`DEV_GID` do not match your Docker mode (for example, `.env` created before switching between rootless and rootful). Delete both lines from `.env`, run `make env`, then `make dev`. |
 

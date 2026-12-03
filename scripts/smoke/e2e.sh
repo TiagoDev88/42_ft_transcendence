@@ -39,6 +39,22 @@ psql_q() {
 	docker compose exec -T postgres sh -c 'psql -qtA -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"
 }
 
+# The one-shot migrate service (#74) must have exited 0 and applied every
+# migration folder in the repo. Compared with the files, not a fixed number,
+# so the check stays right when Gabriela adds a migration.
+check_migrations() { # label
+	_mig_id="$(docker compose ps -a -q migrate)"
+	_mig_exit="$(docker inspect -f '{{.State.ExitCode}}' "$_mig_id" 2>/dev/null || echo none)"
+	if [ "$_mig_exit" = "0" ]; then pass "migrate exited 0 ($1)"; else fail "migrate exited 0 ($1)" "exit code: $_mig_exit"; fi
+	_mig_want="$(find apps/web/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+	_mig_have="$(psql_q "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;" 2>/dev/null || echo 0)"
+	if [ "$_mig_want" -gt 0 ] && [ "$_mig_have" = "$_mig_want" ]; then
+		pass "all $_mig_want migrations applied ($1)"
+	else
+		fail "all migrations applied ($1)" "applied $_mig_have, repo has $_mig_want"
+	fi
+}
+
 # WebSocket handshake through nginx. Prints the HTTP status, then the first
 # bytes the server sent (the Engine.IO "open" packet after a 101). The key is
 # a fresh random 16-byte nonce, as RFC 6455 section 4.1 requires. A 101 never
@@ -83,6 +99,9 @@ else
 	pass "TLS 1.1 rejected"
 fi
 expect_code "certificate valid for localhost (verified, no -k)" 200 "$HTTPS/nginx-health"
+
+echo "Database migrations"
+check_migrations "first start"
 
 echo "Web"
 # Private pages (#39): without a session cookie the proxy sends the visitor to
@@ -159,6 +178,8 @@ if [ "$(psql_q "SELECT count(*) FROM _smoke_persistence WHERE marker = '$marker'
 else
 	fail "data survives docker compose down + up" "row not found"
 fi
+# migrate ran again on `up`: with nothing pending it must still exit 0.
+check_migrations "restart, nothing pending"
 psql_q "DROP TABLE _smoke_persistence;"
 
 echo ""
