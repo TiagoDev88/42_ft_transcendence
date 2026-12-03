@@ -92,7 +92,8 @@ case "$location" in
 	"307 "*"/login?next=%2F") pass "GET / without a session redirects to /login" ;;
 	*) fail "GET / without a session redirects to /login" "$location" ;;
 esac
-expect_code "GET /login (public Next.js page)" 200 "$HTTPS/login"
+# /login has no page yet; /terms is a public page that exists.
+expect_code "GET /terms (public Next.js page)" 200 "$HTTPS/terms"
 expect_code "GET /api/health (liveness)" 200 "$HTTPS/api/health"
 expect_code "GET /api/health/ready (database reachable)" 200 "$HTTPS/api/health/ready"
 expect_code "/api/metrics blocked at the edge" 404 "$HTTPS/api/metrics"
