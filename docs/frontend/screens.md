@@ -46,7 +46,7 @@ Not in the design yet: my own profile (same layout as another user's, with "Edit
 
 **Top bar** (every logged-in page): date · SearchInput (Enter → `/discover?q=...`) · notifications bell (bonus) · "+ Add title" (→ `/discover`).
 
-**Redirects:** logged out on a protected page → `/login?next=<page>`. Logged in on `/login` or `/register` → `/`.
+**Redirects:** logged out on a protected page → `/login?next=<page>`. Logged in on `/login` or `/register` → `/`. How it is done: [`docs/auth/protecting_routes.md`](../auth/protecting_routes.md).
 
 ---
 

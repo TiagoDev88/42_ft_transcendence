@@ -85,7 +85,15 @@ fi
 expect_code "certificate valid for localhost (verified, no -k)" 200 "$HTTPS/nginx-health"
 
 echo "Web"
-expect_code "GET / (Next.js page)" 200 "$HTTPS/"
+# Private pages (#39): without a session cookie the proxy sends the visitor to
+# /login and keeps the original path in ?next=.
+location="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --cacert "$CA" "$HTTPS/" || true)"
+case "$location" in
+	"307 "*"/login?next=%2F") pass "GET / without a session redirects to /login" ;;
+	*) fail "GET / without a session redirects to /login" "$location" ;;
+esac
+# /login has no page yet; /terms is a public page that exists.
+expect_code "GET /terms (public Next.js page)" 200 "$HTTPS/terms"
 expect_code "GET /api/health (liveness)" 200 "$HTTPS/api/health"
 expect_code "GET /api/health/ready (database reachable)" 200 "$HTTPS/api/health/ready"
 expect_code "/api/metrics blocked at the edge" 404 "$HTTPS/api/metrics"
