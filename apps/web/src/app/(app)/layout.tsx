@@ -2,15 +2,13 @@ import { Footer } from "@/components/layout/footer";
 import { MobileHeader } from "@/components/layout/mobile-header";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopBar } from "@/components/layout/top-bar";
-import { getSessionUser, getSidebarCounts } from "@/lib/api/session";
-import { redirect } from "next/navigation";
+import { requirePageUser } from "@/lib/api/require-user";
+import { getSidebarCounts } from "@/lib/api/session";
 
 // Shell of every logged-in page (#77): sidebar from 768 px, mobile header with
 // a drawer below it, top bar and footer.
-// TODO(#39): redirect to /login?next=... when there is no session.
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const [user, counts] = await Promise.all([getSessionUser(), getSidebarCounts()]);
-  if (!user) redirect("/login");
+  const [user, counts] = await Promise.all([requirePageUser(), getSidebarCounts()]);
 
   return (
     <div className="flex min-h-dvh flex-1">
