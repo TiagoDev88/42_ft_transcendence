@@ -19,3 +19,13 @@ export async function requirePageUser(): Promise<SessionUser> {
   }
   return user;
 }
+
+// /login and /register call this (#39): someone already logged in goes home.
+// It checks the database, not just the cookie, so an expired cookie never
+// causes a redirect loop with the proxy.
+export async function redirectIfLoggedIn(): Promise<void> {
+  const user = await getSessionUser();
+  if (user) {
+    redirect("/");
+  }
+}
