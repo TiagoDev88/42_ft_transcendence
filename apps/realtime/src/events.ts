@@ -6,9 +6,11 @@ import type { BroadcastOperator } from "socket.io";
 
 type InternalServerToClientEvents = Pick<ServerToClientEvents, InternalEventName>;
 type EventPublisher = Pick<BroadcastOperator<InternalServerToClientEvents, never>, "emit">;
+type RoomInspector = { fetchSockets(): Promise<unknown[]> };
 
 export type SocketEventServer = {
   to(rooms: string[]): EventPublisher;
+  in(room: string): RoomInspector;
 };
 
 export function createEmitter(io: SocketEventServer) {
@@ -36,6 +38,10 @@ export function createEmitter(io: SocketEventServer) {
       toUsers([userId], event, payload);
     },
     toUsers,
+    async isUserOnline(userId: string): Promise<boolean> {
+      const sockets = await io.in(`user:${userId}`).fetchSockets();
+      return sockets.length > 0;
+    },
   };
 }
 

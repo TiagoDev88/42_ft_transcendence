@@ -87,13 +87,20 @@ browser ──https / wss──▶ nginx :443 ──▶ web :3000 ──▶ post
 | `/api/metrics`, `/internal/*` | — | **404**: internal-only endpoints, never exposed |
 | everything else | web | pages, route handlers, Server Actions, dev hot reload |
 
-**Health endpoints** (contract details come in the observability contract, #18)
+**Health and metrics endpoints** (contract: [ADR-0008](../architecture/adr/0008-observability-and-health-contract.md))
 
-| Service | Liveness (Docker healthcheck) | Readiness |
-|---|---|---|
-| web | `GET /api/health` | `GET /api/health/ready` (checks the database, 503 if down) |
-| realtime | `GET /health` | `GET /health/ready` (checks web, 503 if unavailable) |
-| nginx | `GET /nginx-health` | — |
+| Service | Liveness (Docker healthcheck) | Readiness | Metrics (internal only) |
+|---|---|---|---|
+| web | `GET /api/health` | `GET /api/health/ready` (checks the database, 503 if down) | `GET /api/metrics` |
+| realtime | `GET /health` | `GET /health/ready` (checks web, 503 if unavailable) | `GET /metrics` |
+| nginx | `GET /nginx-health` | — | — |
+
+To read the metrics by hand (they are not reachable from the host):
+
+```bash
+docker compose exec nginx curl -s http://web:3000/api/metrics
+docker compose exec nginx curl -s http://realtime:4000/metrics
+```
 
 Start order is enforced with health conditions: `postgres` healthy → `web` healthy, `realtime` healthy → `nginx`.
 Every service has `restart: unless-stopped`, so the stack comes back after a reboot if the Docker service is enabled (`systemctl is-enabled docker`).
