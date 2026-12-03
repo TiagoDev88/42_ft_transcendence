@@ -2,7 +2,7 @@
 
 How to use the database in JUNO: run Prisma commands, see the tables, apply new migrations and use the client in code. For the concepts (what an ORM, a migration or the client is), read [`setup_prisma_101.md`](setup_prisma_101.md). The design of the tables is in [`er_diagram_mvp.md`](er_diagram_mvp.md).
 
-This is a living document: it describes the project as it is now, and it is updated when the way we work changes (the seed, #140; migrations applied on startup and Prisma Studio, #74).
+This is a living document: it describes the project as it is now, and it is updated when the way we work changes (the seed, #140; Prisma Studio).
 
 ## 1. Who changes what
 
@@ -33,17 +33,13 @@ alias juno-prisma='docker compose -f docker-compose.yml -f docker-compose.dev.ym
 
 ## 3. After a pull: apply the new migrations
 
-When `main` brings new folders in `apps/web/prisma/migrations/`, your database does not have those tables yet. Until #74 applies them on startup, run:
-
-```bash
-juno-prisma migrate dev
-```
-
-With no `--name`, it applies the pending migrations and creates nothing new, because the schema already matches them. Check with:
+When `main` brings new folders in `apps/web/prisma/migrations/`, run `make dev` (or `make`) again. The one-shot `migrate` service (#74) applies the pending migrations with `prisma migrate deploy` before `web` starts. Nothing to run by hand. Check with:
 
 ```bash
 juno-prisma migrate status    # "Database schema is up to date!"
 ```
+
+If a migration fails, `web` does not start and `make` says `service "migrate" didn't complete successfully`. The reason is in `make logs s=migrate`.
 
 ## 4. See the tables
 
