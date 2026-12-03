@@ -54,3 +54,17 @@ export const signInSchema = z.object({
 export type SignUpInput = z.infer<typeof signUpSchema>;
 export type SignUpFormInput = z.infer<typeof signUpFormSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
+
+/** Returns `next` if it is a path of our own site, otherwise "/". Used after log in (#39). */
+export function safeNextPath(next: string | null | undefined): string {
+  if (!next) return "/";
+  // Fake origin, only for the comparison below: new URL() needs a full
+  // address. ".invalid" never exists, so no other site can match it.
+  const base = "http://juno.invalid";
+  try {
+    const url = new URL(next, base);
+    return url.origin === base ? url.pathname + url.search + url.hash : "/";
+  } catch {
+    return "/";
+  }
+}
