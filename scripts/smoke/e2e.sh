@@ -2,8 +2,8 @@
 # End-to-end smoke test of a running stack (`make` first). Used by CI and
 # runnable locally with `make smoke`. Checks, in order:
 #   HTTP->HTTPS redirect, TLS policy, web health + DB readiness, blocked
-#   internal routes, wss:// with Origin check, network isolation, and data
-#   persistence across `docker compose down` / `up`.
+#   internal routes, wss:// with Origin check, network isolation, internal
+#   metrics endpoints, and data persistence across `docker compose down` / `up`.
 #
 # Requires: docker compose and curl. No Node.js on the host.
 set -eu
@@ -89,6 +89,9 @@ expect_code "GET / (Next.js page)" 200 "$HTTPS/"
 expect_code "GET /api/health (liveness)" 200 "$HTTPS/api/health"
 expect_code "GET /api/health/ready (database reachable)" 200 "$HTTPS/api/health/ready"
 expect_code "/api/metrics blocked at the edge" 404 "$HTTPS/api/metrics"
+# nginx decodes the path before matching locations; if it did not, Next.js
+# would decode %6D to "m" and serve the metrics.
+expect_code "/api/metrics blocked at the edge (URL-encoded path)" 404 "$HTTPS/api/%6Detrics"
 expect_code "/internal/* blocked at the edge" 404 "$HTTPS/internal/events" -X POST
 
 echo "Realtime (wss://)"
@@ -115,6 +118,27 @@ if docker compose exec -T realtime node -e "fetch('https://registry.npmjs.org',{
 	fail "realtime has no internet access (internal network)" "request succeeded"
 else
 	pass "realtime has no internet access (internal network)"
+fi
+
+echo "Metrics (internal network only, ADR-0008)"
+# Scraped from the nginx container, which sits on the `backend` network like
+# Prometheus will (#63) and already has curl. The URLs are service names, so
+# these requests never pass through nginx itself.
+expect_metric() { # name url metric
+	if docker compose exec -T nginx curl -fs --max-time 3 "$2" | grep -q "^# TYPE $3 "; then
+		pass "$1"
+	else
+		fail "$1" "$3 not found at $2"
+	fi
+}
+expect_metric "web /api/metrics reachable on the backend network" http://web:3000/api/metrics http_requests_total
+expect_metric "realtime /metrics reachable on the backend network" http://realtime:4000/metrics socketio_connected_clients
+code="$(docker compose exec -T nginx curl -s -o /dev/null -w '%{http_code}' --max-time 3 \
+	-H 'X-Real-IP: 203.0.113.7' http://web:3000/api/metrics || true)"
+if [ "$code" = "404" ]; then
+	pass "web /api/metrics refuses proxied requests (X-Real-IP)"
+else
+	fail "web /api/metrics refuses proxied requests (X-Real-IP)" "got $code, want 404"
 fi
 
 echo "Persistence"
