@@ -31,6 +31,13 @@ async function startTestServer() {
         },
       };
     },
+    in(room) {
+      return {
+        async fetchSockets() {
+          return room === `user:${actorId}` ? [{}] : [];
+        },
+      };
+    },
   };
   const app = express();
   app.use(
@@ -156,4 +163,82 @@ test("internal events skips emitting when there are no recipients", async (t) =>
 
   assert.equal(response.status, 204);
   assert.equal(fixture.calls.length, 0);
+});
+
+test("friend acceptance emits the friend's current presence to the recipient", async (t) => {
+  const fixture = await startTestServer();
+  t.after(() => closeServer(fixture.server));
+
+  const response = await fetch(fixture.url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-internal-api-secret": internalApiSecret,
+    },
+    body: JSON.stringify({
+      type: "friend:accepted",
+      payload: {
+        friend: {
+          id: actorId,
+          username: "maya",
+          name: "Maya",
+          image: null,
+        },
+      },
+      recipients: [recipientId],
+    }),
+  });
+
+  assert.equal(response.status, 204);
+  assert.deepEqual(fixture.calls, [
+    {
+      rooms: [`user:${recipientId}`],
+      event: "friend:accepted",
+      payload: {
+        friend: {
+          id: actorId,
+          username: "maya",
+          name: "Maya",
+          image: null,
+        },
+      },
+    },
+    {
+      rooms: [`user:${recipientId}`],
+      event: "presence:update",
+      payload: { userId: actorId, online: true },
+    },
+  ]);
+});
+
+test("friend removal sends a final presence snapshot before the removal event", async (t) => {
+  const fixture = await startTestServer();
+  t.after(() => closeServer(fixture.server));
+
+  const response = await fetch(fixture.url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-internal-api-secret": internalApiSecret,
+    },
+    body: JSON.stringify({
+      type: "friend:removed",
+      payload: { userId: actorId },
+      recipients: [recipientId],
+    }),
+  });
+
+  assert.equal(response.status, 204);
+  assert.deepEqual(fixture.calls, [
+    {
+      rooms: [`user:${recipientId}`],
+      event: "presence:update",
+      payload: { userId: actorId, online: true },
+    },
+    {
+      rooms: [`user:${recipientId}`],
+      event: "friend:removed",
+      payload: { userId: actorId },
+    },
+  ]);
 });

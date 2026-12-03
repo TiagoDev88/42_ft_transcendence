@@ -3,8 +3,11 @@ import { z } from "zod";
 
 // Changes here affect both services: Tech Lead review required.
 
+import type { FriendProfile } from "./friends.js";
+
 export * from "./auth.js";
 export * from "./errors.js";
+export * from "./friends.js";
 
 // Web routes contract (#160): docs/api/web_routes.md
 export * from "./http.js";
@@ -21,12 +24,7 @@ export type HealthStatus = {
   checks?: Record<string, "ok" | "error">;
 };
 
-export type EventUser = {
-  id: string;
-  username: string;
-  name: string;
-  image: string | null;
-};
+export type EventUser = FriendProfile;
 
 export type SessionReady = Pick<EventUser, "username" | "name"> & {
   userId: string;
