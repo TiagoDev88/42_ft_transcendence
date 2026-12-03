@@ -15,7 +15,7 @@ export function proxy(request: NextRequest) {
 
   if (!getSessionCookie(request)) {
     const url = new URL("/login", request.url);
-    url.searchParams.set("next", pathname);
+    url.searchParams.set("next", pathname + request.nextUrl.search);
     return NextResponse.redirect(url);
   }
 
@@ -24,5 +24,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Skip API routes, Next.js files and static files.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|brand).*)"],
+  matcher: ["/((?!api/|_next/|favicon.ico|icon.svg|apple-icon.png|brand/).*)"],
 };
