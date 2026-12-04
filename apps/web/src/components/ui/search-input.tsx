@@ -75,7 +75,7 @@ export function SearchInput({
     <div
       className={cn(
         "flex min-w-0 items-center gap-2 rounded-full border border-border-strong bg-surface pr-1.5 pl-3.5 text-text-subtle transition-colors focus-within:border-accent hover:border-icon-off",
-        size === "md" ? "h-(--control-md)" : "h-(--control-lg)",
+        size === "md" ? "h-11 md:h-(--control-md)" : "h-(--control-lg)",
         className,
       )}
     >
@@ -90,7 +90,7 @@ export function SearchInput({
         className={cn(
           "min-w-0 flex-1 bg-transparent text-text placeholder:text-text-subtle focus:outline-none",
           "[&::-webkit-search-cancel-button]:appearance-none",
-          size === "md" ? "text-sm" : "text-md",
+          size === "md" ? "text-md md:text-sm" : "text-md",
         )}
         {...props}
       />
@@ -99,7 +99,7 @@ export function SearchInput({
           type="button"
           onClick={clear}
           aria-label="Clear search"
-          className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-subtle hover:bg-surface-raised hover:text-text"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full text-text-subtle hover:bg-surface-raised hover:text-text"
         >
           <X aria-hidden="true" size={14} strokeWidth={2} />
         </button>

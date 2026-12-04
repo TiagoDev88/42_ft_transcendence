@@ -71,7 +71,7 @@ export function Textarea({
           [describedBy(fieldId, hint, error), maxLength ? counterId : null].filter(Boolean).join(" ") ||
           undefined
         }
-        className={cn(controlClasses, "resize-y px-3 py-2.5 text-base leading-relaxed")}
+        className={cn(controlClasses, "resize-y px-3 py-2.5 text-md leading-relaxed md:text-base")}
         {...props}
       />
     </Field>

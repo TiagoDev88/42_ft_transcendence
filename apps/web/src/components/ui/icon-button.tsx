@@ -15,8 +15,9 @@ export const iconButtonVariants = cva(
           "border border-border-strong bg-surface text-text-muted hover:bg-surface-raised hover:text-text",
       },
       size: {
-        sm: "size-(--control-sm)",
-        md: "size-(--control-md)",
+        // 44 px on phones (touch), compact from md up.
+        sm: "size-11 md:size-(--control-sm)",
+        md: "size-11 md:size-(--control-md)",
         // 44 px: minimum touch target on mobile
         touch: "size-11",
       },
