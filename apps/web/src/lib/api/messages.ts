@@ -58,12 +58,9 @@ function toChatMessage(message: MessageRecord): ChatMessage {
 }
 
 function toFriendProfile(user: FriendUserRecord): FriendProfile {
-  if (!user.username) {
-    throw new MessagesApiError(409, "_", "Complete your profile before using chat");
-  }
   return {
     id: user.id,
-    username: user.username,
+    username: user.username ?? user.name,
     name: user.name,
     image: user.image,
   };

@@ -38,6 +38,11 @@ Without `since`, `cursor` loads older messages whose IDs are smaller than the
 cursor; `nextCursor` is the oldest returned message ID when `hasMore` is true.
 With `since`, results are at or after the timestamp and ordered by ID; pass
 `nextCursor` with the same `since` to continue catch-up without gaps.
+Both `id` and `createdAt` are assigned when a message is inserted. Concurrent
+messages can therefore commit in an order that differs from their assigned
+IDs. A client that reconnects in that commit window may receive a subsequent
+cursor and miss a message that committed later; reconciling through a full
+history refresh is the fallback.
 
 ```json
 {

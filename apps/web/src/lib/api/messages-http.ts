@@ -1,3 +1,4 @@
+import "server-only";
 import { FORM_ERROR_KEY, toApiErrors } from "@juno/shared";
 import { connection } from "next/server";
 import { auth } from "@/lib/auth";
