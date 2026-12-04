@@ -1,7 +1,7 @@
 # JUNO infrastructure: developer guide
 
 How to run JUNO locally, what runs where, and what to do when something breaks.
-Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #63, #71, #74 (parent #57).
+Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #63, #64, #71, #74 (parent #57).
 Architecture decisions: `docs/architecture/adr/` (ADR-0001 to 0006, proposed in #122).
 
 ---
@@ -65,7 +65,9 @@ Every target is scoped to the Compose project `juno`. None of them touches other
 browser ──https / wss──▶ nginx :443 ──▶ web :3000 ──▶ postgres :5432
            (host :8443)           └──▶ realtime :4000      ▲
                           migrate (one-shot, before web) ──┘
-prometheus :9090 ──scrape──▶ web /api/metrics, realtime /metrics (backend only)
+prometheus :9090 ──scrape──▶ web /api/metrics, realtime /metrics,
+                             postgres-exporter :9187 ──▶ postgres (role juno_exporter)
+db-roles (one-shot, after postgres): creates/updates juno_exporter
 ```
 
 | Service | Image | Role | Reachable from |
@@ -75,11 +77,13 @@ prometheus :9090 ──scrape──▶ web /api/metrics, realtime /metrics (back
 | `realtime` | `apps/realtime` (Node 26, Express + Socket.io) | WebSockets at `/socket.io/` | nginx |
 | `postgres` | `postgres:18-trixie` | Database, volume `juno_pgdata` | web and migrate only |
 | `migrate` | `apps/web` (target `migrate`) | **One-shot**: `prisma migrate deploy`, then exits. Shows as `Exited (0)` in `make ps`: that is normal | nothing (it only connects to postgres) |
-| `prometheus` | `infra/prometheus` (Prometheus 3.13 LTS) | Metrics store: scrapes `web`, `realtime` and itself every 15 s; keeps 7 days or 512 MB, volume `juno_prometheus-data` | the `backend` network only (no published port; its UI has no login) |
+| `db-roles` | `postgres:18-trixie` (psql only) | **One-shot**: runs `infra/postgres/roles.sql`, which creates or updates the roles that are not in the Prisma schema (today `juno_exporter`). `Exited (0)` is normal | nothing (it only connects to postgres) |
+| `postgres-exporter` | `postgres-exporter` 0.20.1 | Database metrics for Prometheus, as `juno_exporter` (`pg_monitor`: statistics only, no table data) | Prometheus (`backend` only, no published port) |
+| `prometheus` | `infra/prometheus` (Prometheus 3.13 LTS) | Metrics store: scrapes `web`, `realtime`, `postgres-exporter` and itself every 15 s; keeps 7 days or 512 MB, volume `juno_prometheus-data` | the `backend` network only (no published port; its UI has no login) |
 
 **Networks**
 
-- `backend` is `internal`: service-to-service traffic only, with **no route to the internet**. Postgres, realtime and Prometheus live only here.
+- `backend` is `internal`: service-to-service traffic only, with **no route to the internet**. Postgres, realtime, Prometheus and postgres-exporter live only here.
 - `edge` carries the published ports. `web` also joins it, because it must call TMDB.
 
 **Routes at the edge (`infra/nginx/templates/default.conf.template`)**
@@ -106,7 +110,7 @@ docker compose exec nginx curl -s http://web:3000/api/metrics
 docker compose exec nginx curl -s http://realtime:4000/metrics
 ```
 
-**Prometheus** (#63). Configuration: `infra/prometheus/prometheus.yml`, baked into the image. The build runs `promtool check config`, so an invalid file fails `make`, not the running stack. Each `job_name` becomes the `job` label (`web`, `realtime`, `prometheus`). To add a target, add a job to that file and rebuild with `make`. Prometheus has no published port: query it from the `backend` network.
+**Prometheus** (#63). Configuration: `infra/prometheus/prometheus.yml`, baked into the image. The build runs `promtool check config`, so an invalid file fails `make`, not the running stack. Each `job_name` becomes the `job` label (`web`, `realtime`, `postgres`, `prometheus`). To add a target, add a job to that file and rebuild with `make`. Prometheus has no published port: query it from the `backend` network.
 
 ```bash
 # Health of every target (up = 1)
@@ -117,7 +121,9 @@ docker compose exec nginx curl -s http://prometheus:9090/api/v1/targets
 
 Reloading the config or deleting data over HTTP is disabled on purpose (no `--web.enable-lifecycle`, no `--web.enable-admin-api`). To reset the stored metrics, delete the volume: `docker volume rm juno_prometheus-data` with the stack stopped.
 
-Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`.
+Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`. In parallel: `postgres` healthy → `db-roles` exits 0 → `postgres-exporter`.
+
+**Database roles outside Prisma** (#64). Roles belong to the PostgreSQL cluster, not to the schema, so they are not Prisma migrations. They are not a `/docker-entrypoint-initdb.d` script either: that only runs on an empty volume, never on the volumes the team already has. `db-roles` runs `infra/postgres/roles.sql` on every `make`: it creates `juno_exporter` if it is missing and sets its password and attributes again each time. Changing `POSTGRES_EXPORTER_PASSWORD` in `.env` therefore takes effect on the next `make`, with no `make clean`.
 
 **Migrations run on every `make` and `make dev`** (#74). `migrate` applies only the migrations that are pending (`prisma migrate deploy`): with nothing pending it does nothing. It never creates migrations and never resets the database: creating them is `migrate dev`, a development command for the schema owner (`docs/database/prisma_guide.md`). If a migration fails, `web` does not start and `make` stops with `service "migrate" didn't complete successfully`: see the logs with `make logs s=migrate`.
 
@@ -188,6 +194,7 @@ TLS policy: TLS 1.2 and 1.3 only. **No HSTS** on purpose: on `localhost`, Chrome
 - `make env` creates `.env` if it is missing, generates the secrets (64 hex chars from `/dev/urandom`), and **never overwrites** an existing file. When `.env.example` gains a variable, `make env` appends only the missing keys.
 - A generated secret that exists but is empty (for example, `.env` copied by hand from `.env.example`) is not refilled: `make env` stops with an error. Delete that line and run `make env` again.
 - `INTERNAL_API_SECRET` is generated by `make env` and shared only by `web` and `realtime` for internal requests.
+- `POSTGRES_EXPORTER_PASSWORD` is generated by `make env` and given only to `db-roles` (which sets it) and `postgres-exporter` (which uses it). On an existing `.env`, `make` appends it automatically.
 - Values are read by both `make` and `docker compose`, and both expand `$`. The generated secrets are hex; avoid `$` in values you set by hand.
 - Each container receives **only the variables it needs** (explicit `environment:` blocks in `docker-compose.yml`, no `env_file`). nginx never sees the database password.
 - `DATABASE_URL` is built in `docker-compose.yml` from the `POSTGRES_*` values, with the service name `postgres` as host (not `localhost`).
@@ -214,7 +221,8 @@ Runs on every pull request to `main` (and on pushes to `main`):
 - the certificate verified without `-k`;
 - `migrate` exited 0 and **every migration folder in the repo is applied**, on the first start and again after the restart (a re-run with nothing pending must succeed);
 - pages, health endpoints and database readiness;
-- Prometheus: no published port, **every job in `prometheus.yml` up**, and web's own metrics stored (not only `up`);
+- Prometheus: no published port, **every job in `prometheus.yml` up**, web's own metrics stored (not only `up`), and `pg_up 1` (the exporter really reached the database);
+- `db-roles` exited 0, `juno_exporter` is `pg_monitor` and **not** superuser, and the exporter has no published port;
 - `/api/metrics` and `/internal/*` blocked;
 - a `wss://` handshake that reaches Socket.io (HTTP 101 plus the Engine.IO `open` packet), and a foreign Origin rejected;
 - no published Postgres port and no internet from the internal network;
@@ -255,6 +263,8 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 | `Can't write to .../@prisma/engines` in `make logs s=migrate` | The image has no schema engine for this platform. The build guard in the `migrate` stage should prevent it: rebuild with `docker compose build --no-cache migrate` and report it. |
 | `make` fails at `promtool check config` | `infra/prometheus/prometheus.yml` is invalid. The build log shows the line. |
 | `prometheus` is `unhealthy` | `make logs s=prometheus`. One common cause is a full disk: the retention limits keep the volume under 512 MB, but the host's `/var` (or Docker's data root) must have that much free. |
+| `service "db-roles" didn't complete successfully` | `make logs s=db-roles`. `POSTGRES_EXPORTER_PASSWORD is empty or unset` means `.env` lacks it: run `make env`. `permission denied` on `/roles.sql` means the file is not readable by others in your checkout (`chmod 644 infra/postgres/roles.sql`). |
+| `pg_up` is 0 / exporter logs `password authentication failed` | The exporter's password differs from the role's. Run `make` again: `db-roles` sets the role's password from `.env` on every start. |
 | A target is down in Prometheus | Query `/api/v1/targets` (section 3): `lastError` gives the reason. `404` from web means the request carried `X-Real-IP`; a timeout means the service is down or not on `backend`. |
 | CSS/JS 404 in production mode | Static assets missing from the image: check the `COPY` of `.next/static` and `public` in `apps/web/Dockerfile`. |
 | `EACCES` in `make dev` | `DEV_UID`/`DEV_GID` do not match your Docker mode (for example, `.env` created before switching between rootless and rootful). Delete both lines from `.env`, run `make env`, then `make dev`. |
@@ -265,6 +275,7 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 
 - Only nginx publishes ports, bound to `127.0.0.1` by default (`BIND_ADDRESS`). Set `0.0.0.0` only for tests from other machines: it exposes the app to your network.
 - Prometheus's UI and API have **no authentication**: anyone who reaches port 9090 can read every metric. That is why it is only on `backend` and publishes no port. Its human-facing access will be Grafana, behind nginx and a login (#18).
+- postgres-exporter connects as `juno_exporter`, never as the owner user: `pg_monitor` reads the statistics views but no application table, and cannot write (checked by the smoke test). `CONNECTION LIMIT 3` keeps it from using up the database's connections. `sslmode=disable` is acceptable only because the connection never leaves the internal network.
 - `web` and `realtime` run as the unprivileged `node` user with all Linux capabilities dropped and `no-new-privileges`. Application files in the images are owned by root (read-only for the app).
 - `nginx` and `postgres` have `no-new-privileges` but keep their default capabilities: their entrypoints need `CHOWN`, `SETUID` and `SETGID` to drop privileges. Dropping the rest with an explicit `cap_add` is a follow-up that needs testing.
 - In dev mode, containers mount only their own source: `.env` and `.git` stay on the host (section 4).
