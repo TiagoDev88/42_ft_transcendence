@@ -6,6 +6,7 @@
 #   browser --https/wss--> nginx --http--> web:3000 ----> postgres:5432
 #                                  \-----> realtime:4000      ^
 #   migrate (one-shot, before web): prisma migrate deploy -----/
+#   prometheus:9090 --scrape--> web, realtime (backend network, no port)
 # Only nginx publishes ports. Postgres and realtime are on an internal network
 # with no route to the internet; web also joins `edge` for outbound TMDB calls.
 
@@ -130,6 +131,39 @@ services:
       start_period: 15s
     logging: *logging
 
+  # Metrics store (#63, ADR-0008): scrapes web, realtime and itself every
+  # 15 s. Its UI and API have no authentication, so it lives on `backend`
+  # only, with no published port. Grafana (#18) reads it from there.
+  prometheus:
+    build:
+      context: infra/prometheus
+    image: juno-prometheus:local
+    <<: *hardening
+    cap_drop: [ALL]
+    restart: unless-stopped
+    # Replaces the image's default CMD, so the config and storage flags are
+    # repeated here. Not enabled on purpose: --web.enable-lifecycle (reload
+    # or quit over HTTP) and --web.enable-admin-api (delete series).
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Whichever limit is reached first: keeps the volume small on laptops,
+      # on a small /var and under the cluster's disk quota.
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - prometheus-data:/prometheus
+    networks:
+      - backend
+    healthcheck:
+      # BusyBox wget: only -q, -O and --spider. No GNU flags.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    logging: *logging
+
   nginx:
     build:
       context: infra/nginx
@@ -171,3 +205,4 @@ networks:
 volumes:
   pgdata: {}
   certs: {}
+  prometheus-data: {}
