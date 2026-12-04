@@ -70,7 +70,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) =
             item.action?.onClick();
             onDismiss(item.id);
           }}
-          className="h-9 shrink-0 rounded-md px-2.5 text-sm font-semibold text-accent hover:bg-border-strong hover:text-accent-hover"
+          className="h-11 shrink-0 rounded-md px-2.5 md:h-9 text-sm font-semibold text-accent hover:bg-border-strong hover:text-accent-hover"
         >
           {item.action.label}
         </button>
@@ -79,7 +79,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) =
         type="button"
         onClick={() => onDismiss(item.id)}
         aria-label="Dismiss"
-        className="flex size-9 shrink-0 items-center justify-center rounded-full text-text-subtle hover:bg-border-strong hover:text-text"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full text-text-subtle md:size-9 hover:bg-border-strong hover:text-text"
       >
         <X aria-hidden="true" size={16} strokeWidth={2} />
       </button>

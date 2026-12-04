@@ -23,8 +23,9 @@ export const buttonVariants = cva(
           "border border-danger-muted bg-danger-muted text-danger hover:border-danger hover:text-danger",
       },
       size: {
-        sm: "h-(--control-sm) px-3 text-sm",
-        md: "h-(--control-md) px-4 text-sm",
+        // 44 px on phones (touch), compact from md up.
+        sm: "h-11 px-3 text-sm md:h-(--control-sm)",
+        md: "h-11 px-4 text-sm md:h-(--control-md)",
         lg: "h-(--control-lg) px-5 text-base",
       },
       shape: {

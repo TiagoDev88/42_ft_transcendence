@@ -90,7 +90,7 @@ export function Select({
                   key={option.value}
                   value={option.value}
                   disabled={option.disabled}
-                  className="relative flex h-(--control-sm) cursor-pointer items-center rounded-sm pr-3 pl-8 text-sm text-text outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent-muted data-highlighted:text-accent"
+                  className="relative flex h-11 cursor-pointer md:h-(--control-sm) items-center rounded-sm pr-3 pl-8 text-sm text-text outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent-muted data-highlighted:text-accent"
                 >
                   <RadixSelect.ItemIndicator className="absolute left-2.5 text-accent">
                     <Check aria-hidden="true" size={14} strokeWidth={2.5} />
