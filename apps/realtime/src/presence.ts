@@ -52,7 +52,7 @@ export class PresenceManager {
   }
 
   addFriend(userId: string, friendId: string): void {
-    if (userId === friendId) {
+    if (userId === friendId || !this.isOnline(userId)) {
       return;
     }
     const friendIds = this.friends.get(userId) ?? new Set<string>();

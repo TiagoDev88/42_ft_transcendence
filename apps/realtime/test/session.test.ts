@@ -115,19 +115,32 @@ test("rejects malformed session data as unavailable", async () => {
   );
 });
 
-test("rejects a malformed friend list as unavailable", async () => {
-  await assert.rejects(
-    fetchSessionUser(
-      "session=valid",
-      config,
-      sessionAndFriendsFetcher(
-        undefined,
-        Response.json({ friends: [{ id: "not-a-uuid" }] }),
-      ),
+test("degrades a malformed friend list to an empty friend list", async () => {
+  const user = await fetchSessionUser(
+    "session=valid",
+    config,
+    sessionAndFriendsFetcher(
+      undefined,
+      Response.json({ friends: [{ id: "not-a-uuid" }] }),
     ),
-    (error: unknown) =>
-      error instanceof SessionValidationError && error.code === "unavailable",
   );
+
+  assert.deepEqual(user.friendIds, []);
+});
+
+test("degrades a friends request failure to an empty friend list", async () => {
+  const user = await fetchSessionUser(
+    "session=valid",
+    config,
+    async (input) => {
+      if (String(input) === "http://web:3000/internal/session") {
+        return Response.json({ id: "user-1", username: "edgar", name: "Edgar" });
+      }
+      throw new TypeError("connection refused");
+    },
+  );
+
+  assert.deepEqual(user.friendIds, []);
 });
 
 test("stores the validated user on the socket before accepting the connection", async () => {

@@ -73,6 +73,10 @@ test("reconnecting during the grace period cancels the offline transition", asyn
 test("friend events update the in-memory recipients for later presence changes", () => {
   const { presence } = createManager();
 
+  presence.addFriend("offline-user", "user-b");
+  assert.deepEqual(presence.getFriendIds("offline-user"), []);
+
+  presence.connect("user-a", "socket-a", []);
   presence.addFriend("user-a", "user-b");
   presence.addFriend("user-a", "user-a");
   assert.deepEqual(presence.getFriendIds("user-a"), ["user-b"]);

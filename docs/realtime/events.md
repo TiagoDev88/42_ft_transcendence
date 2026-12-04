@@ -64,6 +64,11 @@ presence, including the short disconnect grace period. On removal, the final
 snapshot precedes `friend:removed`; no later presence updates are sent to that
 former friend.
 
+The friendship list is loaded between session validation and presence
+connection. If friendship acceptance or removal occurs during that window,
+the next connection refreshes the list and reconciles it; the handshake does
+not merge stale and newly fetched lists.
+
 The realtime service counts authenticated sockets per user. A user stays
 online while any socket is connected; after the last socket disconnects, the
 service waits four seconds before notifying friends. A reconnect during that

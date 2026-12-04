@@ -51,6 +51,9 @@ the addressee.
 ## `GET /api/me/friends`
 
 List my friends and pending requests.
+This response is also consumed by the realtime service once per socket
+handshake to build the initial presence recipient list. Realtime uses
+`friends[].id`; changes to that field or its shape can break presence delivery.
 
 - **Success:** `200 · FriendsResponse`
 - **Ordering:** friends by username; requests newest first.

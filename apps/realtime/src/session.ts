@@ -128,38 +128,37 @@ async function fetchFriendIds(
       signal: AbortSignal.timeout(SESSION_VALIDATION_TIMEOUT_MS),
     });
   } catch (error) {
-    throw new SessionValidationError("unavailable", "Web friends request failed", {
-      cause: error,
-    });
+    console.error("Web friends request failed; presence will have no initial friend list:", error);
+    return [];
   }
 
   if (response.status === 401) {
     throw new SessionValidationError("unauthorized", "Web rejected the session");
   }
   if (!response.ok) {
-    throw new SessionValidationError(
-      "unavailable",
-      `Web friends endpoint returned ${response.status}`,
+    console.error(
+      `Web friends endpoint returned ${response.status}; presence will have no initial friend list`,
     );
+    return [];
   }
 
   let payload: unknown;
   try {
     payload = await response.json();
   } catch (error) {
-    throw new SessionValidationError(
-      "unavailable",
-      "Web friends endpoint returned invalid JSON",
-      { cause: error },
+    console.error(
+      "Web friends endpoint returned invalid JSON; presence will have no initial friend list:",
+      error,
     );
+    return [];
   }
 
   const friendIds = parseFriendIds(payload);
   if (!friendIds) {
-    throw new SessionValidationError(
-      "unavailable",
-      "Web friends endpoint returned an invalid response",
+    console.error(
+      "Web friends endpoint returned an invalid response; presence will have no initial friend list",
     );
+    return [];
   }
   return friendIds;
 }

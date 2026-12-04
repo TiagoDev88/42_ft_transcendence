@@ -172,6 +172,7 @@ test("internal events skips emitting when there are no recipients", async (t) =>
 test("friend acceptance emits the friend's current presence to the recipient", async (t) => {
   const fixture = await startTestServer();
   t.after(() => closeServer(fixture.server));
+  fixture.presence.connect(recipientId, "recipient-socket", []);
 
   const response = await fetch(fixture.url, {
     method: "POST",
