@@ -4,7 +4,7 @@
 #   HTTP->HTTPS redirect, TLS policy, database migrations applied, web health
 #   + DB readiness, blocked internal routes, wss:// with Origin check, network
 #   isolation, internal metrics endpoints, Prometheus scraping every target,
-#   and data persistence across `docker compose down` / `up`.
+#   the exporter's read-only database role, and data persistence across `docker compose down` / `up`.
 #
 # Requires: docker compose and curl. No Node.js on the host.
 set -eu
@@ -200,6 +200,13 @@ else
 		--data-urlencode 'query=up == 0' | grep -o '"job":"[^"]*"' | tr '\n' ' ' || true)"
 	fail "all $prom_want scrape targets up" "up: ${prom_up:-0}; down: ${prom_down:-none reported}"
 fi
+# The exporter answers even when it cannot reach the database (pg_up 0), so
+# `up` alone would miss a wrong password or a missing role.
+if [ "$(prom_query 'pg_up' || true)" = "1" ]; then
+	pass "postgres-exporter connected to the database (pg_up 1)"
+else
+	fail "postgres-exporter connected to the database (pg_up 1)" "pg_up is not 1: make logs s=postgres-exporter"
+fi
 # up == 1 only proves the scrape worked: also check that web's own metrics
 # arrived (not just Prometheus' synthetic series).
 if [ -n "$(prom_query 'count(process_cpu_seconds_total{job="web"})' || true)" ]; then
@@ -208,6 +215,21 @@ else
 	fail "web metrics stored in Prometheus" "no process_cpu_seconds_total{job=\"web\"}"
 fi
 
+echo "Database roles (#64)"
+_roles_exit="$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -a -q db-roles)" 2>/dev/null || echo none)"
+if [ "$_roles_exit" = "0" ]; then pass "db-roles exited 0"; else fail "db-roles exited 0" "exit code: $_roles_exit"; fi
+# Least privilege: the exporter's role reads statistics, nothing more.
+_role="$(psql_q "SELECT rolsuper::text || ',' || pg_has_role('juno_exporter', 'pg_monitor', 'member')::text FROM pg_roles WHERE rolname = 'juno_exporter';" 2>/dev/null || true)"
+if [ "$_role" = "false,true" ]; then
+	pass "juno_exporter is pg_monitor and not superuser"
+else
+	fail "juno_exporter is pg_monitor and not superuser" "rolsuper,pg_monitor = ${_role:-role missing}"
+fi
+if [ -z "$(docker port "$(docker compose ps -q postgres-exporter)")" ]; then
+	pass "postgres-exporter has no published port"
+else
+	fail "postgres-exporter has no published port" "port is published"
+fi
 
 echo "Persistence"
 marker="smoke-$(date +%s)"
