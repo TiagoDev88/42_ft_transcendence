@@ -1,4 +1,6 @@
-export type FriendshipStatus = "none" | "request_sent" | "request_received" | "friends";
+import type { FriendRelationship } from "./friends.js";
+
+export type FriendshipStatus = FriendRelationship["status"];
 
 export type UserProfile = {
   id: string;
@@ -18,8 +20,5 @@ export type UserProfile = {
     friends: number;
     averageRating: number | null;
   };
-  friendship: {
-    status: FriendshipStatus;
-    requestId: number | null;
-  } | null;
+  friendship: FriendRelationship | null;
 };

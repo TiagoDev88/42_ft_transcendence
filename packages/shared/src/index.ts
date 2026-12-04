@@ -1,6 +1,5 @@
 // Contracts shared by apps/web and apps/realtime.
 import { z } from "zod";
-export * from "./users.js";
 
 // Changes here affect both services: Tech Lead review required.
 
@@ -9,6 +8,7 @@ import type { FriendProfile } from "./friends.js";
 export * from "./auth.js";
 export * from "./errors.js";
 export * from "./friends.js";
+export * from "./users.js";
 
 // Web routes contract (#160): docs/api/web_routes.md
 export * from "./http.js";

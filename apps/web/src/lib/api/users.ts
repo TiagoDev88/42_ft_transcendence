@@ -1,13 +1,12 @@
 import "server-only";
 import type { UserProfile } from "@juno/shared";
 import { prisma } from "@/lib/prisma";
-import { countFriends, getFriendRelationship } from "@/lib/api/friends";
+import { getFriendRelationship } from "@/lib/api/friends";
 
 export async function getUserProfile(
   viewerId: string,
   username: string,
 ): Promise<UserProfile | null> {
-
   const user = await prisma.user.findUnique({
     where: { username },
     select: {
@@ -25,19 +24,25 @@ export async function getUserProfile(
   }
 
   const isMe = viewerId === user.id;
-const [movies, ratings, friends, friendship] = await Promise.all([
-  prisma.tracking.groupBy({
-    by: ["status"],
-    where: { userId: user.id },
-    _count: true,
-  }),
-  prisma.titleRating.aggregate({
-    where: { userId: user.id },
-    _avg: { value: true },
-  }),
-  countFriends(user.id),
-  isMe ? null : getFriendRelationship(viewerId, user.id),
-]);
+
+  const [movies, ratings, friends, friendship] = await Promise.all([
+    prisma.tracking.groupBy({
+      by: ["status"],
+      where: { userId: user.id },
+      _count: true,
+    }),
+    prisma.titleRating.aggregate({
+      where: { userId: user.id },
+      _avg: { value: true },
+    }),
+    prisma.friendship.count({
+      where: {
+        status: "accepted",
+        OR: [{ requesterId: user.id }, { addresseeId: user.id }],
+      },
+    }),
+    isMe ? null : getFriendRelationship(viewerId, user.id),
+  ]);
 
   const average = ratings._avg.value;
 
@@ -57,7 +62,7 @@ const [movies, ratings, friends, friendship] = await Promise.all([
         watched: movies.find((m) => m.status === "watched")?._count ?? 0,
         dropped: movies.find((m) => m.status === "dropped")?._count ?? 0,
       },
-      friends: friendIds.length,
+      friends,
       averageRating: average === null ? null : Math.round(average * 10) / 10,
     },
     friendship,
