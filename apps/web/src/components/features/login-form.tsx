@@ -1,8 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FORM_ERROR_KEY, safeNextPath, signInSchema, type SignInInput } from "@juno/shared";
-import { useRouter, useSearchParams } from "next/navigation";
+import { FORM_ERROR_KEY, signInSchema, type SignInInput } from "@juno/shared";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -11,9 +11,9 @@ import { useToast } from "@/components/ui/toast";
 import { signIn } from "@/lib/api/auth";
 
 // Log in (#87). Rules come from the shared schema (#40), the same the server uses.
-export function LoginForm() {
+// `next`: where to go after logging in, already checked by safeNextPath.
+export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
-  const next = useSearchParams().get("next");
   const toast = useToast();
   const {
     register,
@@ -25,8 +25,7 @@ export function LoginForm() {
   async function onSubmit(values: SignInInput) {
     const result = await signIn(values);
     if (result.ok) {
-      // Only a path of our own site (open redirect, docs/auth/protecting_routes.md).
-      router.replace(safeNextPath(next));
+      router.replace(next);
       router.refresh();
       return;
     }
@@ -39,6 +38,8 @@ export function LoginForm() {
     }
     const formError = result.errors[FORM_ERROR_KEY];
     if (formError) toast({ variant: "error", title: formError });
+    // An error under a field this form does not have: still say something.
+    else if (!focused) toast({ variant: "error", title: "Something went wrong", description: "Try again." });
   }
 
   return (

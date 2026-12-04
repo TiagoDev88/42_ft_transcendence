@@ -7,9 +7,16 @@ const items = [
   { key: "register", label: "Sign up", href: "/register" },
 ] as const;
 
+// /login or /register, keeping where to go afterwards (?next=), so someone
+// sent to log in from a private page lands back on it after signing up too.
+// `next` must already have gone through safeNextPath.
+export function authHref(path: "/login" | "/register", next: string): string {
+  return next === "/" ? path : `${path}?next=${encodeURIComponent(next)}`;
+}
+
 // Segmented control between the two pages, as in the design. They are links,
 // not tabs: each form has its own address (/login, /register).
-export function AuthSwitch({ current }: { current: "login" | "register" }) {
+export function AuthSwitch({ current, next }: { current: "login" | "register"; next: string }) {
   return (
     <nav aria-label="Log in or sign up">
       <ul className="grid grid-cols-2 gap-1 rounded-lg border border-border-strong bg-surface p-1">
@@ -18,7 +25,7 @@ export function AuthSwitch({ current }: { current: "login" | "register" }) {
           return (
             <li key={item.key}>
               <Link
-                href={item.href}
+                href={authHref(item.href, next)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-11 items-center justify-center rounded-md text-base transition-colors md:h-(--control-md)",

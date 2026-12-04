@@ -28,8 +28,9 @@ type RegisterFormValues = z.output<typeof registerFormSchema>;
 const fields = ["username", "email", "password", "confirmPassword"] as const;
 
 // Sign up (#86). Errors from the server (409: username or email taken) go
-// under their field; anything else goes in a toast.
-export function RegisterForm() {
+// under their field; anything else goes in a toast. `next`: where to go
+// after signing up, already checked by safeNextPath.
+export function RegisterForm({ next }: { next: string }) {
   const router = useRouter();
   const toast = useToast();
   const {
@@ -46,7 +47,7 @@ export function RegisterForm() {
     const result = await signUp({ username, email, password });
     if (result.ok) {
       toast({ variant: "success", title: "Welcome to JUNO", description: "Your account is ready." });
-      router.replace("/");
+      router.replace(next);
       router.refresh();
       return;
     }
@@ -61,6 +62,8 @@ export function RegisterForm() {
     }
     const formError = result.errors[FORM_ERROR_KEY];
     if (formError) toast({ variant: "error", title: formError });
+    // An error under a field this form does not have: still say something.
+    else if (!focused) toast({ variant: "error", title: "Something went wrong", description: "Try again." });
   }
 
   return (

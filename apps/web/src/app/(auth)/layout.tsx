@@ -17,7 +17,6 @@ const tiles = [
 
 // Log in and Sign up (#86, #87), as in the design. Phones: a short banner on
 // top, then the form. From md up: the banner becomes the left half.
-// TODO(#39): send a logged-in user to / instead of showing these pages.
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-dvh flex-1 flex-col md:flex-row">
