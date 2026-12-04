@@ -1,9 +1,10 @@
 #!/bin/sh
 # End-to-end smoke test of a running stack (`make` first). Used by CI and
 # runnable locally with `make smoke`. Checks, in order:
-#   HTTP->HTTPS redirect, TLS policy, web health + DB readiness, blocked
-#   internal routes, wss:// with Origin check, network isolation, internal
-#   metrics endpoints, and data persistence across `docker compose down` / `up`.
+#   HTTP->HTTPS redirect, TLS policy, database migrations applied, web health
+#   + DB readiness, blocked internal routes, wss:// with Origin check, network
+#   isolation, internal metrics endpoints, Prometheus scraping every target,
+#   and data persistence across `docker compose down` / `up`.
 #
 # Requires: docker compose and curl. No Node.js on the host.
 set -eu
@@ -148,9 +149,9 @@ else
 fi
 
 echo "Metrics (internal network only, ADR-0008)"
-# Scraped from the nginx container, which sits on the `backend` network like
-# Prometheus will (#63) and already has curl. The URLs are service names, so
-# these requests never pass through nginx itself.
+# Read from the nginx container, which sits on the `backend` network like
+# Prometheus and already has curl. The URLs are service names, so these
+# requests never pass through nginx itself.
 expect_metric() { # name url metric
 	if docker compose exec -T nginx curl -fs --max-time 3 "$2" | grep -q "^# TYPE $3 "; then
 		pass "$1"
@@ -167,6 +168,46 @@ if [ "$code" = "404" ]; then
 else
 	fail "web /api/metrics refuses proxied requests (X-Real-IP)" "got $code, want 404"
 fi
+
+echo "Prometheus (#63)"
+if [ -z "$(docker port "$(docker compose ps -q prometheus)")" ]; then
+	pass "prometheus has no published port"
+else
+	fail "prometheus has no published port" "port is published"
+fi
+# Instant query through the HTTP API, from the backend network. Prints the
+# sample value of a single-value result, or nothing.
+prom_query() { # promql
+	docker compose exec -T nginx curl -fsG --max-time 3 http://prometheus:9090/api/v1/query \
+		--data-urlencode "query=$1" | sed -n 's/.*"value":\[[^,]*,"\([^"]*\)"\].*/\1/p'
+}
+# Every job in the config must be up. Counted from the file, so a new job
+# is checked without editing this test. The first scrape happens up to one
+# scrape_interval (15 s) after start: poll for up to 45 s.
+prom_want="$(grep -c '^  - job_name:' infra/prometheus/prometheus.yml)"
+prom_up=""
+i=0
+while [ "$i" -lt 15 ]; do
+	prom_up="$(prom_query 'count(up == 1)' || true)"
+	[ "$prom_up" = "$prom_want" ] && break
+	i=$((i + 1))
+	sleep 3
+done
+if [ "$prom_up" = "$prom_want" ]; then
+	pass "all $prom_want scrape targets up"
+else
+	prom_down="$(docker compose exec -T nginx curl -fsG --max-time 3 http://prometheus:9090/api/v1/query \
+		--data-urlencode 'query=up == 0' | grep -o '"job":"[^"]*"' | tr '\n' ' ' || true)"
+	fail "all $prom_want scrape targets up" "up: ${prom_up:-0}; down: ${prom_down:-none reported}"
+fi
+# up == 1 only proves the scrape worked: also check that web's own metrics
+# arrived (not just Prometheus' synthetic series).
+if [ -n "$(prom_query 'count(process_cpu_seconds_total{job="web"})' || true)" ]; then
+	pass "web metrics stored in Prometheus"
+else
+	fail "web metrics stored in Prometheus" "no process_cpu_seconds_total{job=\"web\"}"
+fi
+
 
 echo "Persistence"
 marker="smoke-$(date +%s)"
