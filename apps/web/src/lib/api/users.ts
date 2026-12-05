@@ -1,13 +1,13 @@
 import "server-only";
 import type { UserProfile } from "@juno/shared";
 import { prisma } from "@/lib/prisma";
-import { getFriendIds, getFriendRelationship } from "@/lib/api/friends";
+import { countFriends, getFriendRelationship } from "@/lib/api/friends";
 
 export async function getUserProfile(
   viewerId: string,
   username: string,
 ): Promise<UserProfile | null> {
-  // 1. procurar o utilizador pelo username
+
   const user = await prisma.user.findUnique({
     where: { username },
     select: {
@@ -20,39 +20,30 @@ export async function getUserProfile(
     },
   });
 
-  // 2. se não existir, devolver null
-  if (!user || !user.username) { // MUDOU: também recusa username null
+  if (!user || !user.username) {
     return null;
   }
 
-  const isMe = viewerId === user.id; // MUDOU: calculado uma vez e reutilizado
-
-  // 3. contar os filmes de cada lista
-  const movies = await prisma.tracking.groupBy({
+  const isMe = viewerId === user.id;
+const [movies, ratings, friends, friendship] = await Promise.all([
+  prisma.tracking.groupBy({
     by: ["status"],
     where: { userId: user.id },
     _count: true,
-  });
-
-  // 4. calcular a média das notas
-  const ratings = await prisma.titleRating.aggregate({ // MUDOU: titleRating
+  }),
+  prisma.titleRating.aggregate({
     where: { userId: user.id },
     _avg: { value: true },
-  });
+  }),
+  countFriends(user.id),
+  isMe ? null : getFriendRelationship(viewerId, user.id),
+]);
+
   const average = ratings._avg.value;
 
-  // 5. contar os amigos
-  const friendIds = await getFriendIds(user.id);
-
-  // 6. friendship: null no meu próprio perfil
-  const friendship = isMe // MUDOU: não chama a função no próprio perfil
-    ? null
-    : await getFriendRelationship(viewerId, user.id);
-
-  // 7. montar e devolver o objeto UserProfile
   return {
     id: user.id,
-    username: user.username, // agora o TypeScript sabe que é string
+    username: user.username,
     name: user.name,
     image: user.image,
     bio: user.bio,
@@ -67,7 +58,6 @@ export async function getUserProfile(
         dropped: movies.find((m) => m.status === "dropped")?._count ?? 0,
       },
       friends: friendIds.length,
-      // MUDOU: arredonda a 1 casa decimal, e mantém null se não há notas
       averageRating: average === null ? null : Math.round(average * 10) / 10,
     },
     friendship,
