@@ -6,6 +6,8 @@
 #   browser --https/wss--> nginx --http--> web:3000 ----> postgres:5432
 #                                  \-----> realtime:4000      ^
 #   migrate (one-shot, before web): prisma migrate deploy -----/
+#   prometheus:9090 --scrape--> web, realtime, postgres-exporter --> postgres
+#   db-roles (one-shot, after postgres): creates the exporter's read-only role
 # Only nginx publishes ports. Postgres and realtime are on an internal network
 # with no route to the internet; web also joins `edge` for outbound TMDB calls.
 
@@ -47,6 +49,32 @@ services:
       timeout: 3s
       retries: 10
       start_period: 20s
+    logging: *logging
+
+  # One-shot (#64): creates or updates the database roles that are not part
+  # of the Prisma schema (today: the exporter's read-only role). Runs on
+  # every `make`, so existing volumes get the role too and a new password in
+  # .env takes effect. Same image as postgres: only its psql client is used.
+  db-roles:
+    image: postgres:18-trixie
+    <<: *hardening
+    cap_drop: [ALL]
+    user: postgres
+    restart: "no"
+    entrypoint: ["psql", "--no-psqlrc", "-q", "-f", "/roles.sql"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?run make env}
+    volumes:
+      - ./infra/postgres/roles.sql:/roles.sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
     logging: *logging
 
   # One-shot (#74): applies the pending Prisma migrations, then exits. web
@@ -130,6 +158,70 @@ services:
       start_period: 15s
     logging: *logging
 
+  # Metrics store (#63, ADR-0008): scrapes web, realtime and itself every
+  # 15 s. Its UI and API have no authentication, so it lives on `backend`
+  # only, with no published port. Grafana (#18) reads it from there.
+  prometheus:
+    build:
+      context: infra/prometheus
+    image: juno-prometheus:local
+    <<: *hardening
+    cap_drop: [ALL]
+    restart: unless-stopped
+    # Replaces the image's default CMD, so the config and storage flags are
+    # repeated here. Not enabled on purpose: --web.enable-lifecycle (reload
+    # or quit over HTTP) and --web.enable-admin-api (delete series).
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Whichever limit is reached first: keeps the volume small on laptops,
+      # on a small /var and under the cluster's disk quota.
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - prometheus-data:/prometheus
+    networks:
+      - backend
+    healthcheck:
+      # BusyBox wget: only -q, -O and --spider. No GNU flags.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    logging: *logging
+
+  # PostgreSQL metrics for Prometheus (#64): connections, transactions,
+  # database size, locks. Connects as juno_exporter (pg_monitor: statistics
+  # only, no table data), never as the owner. Internal network, no port.
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    <<: *hardening
+    cap_drop: [ALL]
+    restart: unless-stopped
+    environment:
+      # Host, port and database only: the credentials stay in the two
+      # variables below, so they never appear in a URL. No TLS: the
+      # connection never leaves the internal `backend` network.
+      DATA_SOURCE_URI: postgres:5432/${POSTGRES_DB}?sslmode=disable
+      DATA_SOURCE_USER: juno_exporter
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?run make env}
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    networks:
+      - backend
+    healthcheck:
+      # BusyBox wget (quay.io/prometheus/busybox base). /metrics answers 200
+      # even when the database is down (pg_up 0), so this checks the
+      # exporter process; pg_up is checked by the smoke test.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9187/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *logging
+
   nginx:
     build:
       context: infra/nginx
@@ -171,3 +263,4 @@ networks:
 volumes:
   pgdata: {}
   certs: {}
+  prometheus-data: {}

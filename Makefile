@@ -48,7 +48,7 @@ config: check-docker env ## Validate docker-compose files and variables
 smoke: ## Run the end-to-end smoke test against the running stack
 	@sh scripts/smoke/e2e.sh
 
-clean: ## Stop and DELETE this project's volumes (database, certificate)
+clean: ## Stop and DELETE this project's volumes (database, certificate, metrics)
 	$(COMPOSE_DEV) down --volumes --remove-orphans
 
 re: clean all ## Full reset: clean, then start again
