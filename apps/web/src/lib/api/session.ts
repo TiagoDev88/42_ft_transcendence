@@ -2,6 +2,7 @@ import type { ListStatus } from "@/components/ui/status-badge";
 import { headers } from "next/headers";
 import { cache } from "react";
 
+import { listFriends } from "@/lib/api/friends";
 import { getListCounts } from "@/lib/api/lists";
 import { auth } from "@/lib/auth";
 import { mockSidebarCounts } from "@/mocks/session";
@@ -31,7 +32,9 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   return { id, username: username ?? name, name, image: image ?? null };
 });
 
-// TODO(#102, #103): read the counts from friends and chat.
+// Friend requests are real (#176). TODO(#103): unread messages from chat.
 export async function getSidebarCounts(): Promise<SidebarCounts> {
-  return { ...mockSidebarCounts, lists: await getListCounts() };
+  const user = await getSessionUser();
+  const [lists, friends] = await Promise.all([getListCounts(), user ? listFriends(user.id) : null]);
+  return { ...mockSidebarCounts, lists, friendRequests: friends?.receivedRequests.length ?? 0 };
 }
