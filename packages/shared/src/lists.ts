@@ -1,13 +1,23 @@
 // My lists and my ratings. Data comes from our database only, never from TMDB.
 // Contract: docs/api/web_routes.md (#160).
+import * as z from "zod";
 
 /** The `status` of a `Tracking` row. */
 export type ListStatus = "to_be_watched" | "watching" | "watched" | "dropped";
 
-/** Whole stars, from 1 to 5. */
-export type RatingValue = 1 | 2 | 3 | 4 | 5;
+/** Whole stars, from 1 to 5. Validates the `value` of a rating. */
+export const ratingValueSchema = z.literal([1, 2, 3, 4, 5], {
+  error: "Must be a whole number from 1 to 5",
+});
 
-export type ListSort = "updated" | "name" | "release";
+export type RatingValue = z.infer<typeof ratingValueSchema>;
+
+/** The `?sort=` of list routes. */
+export const listSortSchema = z.enum(["updated", "name", "release"], {
+  error: "Must be one of: updated, name, release",
+});
+
+export type ListSort = z.infer<typeof listSortSchema>;
 
 export type ListItem = {
   tmdbId: number;

@@ -1,8 +1,8 @@
 import * as z from "zod";
+import type { ApiErrors } from "./http.js";
 
 // Turns a Zod error into the error body every route returns (auth D-2):
 // { "errors": { "<field>": "<message>" } }, with "_" for errors that belong to no field.
-// The shape is the same as ApiErrors in http.ts (#161); it will use that type once #161 is merged.
 
 /** Key for an error that belongs to no field. The frontend shows it in a toast. */
 export const FORM_ERROR_KEY = "_";
@@ -11,7 +11,7 @@ export const FORM_ERROR_KEY = "_";
  * One message per field: the first one, because a form shows a single line under each input.
  * Usage on the server: `if (!result.success) return Response.json(toApiErrors(result.error), { status: 400 })`.
  */
-export function toApiErrors(error: z.ZodError): { errors: Record<string, string> } {
+export function toApiErrors(error: z.ZodError): ApiErrors {
   const { formErrors, fieldErrors } = z.flattenError(error);
   const errors: Record<string, string> = {};
 
