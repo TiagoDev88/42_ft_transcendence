@@ -1,5 +1,6 @@
 // Contracts shared by apps/web and apps/realtime.
 import { z } from "zod";
+export * from "./users.js";
 
 // Changes here affect both services: Tech Lead review required.
 
