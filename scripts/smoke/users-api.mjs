@@ -3,7 +3,8 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { inspect, styleText } from "node:util";
 
-// Acceptance test for GET /api/users/{username} (#43).
+// Acceptance test for GET /api/users/{username} and
+// GET /api/users/{username}/lists/{status} (#43).
 // Run it through scripts/smoke/users-api.sh, against a running stack.
 // Colors are only used in a terminal; NO_COLOR=1 turns them off.
 
@@ -18,8 +19,11 @@ const password = `UsersSmoke-${randomBytes(12).toString("hex")}`;
 const usernames = ["a", "b"].map((suffix) => `${prefix}_${suffix}`);
 const emails = usernames.map((username) => `${username}@example.com`);
 
-// Fake movies, far from real TMDB ids, removed again by cleanup().
+// Fake movies and genre, with ids far from real TMDB ids, removed again by cleanup().
+// 2100000001-3: rated movies · 2100000101-122: a long list for pagination.
 const tmdbIds = [2100000001, 2100000002, 2100000003];
+const pageTmdbIds = Array.from({ length: 22 }, (_, i) => 2100000101 + i);
+const genreTmdbId = 2100000099;
 
 let checks = 0;
 
@@ -134,36 +138,78 @@ function psql(sql) {
 
 // Users first: deleting a user cascades to their trackings and ratings,
 // and a title cannot be deleted while a tracking or rating points to it.
+// Deleting a title or the genre cascades to title_genre.
 function cleanup() {
   const quotedEmails = emails.map((email) => `'${email}'`).join(", ");
   psql(`
     DELETE FROM "user" WHERE email IN (${quotedEmails});
-    DELETE FROM title WHERE "tmdbId" IN (${tmdbIds.join(", ")});
+    DELETE FROM title WHERE "tmdbId" IN (${[...tmdbIds, ...pageTmdbIds].join(", ")});
+    DELETE FROM genre WHERE "tmdbId" = ${genreTmdbId};
   `);
 }
 
-// Gives the user 3 movies (2 watched, 1 dropped) rated 4, 4 and 3.
-function seedListsAndRatings(username) {
+// Gives `owner` 3 movies, rated 4, 4 and 3:
+//   m1 watched (1 h ago, with a genre, release date and runtime)
+//   m2 watched (now, so it comes first)
+//   m3 dropped
+// `viewer` rates m1 with 5, to prove the list shows the owner's rating.
+function seedListsAndRatings(owner, viewer) {
   const [m1, m2, m3] = tmdbIds;
   psql(`
-    INSERT INTO title ("tmdbId", title) VALUES
-      (${m1}, 'Smoke 1'), (${m2}, 'Smoke 2'), (${m3}, 'Smoke 3');
+    INSERT INTO title ("tmdbId", title, "releaseDate", "runtimeMinutes") VALUES
+      (${m1}, 'Smoke 1', '2023-08-23', 151), (${m2}, 'Smoke 2', NULL, NULL),
+      (${m3}, 'Smoke 3', NULL, NULL);
+
+    INSERT INTO genre ("tmdbId", name) VALUES (${genreTmdbId}, 'Smoke genre');
+    INSERT INTO title_genre ("titleId", "genreId")
+    SELECT t.id, g.id FROM title t, genre g
+    WHERE t."tmdbId" = ${m1} AND g."tmdbId" = ${genreTmdbId};
 
     INSERT INTO tracking ("userId", "titleId", status, "updatedAt")
-    SELECT u.id, t.id, s.status::list_status, now()
+    SELECT u.id, t.id, s.status::list_status, now() - s.age
     FROM "user" u
-    CROSS JOIN (VALUES (${m1}, 'watched'), (${m2}, 'watched'), (${m3}, 'dropped'))
-      AS s(tmdb_id, status)
+    CROSS JOIN (VALUES
+        (${m1}, 'watched', interval '1 hour'),
+        (${m2}, 'watched', interval '0'),
+        (${m3}, 'dropped', interval '0'))
+      AS s(tmdb_id, status, age)
     JOIN title t ON t."tmdbId" = s.tmdb_id
-    WHERE u.username = '${username}';
+    WHERE u.username = '${owner}';
 
     INSERT INTO title_rating ("userId", "titleId", value, "updatedAt")
     SELECT u.id, t.id, s.value, now()
     FROM "user" u
     CROSS JOIN (VALUES (${m1}, 4), (${m2}, 4), (${m3}, 3)) AS s(tmdb_id, value)
     JOIN title t ON t."tmdbId" = s.tmdb_id
-    WHERE u.username = '${username}';
+    WHERE u.username = '${owner}';
+
+    INSERT INTO title_rating ("userId", "titleId", value, "updatedAt")
+    SELECT u.id, t.id, 5, now() FROM "user" u, title t
+    WHERE u.username = '${viewer}' AND t."tmdbId" = ${m1};
   `);
+}
+
+// Gives `owner` 22 movies to watch, one minute apart: the first id is the newest.
+function seedLongList(owner) {
+  const first = pageTmdbIds[0];
+  const last = pageTmdbIds.at(-1);
+  psql(`
+    INSERT INTO title ("tmdbId", title)
+    SELECT n, 'Page ' || (n - ${first} + 1) FROM generate_series(${first}, ${last}) AS n;
+
+    INSERT INTO tracking ("userId", "titleId", status, "updatedAt")
+    SELECT u.id, t.id, 'to_be_watched', now() - (t."tmdbId" - ${first}) * interval '1 minute'
+    FROM "user" u JOIN title t ON t."tmdbId" BETWEEN ${first} AND ${last}
+    WHERE u.username = '${owner}';
+  `);
+}
+
+// Asks for one of `owner`'s lists as `viewer`.
+function listRequest(viewer, owner, status, query = "") {
+  return request(
+    `/api/users/${encodeURIComponent(owner)}/lists/${encodeURIComponent(status)}${query}`,
+    { user: viewer },
+  );
 }
 
 // --- The tests --------------------------------------------------------------
@@ -250,8 +296,8 @@ async function runAcceptanceFlow() {
   }
 
   section("7. Stats: A has 2 watched and 1 dropped movie, rated 4, 4 and 3");
-  seedListsAndRatings(a.username);
-  info("inserted straight into the database (the list routes do not exist yet)");
+  seedListsAndRatings(a.username, b.username);
+  info("inserted straight into the database (no route adds movies to lists yet)");
   data = await profile(b, a.username);
   expectEqual(
     data.stats.lists,
@@ -259,6 +305,110 @@ async function runAcceptanceFlow() {
     "stats.lists (empty lists are 0)",
   );
   expectEqual(data.stats.averageRating, 3.7, "stats.averageRating ((4+4+3)/3 = 3.666…)");
+
+  const [m1, m2, m3] = tmdbIds;
+
+  section("8. B opens A's watched list");
+  result = await listRequest(b, a.username, "watched");
+  expectStatus(result, 200, "GET /api/users/A/lists/watched as B");
+  data = result.data;
+  expectEqual(
+    { page: data.page, totalPages: data.totalPages, totalResults: data.totalResults },
+    { page: 1, totalPages: 1, totalResults: 2 },
+    "page, totalPages, totalResults",
+  );
+  expectEqual(
+    data.results.map((item) => item.tmdbId),
+    [m2, m1],
+    "order (last change first; the dropped movie is not here)",
+  );
+  const item = data.results.find((entry) => entry.tmdbId === m1);
+  expectEqual(item.title, "Smoke 1", "title");
+  expectEqual(item.status, "watched", "status");
+  expectEqual(item.releaseDate, "2023-08-23", "releaseDate (YYYY-MM-DD, no time)");
+  expectEqual(item.runtimeMinutes, 151, "runtimeMinutes");
+  expectEqual(item.genreIds, [genreTmdbId], "genreIds (TMDB ids, not our internal ids)");
+  expectEqual(item.myRating, 4, "myRating (A's rating 4, not B's 5)");
+  expectEqual(
+    [item.posterPath, item.backdropPath, item.watchedAt],
+    [null, null, null],
+    "empty values are null (posterPath, backdropPath, watchedAt)",
+  );
+  expectEqual(typeof item.updatedAt, "string", "updatedAt is an ISO string");
+  expectEqual(
+    Object.keys(item).sort(),
+    [
+      "backdropPath", "genreIds", "myRating", "posterPath", "releaseDate",
+      "runtimeMinutes", "status", "title", "tmdbId", "updatedAt", "watchedAt",
+    ],
+    "fields (no internal id leaks)",
+  );
+  expectEqual(
+    data.results.find((entry) => entry.tmdbId === m2).genreIds,
+    [],
+    "a movie with no genre has genreIds []",
+  );
+  expectEqual(result.headers.get("cache-control"), "no-store", "Cache-Control header");
+
+  result = await listRequest(b, a.username, "dropped");
+  expectEqual(
+    result.data.results.map((entry) => [entry.tmdbId, entry.myRating]),
+    [[m3, 3]],
+    "A's dropped list: one movie, rated 3",
+  );
+
+  result = await listRequest(a, a.username, "watching");
+  expectStatus(result, 200, "an empty list (A's watching, as A)");
+  expectEqual(
+    result.data,
+    { page: 1, totalPages: 0, totalResults: 0, results: [] },
+    "empty list body",
+  );
+
+  section("9. Pagination: A has 22 movies to watch, 20 per page");
+  seedLongList(a.username);
+  info("22 movies inserted, one minute apart");
+  result = await listRequest(b, a.username, "to_be_watched");
+  expectStatus(result, 200, "no ?page= (defaults to page 1)");
+  expectEqual(
+    [result.data.page, result.data.totalPages, result.data.totalResults, result.data.results.length],
+    [1, 2, 22, 20],
+    "[page, totalPages, totalResults, results on this page]",
+  );
+  expectEqual(result.data.results[0].tmdbId, pageTmdbIds[0], "page 1 starts with the newest movie");
+  result = await listRequest(b, a.username, "to_be_watched", "?page=2");
+  expectEqual(
+    result.data.results.map((entry) => entry.tmdbId),
+    pageTmdbIds.slice(20),
+    "page 2 has the 2 oldest movies",
+  );
+  result = await listRequest(b, a.username, "to_be_watched", "?page=3");
+  expectStatus(result, 200, "a page after the last one");
+  expectEqual(result.data.results, [], "results of a page after the last one");
+
+  section("10. Errors");
+  result = await request(`/api/users/${a.username}/lists/watched`);
+  expectStatus(result, 401, "no session");
+  for (const [owner, status, query, expected, why] of [
+    [a.username, "batatas", "", 400, "unknown list"],
+    [a.username, "Watched", "", 400, "list with a capital letter"],
+    [a.username, "watched", "?page=0", 400, "page 0"],
+    [a.username, "watched", "?page=abc", 400, "page that is not a number"],
+    [a.username, "watched", "?page=1001", 400, "page above 1000"],
+    ["nobody_here_43", "watched", "", 404, "unknown user"],
+    ["nobody_here_43", "batatas", "", 400, "unknown user AND unknown list (validation runs first)"],
+  ]) {
+    result = await listRequest(b, owner, status, query);
+    expectStatus(result, expected, why);
+  }
+  result = await listRequest(b, a.username, "batatas", "?page=0");
+  expectEqual(
+    result.data,
+    { errors: { status: "Unknown list", page: "Must be a whole number from 1" } },
+    "two wrong fields → two errors in one body",
+  );
+  result = await listRequest(b, "nobody_here_43", "watched");
+  expectEqual(result.data, { errors: { username: "User not found" } }, "404 body");
 }
 
 // --- Runner: always clean up, even when a check fails --------------------------
