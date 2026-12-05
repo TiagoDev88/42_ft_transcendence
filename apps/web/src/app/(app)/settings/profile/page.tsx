@@ -1,0 +1,74 @@
+import { ChevronLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { DeleteAccountButton, PasswordForm, ProfileForm } from "@/components/features/settings-forms";
+import { iconButtonVariants } from "@/components/ui/icon-button";
+import { getProfile } from "@/lib/api/profile";
+import { requirePageUser } from "@/lib/api/require-user";
+import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = { title: "Edit profile · JUNO" };
+
+function Card({
+  title,
+  text,
+  danger,
+  children,
+}: {
+  title: string;
+  text: string;
+  danger?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={cn(
+        "flex flex-col gap-4 rounded-lg border bg-surface p-4 md:p-6",
+        danger ? "border-danger-muted" : "border-border",
+      )}
+    >
+      <div className="flex flex-col gap-1">
+        <h2 className={cn("font-sans text-lg font-semibold", danger && "text-danger")}>{title}</h2>
+        <p className="text-sm text-text-muted">{text}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// Edit profile (#98, screens.md): avatar, display name, username and bio;
+// change password; delete the account. The current values are real
+// (database); saving is mocked until the routes exist (src/lib/api/settings.ts).
+export default async function EditProfilePage() {
+  // Every private page checks the session itself (docs/auth/protecting_routes.md).
+  const me = await requirePageUser();
+  const profile = await getProfile(me.username, me.id);
+  const user = profile ?? { name: me.name, username: me.username, bio: null, image: me.image };
+
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <div className="-ml-2.5 flex items-center gap-1">
+        <Link href={`/users/${user.username}`} aria-label="Back to my profile" className={iconButtonVariants()}>
+          <ChevronLeft aria-hidden="true" size={20} strokeWidth={2} />
+        </Link>
+        <h1 className="font-display text-3xl leading-tight font-semibold">Edit profile</h1>
+      </div>
+
+      <Card title="Profile" text="This is what your friends see on your profile page.">
+        <ProfileForm name={user.name} username={user.username} bio={user.bio} image={user.image} />
+      </Card>
+
+      <Card title="Password" text="Changing it logs you out on your other devices.">
+        <PasswordForm />
+      </Card>
+
+      <Card danger title="Delete account" text="Deletes your profile, lists, ratings, friends and messages for good.">
+        <div className="flex md:justify-end">
+          <DeleteAccountButton />
+        </div>
+      </Card>
+    </div>
+  );
+}
