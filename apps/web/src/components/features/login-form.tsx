@@ -43,7 +43,9 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
+    // method="post": if Enter is pressed before JavaScript loads, the browser
+    // sends the form itself. With GET the password would end up in the URL.
+    <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
       <Input
         label="Email"
         type="email"
