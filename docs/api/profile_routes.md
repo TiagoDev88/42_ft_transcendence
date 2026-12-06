@@ -295,7 +295,7 @@ Exported from `@juno/shared` (`packages/shared/src/users.ts`), used by the backe
 | Type | Used by |
 |---|---|
 | `UserProfile` | `GET /api/users/{username}`, `PATCH /api/me/profile` |
-| `FriendshipStatus` | `UserProfile.friendship.status` |
+| `FriendRelationship` | `UserProfile.friendship`. Defined in `friends.ts` (#176), not in `users.ts`. Not to be confused with the Prisma enum `FriendshipStatus` (`pending`, `accepted`, `declined`) |
 | `UpdateProfileInput` | `PATCH /api/me/profile` body |
 | `AvatarResponse` | `PUT` and `DELETE /api/me/avatar` |
 | `ChangePasswordInput` | `PUT /api/me/password` body. `ChangePasswordFormInput` adds `confirmPassword` for the form. In `auth.ts`, next to the sign up schemas |

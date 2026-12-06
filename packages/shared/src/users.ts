@@ -1,7 +1,7 @@
 import type { FriendRelationship } from "./friends.js";
+import type { ListStatus } from "./lists.js";
 
-export type FriendshipStatus = FriendRelationship["status"];
-
+/** `GET /api/users/{username}`. Contract: docs/api/profile_routes.md (#43). */
 export type UserProfile = {
   id: string;
   username: string;
@@ -11,12 +11,8 @@ export type UserProfile = {
   createdAt: string;
   isMe: boolean;
   stats: {
-    lists: {
-      to_be_watched: number;
-      watching: number;
-      watched: number;
-      dropped: number;
-    };
+    /** Movies in each list; all four keys, 0 when a list is empty. */
+    lists: Record<ListStatus, number>;
     friends: number;
     averageRating: number | null;
   };
