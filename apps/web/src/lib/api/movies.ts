@@ -1,6 +1,7 @@
 import type { MovieDetails } from "@juno/shared";
 import { cache } from "react";
 
+import { mockCatalog } from "@/mocks/catalog";
 import { mockLibrary } from "@/mocks/library";
 import { MOCK_DELAY_MS, mockMovieDetails } from "@/mocks/movies";
 
@@ -13,7 +14,7 @@ import { MOCK_DELAY_MS, mockMovieDetails } from "@/mocks/movies";
 // cache: the page and its <title> ask once per request.
 export const getMovie = cache(async (tmdbId: number): Promise<MovieDetails | null> => {
   await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
-  return mockMovieDetails.get(tmdbId) ?? fromLibrary(tmdbId);
+  return mockMovieDetails.get(tmdbId) ?? fromLibrary(tmdbId) ?? fromCatalog(tmdbId);
 });
 
 // "27205" → 27205. Anything else ("abc", "0", "1.5") is not a TMDB id.
@@ -42,5 +43,28 @@ function fromLibrary(tmdbId: number): MovieDetails | null {
     junoRating: null,
     myStatus: item.status,
     myRating: item.myRating,
+  };
+}
+
+// The Discover movies that are in none of my lists (#95).
+function fromCatalog(tmdbId: number): MovieDetails | null {
+  const movie = mockCatalog.find((m) => m.tmdbId === tmdbId);
+  if (!movie) return null;
+  return {
+    tmdbId: movie.tmdbId,
+    title: movie.title,
+    originalTitle: movie.title,
+    posterPath: movie.posterPath,
+    backdropPath: null,
+    releaseDate: movie.releaseDate,
+    voteAverage: movie.voteAverage,
+    overview: null,
+    runtimeMinutes: null,
+    genres: [],
+    directors: [],
+    cast: [],
+    junoRating: null,
+    myStatus: null,
+    myRating: null,
   };
 }
