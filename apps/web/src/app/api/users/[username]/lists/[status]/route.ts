@@ -26,7 +26,8 @@ export const GET = withUser<RouteContext>(async (req, _user, ctx) => {
       return Response.json({ errors: { username: "User not found" } }, { status: 404 });
     }
 
-    return Response.json(list, { headers: { "Cache-Control": "no-store" } });
+    // withUser adds Cache-Control: no-store to every response.
+    return Response.json(list);
   } catch (error) {
     console.error("User list request failed:", error);
     return Response.json(

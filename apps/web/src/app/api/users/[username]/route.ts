@@ -16,9 +16,8 @@ export const GET = withUser<RouteContext>(async (_req, user, ctx) => {
       );
     }
 
-    return Response.json(profile, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    // withUser adds Cache-Control: no-store to every response.
+    return Response.json(profile);
   } catch (error) {
     console.error("Profile request failed:", error);
     return Response.json(

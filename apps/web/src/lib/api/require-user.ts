@@ -3,15 +3,18 @@ import { redirect } from "next/navigation";
 
 // Wraps a private route handler (#39): without a session it answers 401 and the
 // handler never runs, so nobody can forget the check.
+// Every response, errors included, gets `Cache-Control: no-store`: it depends on
+// who is logged in, so no browser or proxy may keep a copy (#43 review).
 export function withUser<C>(
   handler: (req: Request, user: SessionUser, ctx: C) => Promise<Response>,
 ) {
   return async (req: Request, ctx: C) => {
     const user = await getSessionUser();
-    if (!user) {
-      return Response.json({ errors: { "_": "You need to log in" } }, { status: 401 });
-    }
-    return handler(req, user, ctx);
+    const response = user
+      ? await handler(req, user, ctx)
+      : Response.json({ errors: { "_": "You need to log in" } }, { status: 401 });
+    response.headers.set("Cache-Control", "no-store");
+    return response;
   };
 }
 
