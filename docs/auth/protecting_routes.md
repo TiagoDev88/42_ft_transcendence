@@ -35,7 +35,7 @@ The helpers run on the server only. A Client Component (`"use client"`) cannot c
 
 ## Protect a new route handler
 
-Wrap the handler in `withUser()`. Without a session it answers **401** `{ "errors": { "_": "You need to log in" } }` (auth D-2, `docs/api/web_routes.md`) and your handler never runs, so there is no check to forget. Your handler receives the request, the logged-in user and the route context.
+Wrap the handler in `withUser()`. Without a session it answers **401** `{ "errors": { "_": "You need to log in" } }` (auth D-2, `docs/api/web_routes.md`) and your handler never runs, so there is no check to forget. Your handler receives the request, the logged-in user and the route context. Every response, errors included, gets `Cache-Control: no-store`, because it depends on who is logged in.
 
 ```ts
 import { withUser } from "@/lib/api/require-user";
