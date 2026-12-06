@@ -4,7 +4,7 @@
 - **Date:** 2026-11-23
 - **Owner:** Tiago
 - **Reviewers:** Gabriel, Edgar
-- **Related:** #56, #73, #130, #34, #16
+- **Related:** #56, #73, #130, #34, #16, #147
 
 ## Context
 
@@ -36,6 +36,13 @@ Services call each other by service name (`http://web:3000`, `http://realtime:40
 |---|---|---|---|
 | realtime → web | `GET /internal/session` | Once per socket connection, with the handshake cookie forwarded | `{ id, username, name }`, **401** for an invalid session, or **403** for a missing or wrong secret |
 | web → realtime | `POST /internal/events` | After `web` saves an action (rating, list change, friend request, message) | **204**; the event is pushed to the connected users, or **401** for a missing or wrong secret |
+
+**Presence membership in #147:** after validating the session,
+`realtime` calls the existing authenticated `GET /api/me/friends` route with
+the handshake cookie and keeps only the returned friend IDs in memory.
+`friend:accepted` and `friend:removed` events update that in-memory list while
+sockets are connected. This reuses the existing friends API without adding a
+route or giving `realtime` database access.
 
 **4. Both endpoints are protected twice:**
 

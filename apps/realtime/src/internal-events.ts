@@ -6,10 +6,12 @@ import {
   type InternalEvent,
 } from "@juno/shared";
 import type { RealtimeEmitter } from "./events.js";
+import type { PresenceManager } from "./presence.js";
 
 export function createInternalEventsRouter(
   internalApiSecret: string,
   emitter: RealtimeEmitter,
+  presence: PresenceManager,
 ): Router {
   const router = Router();
 
@@ -24,7 +26,7 @@ export function createInternalEventsRouter(
         return;
       }
 
-      await dispatchEvent(event.data, emitter);
+      dispatchEvent(event.data, emitter, presence);
       res.sendStatus(204);
     },
   );
@@ -53,7 +55,11 @@ function isSecretEqual(provided: string, expected: string): boolean {
   );
 }
 
-async function dispatchEvent(event: InternalEvent, emitter: RealtimeEmitter): Promise<void> {
+function dispatchEvent(
+  event: InternalEvent,
+  emitter: RealtimeEmitter,
+  presence: PresenceManager,
+): void {
   switch (event.type) {
     case "presence:update":
     case "activity:new":
@@ -63,24 +69,31 @@ async function dispatchEvent(event: InternalEvent, emitter: RealtimeEmitter): Pr
       emitter.toUsers(event.recipients, event.type, event.payload);
       return;
     case "friend:accepted":
+      for (const userId of event.recipients) {
+        presence.addFriend(userId, event.payload.friend.id);
+      }
       emitter.toUsers(event.recipients, event.type, event.payload);
-      await emitFriendPresence(event.recipients, event.payload.friend.id, emitter);
+      emitFriendPresence(event.recipients, event.payload.friend.id, emitter, presence);
       return;
     case "friend:removed":
-      await emitFriendPresence(event.recipients, event.payload.userId, emitter);
+      emitFriendPresence(event.recipients, event.payload.userId, emitter, presence);
+      for (const userId of event.recipients) {
+        presence.removeFriend(userId, event.payload.userId);
+      }
       emitter.toUsers(event.recipients, event.type, event.payload);
       return;
   }
 }
 
-async function emitFriendPresence(
+function emitFriendPresence(
   recipients: readonly string[],
   friendId: string,
   emitter: RealtimeEmitter,
-): Promise<void> {
+  presence: PresenceManager,
+): void {
   if (recipients.length === 0) {
     return;
   }
-  const online = await emitter.isUserOnline(friendId);
+  const online = presence.isOnline(friendId);
   emitter.toUsers(recipients, "presence:update", { userId: friendId, online });
 }
