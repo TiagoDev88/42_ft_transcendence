@@ -1,5 +1,5 @@
 import "server-only";
-import type { UserProfile, ListItem, ListStatus, Paginated } from "@juno/shared";
+import type { UpdateProfileInput, UserProfile, ListItem, ListStatus, Paginated } from "@juno/shared";
 import { prisma } from "@/lib/prisma";
 import { getFriendRelationship } from "@/lib/api/friends";
 import { toListItem, LIST_ITEM_SELECT } from "@/lib/api/list-items";
@@ -107,4 +107,42 @@ export async function getUserList(
     totalResults: total,
     results: rows.map((row) => toListItem(row, ratingByTitle.get(row.title.id) ?? null)),
   };
+}
+
+// What updateUserProfile answers: the new profile, or "the username is taken".
+export type UpdateProfileResult =
+  | { ok: true; profile: UserProfile }
+  | { ok: false; reason: "username_taken" };
+
+// PATCH /api/me/profile (#41). Only the fields in `input` change.
+export async function updateUserProfile(
+  userId: string,
+  input: UpdateProfileInput,
+): Promise<UpdateProfileResult> {
+  let username: string | null;
+  try {
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: input,
+      select: { username: true },
+    });
+    username = user.username;
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, reason: "username_taken" };
+    throw error;
+  }
+
+  const profile = username ? await getUserProfile(userId, username) : null;
+  if (!profile) throw new Error("Updated user has no profile");
+  return { ok: true, profile };
+}
+
+// Prisma's P2002: a @unique column (here, username) already has this value.
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
+  );
 }
