@@ -34,6 +34,8 @@ Paginated routes return a `Paginated<T>` envelope:
 - 20 results per page.
 - On catalog routes, `totalPages` is capped at **500** (TMDB rejects page 501).
 - An empty result is **200** with `"results": []` and `"totalResults": 0`, not an error.
+- `totalPages` is `ceil(totalResults / 20)`, so an empty result has `"totalPages": 0`. The frontend hides the pager when `totalPages <= 1`.
+- A valid `page` after the last one is **200** with `"results": []` (the other fields keep their real values), not an error.
 
 ## Errors
 

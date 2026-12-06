@@ -2,8 +2,20 @@
 // Contract: docs/api/web_routes.md (#160).
 import * as z from "zod";
 
-/** The `status` of a `Tracking` row. */
-export type ListStatus = "to_be_watched" | "watching" | "watched" | "dropped";
+/** The `status` of a `Tracking` row. Validates the `{status}` in list URLs. */
+export const listStatusSchema = z.enum(
+  ["to_be_watched", "watching", "watched", "dropped"],
+  { error: "Unknown list" },
+);
+
+export type ListStatus = z.infer<typeof listStatusSchema>;
+
+/** The `?page=` of list routes: a whole number from 1. Text in, number out. */
+export const listPageSchema = z
+  .string()
+  .regex(/^[1-9]\d*$/, { error: "Must be a whole number from 1" })
+  .transform(Number)
+  .pipe(z.int().max(1000, { error: "Must be a whole number from 1" }));
 
 /** Whole stars, from 1 to 5. Validates the `value` of a rating. */
 export const ratingValueSchema = z.literal([1, 2, 3, 4, 5], {
