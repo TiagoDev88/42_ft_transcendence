@@ -14,7 +14,7 @@ export class PresenceManager {
     private readonly gracePeriodMs = 4_000,
   ) {}
 
-  connect(userId: string, socketId: string, friendIds: readonly string[]): void {
+  connect(userId: string, socketId: string, friendIds: readonly string[] | null): void {
     const wasOnline = this.isOnline(userId);
     const timer = this.disconnectTimers.get(userId);
     if (timer) {
@@ -25,7 +25,11 @@ export class PresenceManager {
     const sockets = this.sockets.get(userId) ?? new Set<string>();
     sockets.add(socketId);
     this.sockets.set(userId, sockets);
-    this.friends.set(userId, new Set(friendIds.filter((friendId) => friendId !== userId)));
+    if (friendIds !== null) {
+      this.friends.set(userId, new Set(friendIds.filter((friendId) => friendId !== userId)));
+    } else if (!this.friends.has(userId)) {
+      this.friends.set(userId, new Set());
+    }
 
     if (!wasOnline) {
       this.onChange(userId, true, this.getFriendIds(userId));

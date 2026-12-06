@@ -71,12 +71,13 @@ function waitForPresence(
   });
 }
 
-test("presence is delivered only to friends across real Socket.IO connections", async (t) => {
+test("presence is delivered only to friends and survives degraded multi-socket connections", async (t) => {
   const users: Record<string, SessionUser> = {
     [userA]: { id: userA, username: "a", name: "User A", friendIds: [userB] },
     [userB]: { id: userB, username: "b", name: "User B", friendIds: [userA] },
     [userC]: { id: userC, username: "c", name: "User C", friendIds: [] },
   };
+  let userAFriendIds: SessionUser["friendIds"] = [userB];
   const httpServer = createServer();
   const io: RealtimeServer = new Server<
     ClientToServerEvents,
@@ -91,7 +92,10 @@ test("presence is delivered only to friends across real Socket.IO connections", 
       next(new Error("unauthorized"));
       return;
     }
-    socket.data.user = users[userId];
+    socket.data.user = {
+      ...users[userId],
+      friendIds: userId === userA ? userAFriendIds : users[userId].friendIds,
+    };
     next();
   });
 
@@ -134,8 +138,13 @@ test("presence is delivered only to friends across real Socket.IO connections", 
   clients.push(reconnectingFriend);
   assert.deepEqual(reconnectingFriend.presenceUpdates, [{ userId: userA, online: true }]);
 
+  userAFriendIds = null;
   const secondTab = await connectClient(url, userA);
   clients.push(secondTab);
+  assert.deepEqual(
+    await waitForPresence(secondTab, (update) => update.userId === userB && update.online),
+    { userId: userB, online: true },
+  );
   await delay(50);
   assert.deepEqual(reconnectingFriend.presenceUpdates, [{ userId: userA, online: true }]);
   assert.deepEqual(nonFriend.presenceUpdates, []);

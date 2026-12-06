@@ -25,7 +25,7 @@ export function registerPresenceSocketHandlers(
         username: user.username,
         name: user.name,
       });
-      for (const friendId of user.friendIds) {
+      for (const friendId of presence.getFriendIds(user.id)) {
         socket.emit("presence:update", {
           userId: friendId,
           online: presence.isOnline(friendId),

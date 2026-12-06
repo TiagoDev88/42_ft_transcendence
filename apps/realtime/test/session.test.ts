@@ -115,7 +115,7 @@ test("rejects malformed session data as unavailable", async () => {
   );
 });
 
-test("degrades a malformed friend list to an empty friend list", async () => {
+test("marks a malformed friend list as unavailable", async () => {
   const user = await fetchSessionUser(
     "session=valid",
     config,
@@ -125,10 +125,10 @@ test("degrades a malformed friend list to an empty friend list", async () => {
     ),
   );
 
-  assert.deepEqual(user.friendIds, []);
+  assert.equal(user.friendIds, null);
 });
 
-test("degrades a friends request failure to an empty friend list", async () => {
+test("marks a friends request failure as unavailable", async () => {
   const user = await fetchSessionUser(
     "session=valid",
     config,
@@ -140,7 +140,7 @@ test("degrades a friends request failure to an empty friend list", async () => {
     },
   );
 
-  assert.deepEqual(user.friendIds, []);
+  assert.equal(user.friendIds, null);
 });
 
 test("stores the validated user on the socket before accepting the connection", async () => {

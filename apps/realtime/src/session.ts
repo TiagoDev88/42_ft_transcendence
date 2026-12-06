@@ -10,7 +10,7 @@ export type SessionUser = {
   id: string;
   username: string;
   name: string;
-  friendIds: string[];
+  friendIds: string[] | null;
 };
 
 type SessionIdentity = Pick<SessionUser, "id" | "username" | "name">;
@@ -111,15 +111,16 @@ export async function fetchSessionUser(
     );
   }
 
-  const friendIds = await fetchFriendIds(cookie, config, fetcher);
+  const friendIds = await fetchFriendIds(cookie, payload.id, config, fetcher);
   return { ...payload, friendIds };
 }
 
 async function fetchFriendIds(
   cookie: string,
+  userId: string,
   config: SessionConfig,
   fetcher: typeof fetch,
-): Promise<string[]> {
+): Promise<string[] | null> {
   let response: Response;
   try {
     response = await fetcher(new URL("/api/me/friends", config.webInternalUrl), {
@@ -128,8 +129,11 @@ async function fetchFriendIds(
       signal: AbortSignal.timeout(SESSION_VALIDATION_TIMEOUT_MS),
     });
   } catch (error) {
-    console.error("Web friends request failed; presence will have no initial friend list:", error);
-    return [];
+    console.error(
+      `Web friends request failed for userId=${userId}; presence will have no initial friend list:`,
+      error,
+    );
+    return null;
   }
 
   if (response.status === 401) {
@@ -137,9 +141,9 @@ async function fetchFriendIds(
   }
   if (!response.ok) {
     console.error(
-      `Web friends endpoint returned ${response.status}; presence will have no initial friend list`,
+      `Web friends endpoint returned ${response.status} for userId=${userId}; presence will have no initial friend list`,
     );
-    return [];
+    return null;
   }
 
   let payload: unknown;
@@ -147,18 +151,18 @@ async function fetchFriendIds(
     payload = await response.json();
   } catch (error) {
     console.error(
-      "Web friends endpoint returned invalid JSON; presence will have no initial friend list:",
+      `Web friends endpoint returned invalid JSON for userId=${userId}; presence will have no initial friend list:`,
       error,
     );
-    return [];
+    return null;
   }
 
   const friendIds = parseFriendIds(payload);
   if (!friendIds) {
     console.error(
-      "Web friends endpoint returned an invalid response; presence will have no initial friend list",
+      `Web friends endpoint returned an invalid response for userId=${userId}; presence will have no initial friend list`,
     );
-    return [];
+    return null;
   }
   return friendIds;
 }
