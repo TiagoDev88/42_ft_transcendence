@@ -1,7 +1,9 @@
+import type { ListStatus } from "@juno/shared";
+
 import { cn } from "@/lib/utils";
 
-// The four lists. Same names as the realtime contract and the database.
-export type ListStatus = "to_be_watched" | "watching" | "watched" | "dropped";
+// The four lists, with the names of the contract (@juno/shared, #161).
+export type { ListStatus };
 
 export const listStatusLabel: Record<ListStatus, string> = {
   to_be_watched: "To be watched",

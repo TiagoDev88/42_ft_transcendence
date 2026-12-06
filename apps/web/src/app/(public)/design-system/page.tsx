@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { DisplayDemo } from "./display-demo";
 import { FormsDemo } from "./forms-demo";
 import { Colours, Icons, Shapes, Typography } from "./foundations";
+import { MoviesDemo } from "./movies-demo";
 
 export const metadata: Metadata = {
   title: "Design system · JUNO",
@@ -16,6 +17,7 @@ const sections = [
   { id: "icons", eyebrow: "Foundations", title: "Icons", content: <Icons /> },
   { id: "forms", eyebrow: "Components", title: "Forms", content: <FormsDemo /> },
   { id: "display", eyebrow: "Components", title: "Display and feedback", content: <DisplayDemo /> },
+  { id: "movies", eyebrow: "JUNO", title: "Movies", content: <MoviesDemo /> },
 ];
 
 // The design system (bonus #81, page #83). Public, so the evaluators can open

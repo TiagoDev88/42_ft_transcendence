@@ -19,6 +19,7 @@ import { Suspense } from "react";
 import { Badge } from "@/components/ui/badge";
 import { listStatusLabel, type ListStatus } from "@/components/ui/status-badge";
 import type { SidebarCounts } from "@/lib/api/session";
+import { listHref, listOrder, statusFromTab } from "@/lib/lists";
 import { cn } from "@/lib/utils";
 
 // Sidebar items, as in docs/frontend/screens.md (Navigation) and the design.
@@ -34,22 +35,12 @@ type NavItem = {
   countLabel?: string;
 };
 
-// The ?tab= value of /lists for each list.
-export const listTab: Record<ListStatus, string> = {
-  watching: "watching",
-  to_be_watched: "to-be-watched",
-  watched: "watched",
-  dropped: "dropped",
-};
-
 const listIcons: Record<ListStatus, LucideIcon> = {
   watching: CirclePlay,
   to_be_watched: Bookmark,
   watched: CircleCheck,
   dropped: CircleOff,
 };
-
-const listOrder: ListStatus[] = ["watching", "to_be_watched", "watched", "dropped"];
 
 const groups: { label?: string; items: NavItem[] }[] = [
   {
@@ -82,7 +73,7 @@ const groups: { label?: string; items: NavItem[] }[] = [
     items: listOrder.map((status) => ({
       key: `list-${status}`,
       label: listStatusLabel[status],
-      href: `/lists?tab=${listTab[status]}`,
+      href: listHref(status),
       icon: listIcons[status],
       count: (c: SidebarCounts) => c.lists[status],
       countKind: "total" as const,
@@ -94,8 +85,7 @@ const groups: { label?: string; items: NavItem[] }[] = [
 function activeKey(pathname: string, tab: string | null): string | null {
   if (pathname === "/") return "overview";
   if (pathname.startsWith("/lists")) {
-    const status = listOrder.find((s) => listTab[s] === tab) ?? "watching";
-    return `list-${status}`;
+    return `list-${statusFromTab(tab)}`;
   }
   for (const key of ["discover", "activity", "friends", "chat"]) {
     if (pathname === `/${key}` || pathname.startsWith(`/${key}/`)) return key;
