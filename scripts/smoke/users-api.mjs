@@ -136,14 +136,20 @@ function psql(sql) {
   }
 }
 
-// Users first: deleting a user cascades to their trackings and ratings,
-// and a title cannot be deleted while a tracking or rating points to it.
+// Runs before the test (a run stopped with Ctrl-C skips `finally` and leaves
+// the fake movies behind) and after it. Order matters: a title cannot be
+// deleted while a tracking or rating points to it (onDelete: Restrict).
+// Deleting this run's users cascades to their trackings and ratings; the
+// trackings and ratings of a stopped run's users are deleted by title.
 // Deleting a title or the genre cascades to title_genre.
 function cleanup() {
   const quotedEmails = emails.map((email) => `'${email}'`).join(", ");
+  const fakeTitles = `SELECT id FROM title WHERE "tmdbId" IN (${[...tmdbIds, ...pageTmdbIds].join(", ")})`;
   psql(`
     DELETE FROM "user" WHERE email IN (${quotedEmails});
-    DELETE FROM title WHERE "tmdbId" IN (${[...tmdbIds, ...pageTmdbIds].join(", ")});
+    DELETE FROM tracking WHERE "titleId" IN (${fakeTitles});
+    DELETE FROM title_rating WHERE "titleId" IN (${fakeTitles});
+    DELETE FROM title WHERE id IN (${fakeTitles});
     DELETE FROM genre WHERE "tmdbId" = ${genreTmdbId};
   `);
 }
@@ -216,6 +222,8 @@ function listRequest(viewer, owner, status, query = "") {
 
 async function runAcceptanceFlow() {
   section("Setup: two new users, A and B");
+  cleanup();
+  info("removed the fake movies of a stopped run, if any");
   const a = await register(0);
   const b = await register(1);
 
@@ -223,6 +231,7 @@ async function runAcceptanceFlow() {
   let result = await request(`/api/users/${a.username}`);
   expectStatus(result, 401, "GET /api/users/A without a cookie");
   expectEqual(result.data, { errors: { _: "You need to log in" } }, "body (error format D-2)");
+  expectEqual(result.headers.get("cache-control"), "no-store", "Cache-Control header on the 401");
 
   section("2. A opens their own profile");
   result = await request(`/api/users/${a.username}`, { user: a });
@@ -257,8 +266,10 @@ async function runAcceptanceFlow() {
     result = await request(`/api/users/${encodeURIComponent(name)}`, { user: a });
     expectStatus(result, 404, `${why}: ${show(name)}`);
     assert.deepEqual(result.data, { errors: { username: "User not found" } });
+    assert.equal(result.headers.get("cache-control"), "no-store", `Cache-Control on 404 for ${name}`);
   }
   pass(`every 404 body = ${styleText("bold", show({ errors: { username: "User not found" } }))}`);
+  pass(`every 404 has ${styleText("bold", "Cache-Control: no-store")} (a username created later must not look missing)`);
 
   section("5. A sends B a friend request");
   result = await request("/api/friends/requests", {
@@ -389,6 +400,7 @@ async function runAcceptanceFlow() {
   section("10. Errors");
   result = await request(`/api/users/${a.username}/lists/watched`);
   expectStatus(result, 401, "no session");
+  expectEqual(result.headers.get("cache-control"), "no-store", "Cache-Control header on the 401");
   for (const [owner, status, query, expected, why] of [
     [a.username, "batatas", "", 400, "unknown list"],
     [a.username, "Watched", "", 400, "list with a capital letter"],
@@ -400,7 +412,9 @@ async function runAcceptanceFlow() {
   ]) {
     result = await listRequest(b, owner, status, query);
     expectStatus(result, expected, why);
+    assert.equal(result.headers.get("cache-control"), "no-store", `Cache-Control on ${why}`);
   }
+  pass(`every 400 and 404 has ${styleText("bold", "Cache-Control: no-store")}`);
   result = await listRequest(b, a.username, "batatas", "?page=0");
   expectEqual(
     result.data,
