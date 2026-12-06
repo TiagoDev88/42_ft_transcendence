@@ -2,7 +2,7 @@ import "server-only";
 import type { UserProfile, ListItem, ListStatus, Paginated } from "@juno/shared";
 import { prisma } from "@/lib/prisma";
 import { getFriendRelationship } from "@/lib/api/friends";
-import { toListItem, LIST_ITEM_SELECT } from "@/lib/api/lists";
+import { toListItem, LIST_ITEM_SELECT } from "@/lib/api/list-items";
 
 export async function getUserProfile(
   viewerId: string,
