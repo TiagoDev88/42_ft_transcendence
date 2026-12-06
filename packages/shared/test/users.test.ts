@@ -27,6 +27,14 @@ test("an empty bio becomes null", () => {
   assert.equal(updateProfileSchema.parse({ bio: "" }).bio, null);
 });
 
+test("a bio of only spaces becomes null", () => {
+  assert.equal(updateProfileSchema.parse({ bio: "   " }).bio, null);
+});
+
+test("bio is trimmed", () => {
+  assert.equal(updateProfileSchema.parse({ bio: "  Hi  " }).bio, "Hi");
+});
+
 test("bio null is accepted (removes the bio)", () => {
   assert.equal(updateProfileSchema.parse({ bio: null }).bio, null);
 });

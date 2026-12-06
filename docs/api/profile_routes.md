@@ -28,10 +28,11 @@ Errors that belong to no field use the key `"_"` (`docs/auth/decisions.md`, D-2)
 
 | Code | When | Example body |
 |---|---|---|
-| **400** | Invalid field, file or query parameter | `{ "errors": { "bio": "At most 160 characters" } }` |
+| **400** | Invalid field, file or query parameter, or a body that is not valid JSON (`"_": "Invalid JSON"`) | `{ "errors": { "bio": "At most 160 characters" } }` |
 | **401** | No session | `{ "errors": { "_": "You need to log in" } }` |
 | **404** | No user with this username | `{ "errors": { "username": "User not found" } }` |
 | **409** | The new username belongs to someone else | `{ "errors": { "username": "Username already taken" } }` |
+| **415** | A route with a JSON body called without `Content-Type: application/json` | `{ "errors": { "_": "Unsupported media type" } }` |
 | **500** | A bug on our side | `{ "errors": { "_": "Something went wrong" } }` |
 
 Errors never expose how the server works inside: no file path, stack trace or database message.
@@ -44,7 +45,7 @@ The same rules are used by the forms and by the route handlers, through the shar
 |---|---|---|
 | `name` | Required, 1 to 50 characters after trimming the spaces at both ends | `"Between 1 and 50 characters"` |
 | `username` | 3 to 20 characters: lowercase letters `a-z`, digits `0-9` and `_` only | `"3 to 20 characters: a-z, 0-9 and _"` |
-| `bio` | Optional, at most 160 characters. An empty bio is stored as `null` | `"At most 160 characters"` |
+| `bio` | Optional, at most 160 characters after trimming the spaces at both ends. An empty bio (or only spaces) is stored as `null` | `"At most 160 characters"` |
 | `avatar` | A JPG, PNG or WebP image, at most 2 MB. The real file type is checked from the file's content, not from its name | `"Use a JPG, PNG or WebP image up to 2 MB"` |
 | `currentPassword` | Required (only checked against the stored hash, like the login password) | `"Enter your password"` |
 | `newPassword` | 8 to 128 characters, same rule as sign up | `"At least 8 characters"` |
@@ -175,7 +176,7 @@ Change my display name, username or bio. Only the fields sent are changed.
 
 - **Type:** route handler
 - **Name / path:** `PATCH /api/me/profile`
-- **Input:** JSON body, every field optional: `name`, `username`, `bio` (rules above). `bio: null` or `""` removes the bio
+- **Input:** JSON body, every field optional: `name`, `username`, `bio` (rules above). `bio: null`, `""` or only spaces removes the bio. Other fields (such as `email`) are ignored
 - **Output (success):** 200 · `UserProfile` (my profile after the change)
 - **Errors:** 400 (`name`, `username`, `bio`) · 401 · 409 (`username`)
 - **Shared type:** `UpdateProfileInput` (body), `UserProfile` (response)

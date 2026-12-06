@@ -448,6 +448,10 @@ async function runAcceptanceFlow() {
   expectStatus(result, 200, "empty bio");
   expectEqual(result.data.bio, null, "empty bio is stored as null");
 
+  result = await editProfile(a, { bio: "   " });
+  expectStatus(result, 200, "bio of only spaces");
+  expectEqual(result.data.bio, null, "bio of only spaces is stored as null");
+
   result = await editProfile(a, { name: "", bio: "a".repeat(161) });
   expectStatus(result, 400, "invalid name and bio");
   expectEqual(

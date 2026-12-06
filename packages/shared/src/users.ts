@@ -28,7 +28,7 @@ export const updateProfileSchema = z.object({
     .max(50, { error: "Between 1 and 50 characters" })
     .optional(),
   username: usernameSchema.optional(),
-  bio: z.string()
+  bio: z.string().trim()
     .max(160, { error: "At most 160 characters" })
     .nullable()
     .optional()
