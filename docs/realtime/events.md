@@ -55,11 +55,24 @@ Sent to the newly connected socket after its session is validated.
 Sent to the user's friends when the user becomes online or offline. Online
 means at least one authenticated socket is connected; emit offline only after
 the last socket disconnects. This event describes changes, not an initial
-presence snapshot, except for the one-time snapshot sent on friendship
-acceptance or removal. That snapshot reports whether the other user's
-authenticated Socket.IO room currently has any connected sockets. On removal,
-the final snapshot precedes `friend:removed`; no later presence updates are
-sent to that former friend.
+presence snapshot, except for the snapshot sent to a newly connected user and
+the one-time snapshot sent on friendship acceptance or removal. The new
+connection's friend list is loaded through the existing authenticated
+`GET /api/me/friends` route; acceptance and removal events update the in-memory
+friend list while sockets are connected. Snapshots report the friend's current
+presence, including the short disconnect grace period. On removal, the final
+snapshot precedes `friend:removed`; no later presence updates are sent to that
+former friend.
+
+The friendship list is loaded between session validation and presence
+connection. If friendship acceptance or removal occurs during that window,
+the next connection refreshes the list and reconciles it; the handshake does
+not merge stale and newly fetched lists.
+
+The realtime service counts authenticated sockets per user. A user stays
+online while any socket is connected; after the last socket disconnects, the
+service waits four seconds before notifying friends. A reconnect during that
+period cancels the offline transition.
 
 ```json
 {
