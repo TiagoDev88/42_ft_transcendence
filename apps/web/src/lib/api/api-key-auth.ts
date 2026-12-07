@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { hashApiKey } from "./api-keys";
+import { checkRateLimit, rateLimitResponse, setRateLimitHeaders } from "./rate-limit";
 
 // Wraps a Public API route handler (#45, auth D-3). The caller sends its key in
 // the `x-api-key` header; without a valid key it answers 401 and the handler
@@ -81,8 +82,15 @@ export function withApiKey<C>(handler: ApiKeyHandler<C>, store: ApiKeyStore = da
     if (result instanceof Response) {
       response = result;
     } else {
-      // Rate limit (#46) goes here: the key is known, the handler has not run yet.
-      response = await handler(req, result, ctx);
+      // Rate limit (#46): the key is known, the handler has not run yet.
+      // Over 60 requests this minute: 429 and the handler never runs.
+      const limit = checkRateLimit(result.apiKeyId);
+      if (limit.ok) {
+        response = await handler(req, result, ctx);
+        setRateLimitHeaders(response.headers, limit);
+      } else {
+        response = rateLimitResponse(limit);
+      }
     }
 
     response.headers.set("Cache-Control", "no-store");
