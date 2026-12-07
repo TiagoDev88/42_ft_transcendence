@@ -37,8 +37,8 @@ export const PUT = withUser(async (request) => {
         { status: 400 },
       );
     }
-    console.error(error);
-    return Response.json({ errors: { "_": "Unknown error" } }, { status: 500 });
+    console.error("Change password failed:", error);
+    return Response.json({ errors: { "_": "Something went wrong" } }, { status: 500 });
   }
 
   return new Response(null, { status: 204 });

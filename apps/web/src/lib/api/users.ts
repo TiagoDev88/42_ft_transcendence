@@ -119,11 +119,15 @@ export async function updateUserProfile(
   userId: string,
   input: UpdateProfileInput,
 ): Promise<UpdateProfileResult> {
+  // The editable fields, one by one (#200): a field added to the schema later
+  // (an image, an email...) is not saved until someone adds it here on purpose.
+  // Prisma leaves a field that is undefined (not sent) as it is.
+  const { name, username: newUsername, bio } = input;
   let username: string | null;
   try {
     const user = await prisma.user.update({
       where: { id: userId },
-      data: input,
+      data: { name, username: newUsername, bio },
       select: { username: true },
     });
     username = user.username;

@@ -15,8 +15,6 @@ https_port="$(sed -n 's/^HTTPS_PORT=//p' .env | tail -n 1)"
 case "$https_port" in
 	''|*[!0-9]*) echo "$name: invalid or missing HTTPS_PORT in .env" >&2; exit 1 ;;
 esac
-db_user="$(sed -n 's/^POSTGRES_USER=//p' .env | tail -n 1)"
-db_name="$(sed -n 's/^POSTGRES_DB=//p' .env | tail -n 1)"
 
 for service in nginx web postgres; do
 	if [ -z "$(docker compose ps -q "$service")" ]; then
@@ -34,9 +32,12 @@ user_b="del_b_${suffix}"
 password="smoke-pass-167"
 created_title=""
 
-# One SQL statement, result only (no header, no alignment).
+# One SQL statement, result only (no header, no alignment). The database user
+# and name come from the container's own environment, like psql_q in e2e.sh,
+# so the test works even if the host .env is missing those lines or is different.
 sql() {
-	docker compose exec -T postgres psql -U "$db_user" -d "$db_name" -v ON_ERROR_STOP=1 -tAc "$1"
+	docker compose exec -T postgres sh -c \
+		'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -tAc "$1"' sh "$1"
 }
 
 cleanup() {
@@ -116,6 +117,9 @@ status="$(http -b "$tmp/$user_a.jar" -X DELETE "$origin/api/me")"
 [ ! -s "$tmp/body" ] || fail "204 has a body: $(cat "$tmp/body")"
 grep -qi '^set-cookie: __Secure-better-auth\.session_token=;.*Max-Age=0' "$tmp/headers" \
 	|| fail "session cookie not cleared: $(grep -i '^set-cookie' "$tmp/headers" || echo 'no Set-Cookie')"
+# Same attributes as Better Auth's cookie (from cookie.attributes), SameSite included.
+grep -i '^set-cookie: __Secure-better-auth\.session_token=;' "$tmp/headers" | grep -qi 'SameSite=lax' \
+	|| fail "cleared cookie without SameSite=Lax: $(grep -i '^set-cookie' "$tmp/headers")"
 grep -qi '^cache-control: no-store' "$tmp/headers" || fail "missing Cache-Control: no-store"
 ok "204, no body, session cookie cleared"
 
