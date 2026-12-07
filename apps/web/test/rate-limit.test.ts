@@ -7,6 +7,12 @@ import {
   setRateLimitHeaders,
 } from "../src/lib/api/rate-limit";
 
+// The limiter alone (#46): counters per user id, with a fake clock.
+
+const ANA = "11111111-1111-4111-8111-111111111111";
+const BRUNO = "22222222-2222-4222-8222-222222222222";
+const CARLA = "33333333-3333-4333-8333-333333333333";
+
 // A clock the test moves by hand, so no test waits a real minute.
 function fakeClock(start = 1_000_000) {
   let time = start;
@@ -23,12 +29,12 @@ test("allows 60 requests in a minute and refuses the 61st", () => {
   const limiter = createRateLimiter({ now: clock.now });
 
   for (let i = 1; i <= RATE_LIMIT; i++) {
-    const result = limiter.check(1);
+    const result = limiter.check(ANA);
     assert.equal(result.ok, true, `request ${i}`);
     assert.equal(result.remaining, RATE_LIMIT - i);
   }
 
-  const refused = limiter.check(1);
+  const refused = limiter.check(ANA);
   assert.equal(refused.ok, false);
   assert.equal(refused.remaining, 0);
   assert.equal(refused.limit, 60);
@@ -37,14 +43,14 @@ test("allows 60 requests in a minute and refuses the 61st", () => {
 test("a new minute starts the count again", () => {
   const clock = fakeClock();
   const limiter = createRateLimiter({ now: clock.now });
-  for (let i = 0; i <= RATE_LIMIT; i++) limiter.check(1);
-  assert.equal(limiter.check(1).ok, false);
+  for (let i = 0; i <= RATE_LIMIT; i++) limiter.check(ANA);
+  assert.equal(limiter.check(ANA).ok, false);
 
   clock.advance(59_999); // still the same minute
-  assert.equal(limiter.check(1).ok, false);
+  assert.equal(limiter.check(ANA).ok, false);
 
   clock.advance(1); // the minute is over
-  const result = limiter.check(1);
+  const result = limiter.check(ANA);
   assert.equal(result.ok, true);
   assert.equal(result.remaining, RATE_LIMIT - 1);
 });
@@ -52,18 +58,18 @@ test("a new minute starts the count again", () => {
 test("refused requests do not push the reset further away", () => {
   const clock = fakeClock();
   const limiter = createRateLimiter({ now: clock.now });
-  const first = limiter.check(1);
-  for (let i = 0; i < 100; i++) limiter.check(1);
-  assert.equal(limiter.check(1).resetAt, first.resetAt);
+  const first = limiter.check(ANA);
+  for (let i = 0; i < 100; i++) limiter.check(ANA);
+  assert.equal(limiter.check(ANA).resetAt, first.resetAt);
 });
 
-test("each key has its own counter", () => {
+test("each user has their own counter", () => {
   const clock = fakeClock();
   const limiter = createRateLimiter({ now: clock.now });
-  for (let i = 0; i < RATE_LIMIT; i++) limiter.check(1);
-  assert.equal(limiter.check(1).ok, false);
+  for (let i = 0; i < RATE_LIMIT; i++) limiter.check(ANA);
+  assert.equal(limiter.check(ANA).ok, false);
 
-  const other = limiter.check(2);
+  const other = limiter.check(BRUNO);
   assert.equal(other.ok, true);
   assert.equal(other.remaining, RATE_LIMIT - 1);
 });
@@ -71,47 +77,47 @@ test("each key has its own counter", () => {
 test("retryAfter counts the seconds left in the window, at least 1", () => {
   const clock = fakeClock();
   const limiter = createRateLimiter({ now: clock.now });
-  assert.equal(limiter.check(1).retryAfter, 60);
+  assert.equal(limiter.check(ANA).retryAfter, 60);
 
   clock.advance(20_500);
-  assert.equal(limiter.check(1).retryAfter, 40); // 39.5 s, rounded up
+  assert.equal(limiter.check(ANA).retryAfter, 40); // 39.5 s, rounded up
 
   clock.advance(39_499);
-  assert.equal(limiter.check(1).retryAfter, 1); // 1 ms left
+  assert.equal(limiter.check(ANA).retryAfter, 1); // 1 ms left
 });
 
 test("old windows are removed so the Map does not grow forever", () => {
   const clock = fakeClock();
   const limiter = createRateLimiter({ now: clock.now });
-  for (let key = 1; key <= 100; key++) limiter.check(key);
+  for (let n = 1; n <= 100; n++) limiter.check(`user-${n}`);
   assert.equal(limiter.size(), 100);
 
   clock.advance(60_000); // every window has ended
-  limiter.check(500);
-  assert.equal(limiter.size(), 1); // only the key that just asked
+  limiter.check("user-500");
+  assert.equal(limiter.size(), 1); // only the user who just asked
 });
 
 test("cleanup keeps windows that are still running", () => {
   const clock = fakeClock();
   const limiter = createRateLimiter({ now: clock.now });
-  limiter.check(1);
+  limiter.check(ANA);
   clock.advance(30_000);
-  limiter.check(2);
+  limiter.check(BRUNO);
 
-  clock.advance(30_000); // key 1 ended, key 2 has 30 s left
-  limiter.check(3);
+  clock.advance(30_000); // Ana's window ended, Bruno's has 30 s left
+  limiter.check(CARLA);
   assert.equal(limiter.size(), 2);
-  assert.equal(limiter.check(2).remaining, RATE_LIMIT - 2); // its count was kept
+  assert.equal(limiter.check(BRUNO).remaining, RATE_LIMIT - 2); // his count was kept
 });
 
 test("limit and window can be changed", () => {
   const clock = fakeClock();
   const limiter = createRateLimiter({ limit: 2, windowMs: 1_000, now: clock.now });
-  assert.equal(limiter.check(1).ok, true);
-  assert.equal(limiter.check(1).ok, true);
-  assert.equal(limiter.check(1).ok, false);
+  assert.equal(limiter.check(ANA).ok, true);
+  assert.equal(limiter.check(ANA).ok, true);
+  assert.equal(limiter.check(ANA).ok, false);
   clock.advance(1_000);
-  assert.equal(limiter.check(1).ok, true);
+  assert.equal(limiter.check(ANA).ok, true);
 });
 
 test("setRateLimitHeaders writes the X-RateLimit-* headers", () => {

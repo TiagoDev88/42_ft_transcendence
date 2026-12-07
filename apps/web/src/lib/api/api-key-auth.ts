@@ -85,9 +85,10 @@ export function withApiKey<C>(handler: ApiKeyHandler<C>, store: ApiKeyStore = da
       response = result;
     } else {
       // Rate limit (#46): the key is known, the handler has not run yet.
-      // Over 60 requests this minute: 429, the handler never runs and
-      // lastUsedAt is not saved (a refused request did not use the key).
-      const limit = checkRateLimit(result.apiKeyId);
+      // Counted per user, over all of their keys (D-3). Over 60 requests this
+      // minute: 429, the handler never runs and lastUsedAt is not saved (a
+      // refused request did not use the key).
+      const limit = checkRateLimit(result.userId);
       if (limit.ok) {
         await store.markUsed(result.apiKeyId, new Date());
         response = await handler(req, result, ctx);

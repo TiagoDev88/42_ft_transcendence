@@ -1,12 +1,14 @@
 import { FORM_ERROR_KEY, type ApiErrors } from "@juno/shared";
 
-// Rate limit of the Public API (#46, auth D-3): 60 requests per minute per API key.
-// Over the limit the route answers 429 and the handler never runs.
+// Rate limit of the Public API (#46, auth D-3): 60 requests per minute per user,
+// counted over all of that user's API keys together. Counting per key would let
+// someone with 5 keys make 300 requests per minute. Over the limit the route
+// answers 429 and the handler never runs.
 //
-// Fixed window: each key gets a counter and the time its minute ends. When that
-// time passes, the next request starts a new minute at 1. Simple to explain and
-// one small object per key. The cost: a client can send 60 at the end of one
-// minute and 60 at the start of the next. That is fine for our API.
+// Fixed window: each user gets a counter and the time their minute ends. When
+// that time passes, the next request starts a new minute at 1. Simple to explain
+// and one small object per user. The cost: a client can send 60 at the end of
+// one minute and 60 at the start of the next. That is fine for our API.
 //
 // The counters live in memory: there is a single `web` server (D-3). A restart
 // resets them.
@@ -41,28 +43,28 @@ export function createRateLimiter({
   windowMs = RATE_LIMIT_WINDOW_MS,
   now = Date.now,
 }: RateLimiterOptions = {}) {
-  const windows = new Map<number, Window>();
+  const windows = new Map<string, Window>();
   let nextCleanup = 0;
 
   // Deletes the windows that already ended, so the Map does not keep a counter
-  // for every key that ever made a request. Runs at most once per window.
+  // for every user that ever made a request. Runs at most once per window.
   function cleanup(time: number) {
     if (time < nextCleanup) return;
-    for (const [key, window] of windows) {
-      if (window.resetAt <= time) windows.delete(key);
+    for (const [userId, window] of windows) {
+      if (window.resetAt <= time) windows.delete(userId);
     }
     nextCleanup = time + windowMs;
   }
 
-  /** Counts one request of this key and says if it is allowed. */
-  function check(apiKeyId: number): RateLimitResult {
+  /** Counts one request of this user (with any of their keys) and says if it is allowed. */
+  function check(userId: string): RateLimitResult {
     const time = now();
     cleanup(time);
 
-    let window = windows.get(apiKeyId);
+    let window = windows.get(userId);
     if (!window || window.resetAt <= time) {
       window = { count: 0, resetAt: time + windowMs };
-      windows.set(apiKeyId, window);
+      windows.set(userId, window);
     }
 
     // Refused requests are not counted: the counter stops at the limit.
@@ -80,7 +82,7 @@ export function createRateLimiter({
 
   return {
     check,
-    /** How many keys have a counter in memory. Only for the tests. */
+    /** How many users have a counter in memory. Only for the tests. */
     size: () => windows.size,
   };
 }
@@ -93,9 +95,9 @@ const globalForRateLimit = globalThis as unknown as {
 const limiter = globalForRateLimit.apiRateLimiter ?? createRateLimiter();
 globalForRateLimit.apiRateLimiter = limiter;
 
-/** Counts one request of this API key against the 60 per minute. */
-export function checkRateLimit(apiKeyId: number): RateLimitResult {
-  return limiter.check(apiKeyId);
+/** Counts one request of this user (the key's owner) against the 60 per minute. */
+export function checkRateLimit(userId: string): RateLimitResult {
+  return limiter.check(userId);
 }
 
 /**
