@@ -55,7 +55,7 @@ export const GET = withUser(async (req, user, ctx: RouteContext<"/api/me/lists/[
 });
 ```
 
-Every `/api/me/...` and `/api/catalog/...` route uses this, even one that does not need the user. The Public API (`/api/v1/...`, #45) uses the API key instead.
+Every `/api/me/...` and `/api/catalog/...` route uses this, even one that does not need the user. The Public API (`/api/lists/...` and `/api/movies/...`, auth D-3) uses `withApiKey()` instead: see `docs/api/api_key_routes.md`, *Using a key* (#45).
 
 **Server Actions** (`"use server"` functions) are public POST endpoints too: anyone can call them, not only our forms. Each one reads the user inside it with `getSessionUser()` and stops when it is `null`. There are none today.
 
