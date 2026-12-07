@@ -3,9 +3,11 @@ import { z } from "zod";
 
 // Changes here affect both services: Tech Lead review required.
 
+import type { ChatMessage } from "./chat.js";
 import type { FriendProfile } from "./friends.js";
 
 export * from "./auth.js";
+export * from "./chat.js";
 export * from "./errors.js";
 export * from "./friends.js";
 export * from "./users.js";
@@ -55,14 +57,6 @@ export type Activity = ActivityBase &
     | { kind: "watched"; status: "watched" }
     | { kind: "rating"; rating: 1 | 2 | 3 | 4 | 5 }
   );
-
-export type ChatMessage = {
-  id: number;
-  senderId: string;
-  receiverId: string;
-  content: string;
-  createdAt: string;
-};
 
 export type FriendRequest = {
   requestId: number;

@@ -79,6 +79,7 @@ erDiagram
     uuid receiverId FK
     string content
     datetime createdAt
+    datetime? readAt "Null until the receiver reads the message (#60)"
   }
   ApiKey {
     int id PK
