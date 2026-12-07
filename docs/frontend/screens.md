@@ -115,7 +115,16 @@ Empty (new user): hero and rows replaced by one EmptyState "Start your library" 
 
 ### API keys `/settings/api-keys` · #44, #49
 - Tab next to Edit profile. Manage personal keys for the Public API (auth D-3) and link to the API documentation (Swagger, `/api/docs`).
-- *Section to be written by Tiago (create with a name, show once, list by prefix, revoke), reviewed by the PO.*
+- Routes and data: `docs/api/api_key_routes.md` (#44).
+- Intro text: "Use an API key to access your lists from scripts or other apps. Send it in the `x-api-key` header. Limit: 60 requests per minute per key." + link "Read the API docs" → `/api/docs`.
+- **Create a key:** Input "Key name" (required, 1 to 40 characters, e.g. "My script") + Button "Create key".
+  - On success, a Modal shows the full key (`juno_...`) **once**, with a "Copy" button and the text "Copy it now. You won't be able to see it again." The Modal closes only with "I've copied it" (not by clicking outside or pressing Esc), so the key is not lost by accident.
+  - The full key is never shown again: not on reload and not in the list.
+- **My keys:** one row per key, newest first: name, prefix (`juno_8f3k…`), created, last used ("Never" if not used yet), "Revoke" button.
+  - Revoke opens a confirm Modal: "Revoke {name}? Apps using this key will stop working. This can't be undone." On confirm, the row is removed and a success Toast appears.
+- Limit: at most 5 keys per user. At the limit, "Create key" is disabled with the hint "Revoke a key to create a new one."
+- Empty: EmptyState "No API keys yet. Create one to use the Public API."
+- Errors: invalid name under the Input (`{ "errors": { "name": "..." } }`, D-6); other failures as an error Toast.
 
 ### Friends `/friends` · #24
 - Sections: Requests received (Accept / Decline), Requests sent (Cancel), Friends (avatar, OnlineDot, Message, Remove with confirm Modal).

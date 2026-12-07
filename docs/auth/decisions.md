@@ -77,7 +77,7 @@ export const signUpSchema = z.object({
 ---
 
 ## D-3 · Public API: API keys and rate limiting
-**Status:** Accepted · **Date:** 2026-11-23 · **Updated:** 2026-11-30 (endpoints and list rules agreed with Bruna in #154 and with Gabriela in #161); 2026-12-01 (content of `GET /api/lists`, asked by Gabriela in #163) · **Issues:** #35, #15
+**Status:** Accepted · **Date:** 2026-11-23 · **Updated:** 2026-11-30 (endpoints and list rules agreed with Bruna in #154 and with Gabriela in #161); 2026-12-01 (content of `GET /api/lists`, asked by Gabriela in #163); 2026-12-07 (key limit, name and format, #44) · **Issues:** #35, #15, #44
 
 **Context.** The Public API module (#15) requires a secured API key, rate limiting, documentation and at least five endpoints covering GET, POST, PUT and DELETE.
 
@@ -86,7 +86,10 @@ export const signUpSchema = z.object({
 *Keys.*
 - The user generates a key on the **API keys** page (`/settings/api-keys`, next to Edit profile). It is shown **only once** (e.g. `juno_8f3k...`).
 - Only a **hash** of the key is stored (`ApiKey.keyHash`, unique), plus a `prefix` to recognise it in the UI. If the database leaks, the keys are useless.
-- Revoking a key deletes its row.
+- The key is `juno_` plus 32 random bytes (`crypto.randomBytes`) in base64url. The hash is SHA-256: the key is random and long, so a slow hash with salt (as for passwords) is not needed, and the same key always gives the same hash, which lets a request find its key with one lookup.
+- Each key has a **name** (1 to 40 characters) to tell it apart. **At most 5 keys per user:** the rate limit is counted per key, so without a cap a user could create keys to get around it. Creating a 6th key answers **409**.
+- Revoking a key deletes its row. Another user's key answers **404**, the same as a key that does not exist.
+- The website manages keys through `/api/me/api-keys` with the session (contract: `docs/api/api_key_routes.md`).
 - Requests send the key in the `x-api-key` header. Missing or wrong key: **401**. A key only gives access to its owner's data.
 
 *Rate limiting.*
