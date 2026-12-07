@@ -2,7 +2,7 @@ import "server-only";
 import type { UpdateProfileInput, UserProfile, ListItem, ListStatus, Paginated } from "@juno/shared";
 import { prisma } from "@/lib/prisma";
 import { getFriendRelationship } from "@/lib/api/friends";
-import { toListItem, LIST_ITEM_SELECT } from "@/lib/api/list-items";
+import { getListPage } from "@/lib/api/list-items";
 
 export async function getUserProfile(
   viewerId: string,
@@ -70,43 +70,17 @@ export async function getUserProfile(
   };
 }
 
-const PAGE_SIZE = 20;
-
 export async function getUserList(
   username: string,
   status: ListStatus,
   page: number,
 ): Promise<Paginated<ListItem> | null> {
-  // 1. Who owns the list? null → the route answers 404.
+  // Who owns the list? null → the route answers 404.
   const user = await prisma.user.findUnique({ where: { username }, select: { id: true } });
   if (!user) return null;
 
-  // 2. How many movies in total, and this page's movies, in parallel.
-  const where = { userId: user.id, status };
-  const [total, rows] = await Promise.all([
-    prisma.tracking.count({ where }),
-    prisma.tracking.findMany({
-      where,
-      select: LIST_ITEM_SELECT,
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-  ]);
-
-  // 3. The OWNER's ratings of the movies on this page (one query, not one per movie).
-  const ratings = await prisma.titleRating.findMany({
-    where: { userId: user.id, titleId: { in: rows.map((row) => row.title.id) } },
-    select: { titleId: true, value: true },
-  });
-  const ratingByTitle = new Map(ratings.map((r) => [r.titleId, r.value]));
-
-  return {
-    page,
-    totalPages: Math.ceil(total / PAGE_SIZE),
-    totalResults: total,
-    results: rows.map((row) => toListItem(row, ratingByTitle.get(row.title.id) ?? null)),
-  };
+  // The same page as the Public API's GET /api/lists/{status} (#47), with the OWNER's ratings.
+  return getListPage(user.id, status, page);
 }
 
 // What updateUserProfile answers: the new profile, or "the username is taken".
