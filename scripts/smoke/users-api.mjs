@@ -4,7 +4,8 @@ import { randomBytes } from "node:crypto";
 import { inspect, styleText } from "node:util";
 
 // Acceptance test for GET /api/users/{username},
-// GET /api/users/{username}/lists/{status} (#43) and PATCH /api/me/profile (#41).
+// GET /api/users/{username}/lists/{status} (#43), PATCH /api/me/profile (#41)
+// and PUT /api/me/password (#173).
 // Run it through scripts/smoke/users-api.sh, against a running stack.
 // Colors are only used in a terminal; NO_COLOR=1 turns them off.
 
@@ -64,13 +65,18 @@ function expectEqual(actual, expected, label) {
 
 // --- HTTP and database helpers ------------------------------------------------
 
-async function request(path, { user, method = "GET", body } = {}) {
+// `body` is sent as JSON. `rawBody` is sent as it is, with `contentType`, to
+// test bodies that are not JSON.
+async function request(path, { user, method = "GET", body, rawBody, contentType } = {}) {
   const headers = {};
   if (user) headers.cookie = user.cookie;
   const options = { method, headers };
   if (body !== undefined) {
     headers["content-type"] = "application/json";
     options.body = JSON.stringify(body);
+  } else if (rawBody !== undefined) {
+    headers["content-type"] = contentType;
+    options.body = rawBody;
   }
 
   const response = await fetch(new URL(path, origin), options);
@@ -94,13 +100,27 @@ async function register(index) {
   });
   expectStatus(result, 201, `POST /api/register (${username})`);
 
-  const cookie = result.headers
+  const cookie = sessionCookie(result.headers);
+  assert.ok(cookie, `registration for ${username} did not return a session cookie`);
+  return { username, cookie };
+}
+
+// The cookies a response sets, ready for a Cookie header ("" if none).
+function sessionCookie(headers) {
+  return headers
     .getSetCookie()
     .map((value) => value.split(";", 1)[0])
     .filter(Boolean)
     .join("; ");
-  assert.ok(cookie, `registration for ${username} did not return a session cookie`);
-  return { username, cookie };
+}
+
+// Logs in again: a second session (a second "browser") of the same user.
+async function login(index, userPassword) {
+  const result = await request("/api/login", {
+    method: "POST",
+    body: { email: emails[index], password: userPassword },
+  });
+  return { status: result.status, cookie: sessionCookie(result.headers) };
 }
 
 // Asks for a profile as `viewer` and checks it answered 200.
@@ -476,6 +496,94 @@ async function runAcceptanceFlow() {
   expectStatus(result, 404, "old username no longer exists");
   result = await request(`/api/users/${newUsername}`, { user: b });
   expectStatus(result, 200, "profile is found under the new username");
+
+  // #200: hidden characters (Gabriel's review of #190). Escapes, so they can be seen here.
+  info("hidden and control characters (#200)");
+  for (const [body, field, message, why] of [
+    [{ name: "\u200B" }, "name", "Use at least one visible character", "name of only a zero width space"],
+    [{ name: "a\u202Egnp.exe" }, "name", "Remove hidden or control characters", "name with a right-to-left override"],
+    [{ name: "a\nb" }, "name", "Remove hidden or control characters", "name with a line break"],
+    [{ name: "Ana\uD83D" }, "name", "Remove hidden or control characters", "name with half an emoji"],
+    [{ bio: "a\u2066b" }, "bio", "Remove hidden or control characters", "bio with a bidi isolate"],
+    [{ bio: "a\tb" }, "bio", "Remove hidden or control characters", "bio with a tab"],
+  ]) {
+    result = await editProfile(a, body);
+    expectStatus(result, 400, why);
+    assert.deepEqual(result.data, { errors: { [field]: message } }, why);
+  }
+  pass("each 400 has one message under the right field");
+  const before = await profile(b, newUsername);
+  expectEqual(before.name, "Ana Smoke", "after the 400s, the name did not change");
+
+  const emojiName = "Ana \u{1F469}\u200D\u{1F4BB}";
+  result = await editProfile(a, { name: emojiName });
+  expectStatus(result, 200, "name with an emoji joined by ZWJ");
+  expectEqual(result.data.name, emojiName, "name saved with the ZWJ");
+  result = await editProfile(a, { name: "João D'Ávila", bio: "Line 1\nLine 2" });
+  expectStatus(result, 200, "name with accents, bio with a line break");
+  expectEqual([result.data.name, result.data.bio], ["João D'Ávila", "Line 1\nLine 2"], "[name, bio]");
+  result = await editProfile(a, { bio: "\u200B\n" });
+  expectStatus(result, 200, "bio with nothing visible");
+  expectEqual(result.data.bio, null, "bio with nothing visible is stored as null");
+
+  result = await editProfile(a, { email: "stolen@example.com", image: "https://evil.example/x.png", id: "x" });
+  expectStatus(result, 200, "fields outside the schema");
+  expectEqual(
+    [result.data.id, result.data.image],
+    [before.id, null],
+    "[id, image] unchanged (only name, username and bio are written)",
+  );
+
+  section("12. Change password (PUT /api/me/password, #173)");
+  const b2 = await login(1, password);
+  expectStatus(b2, 200, "B logs in again: a second browser");
+  const changePassword = (user, body) => request("/api/me/password", { user, method: "PUT", body });
+  const newPassword = `${password}-new`;
+
+  result = await changePassword(undefined, { currentPassword: password, newPassword });
+  expectStatus(result, 401, "no session");
+  expectEqual(result.data, { errors: { _: "You need to log in" } }, "401 body");
+  result = await request("/api/me/password", {
+    user: b, method: "PUT", rawBody: "currentPassword=x", contentType: "text/plain",
+  });
+  expectStatus(result, 415, "body that is not JSON (text/plain)");
+  expectEqual(result.data, { errors: { _: "Unsupported media type" } }, "415 body");
+  result = await request("/api/me/password", {
+    user: b, method: "PUT", rawBody: "{not json", contentType: "application/json",
+  });
+  expectStatus(result, 400, "broken JSON");
+  expectEqual(result.data, { errors: { _: "Invalid JSON" } }, "400 body");
+  result = await changePassword(b, { currentPassword: password, newPassword: "short" });
+  expectStatus(result, 400, "new password of 5 characters");
+  expectEqual(result.data, { errors: { newPassword: "At least 8 characters" } }, "400 body");
+  result = await changePassword(b, { currentPassword: "not-my-password", newPassword });
+  expectStatus(result, 400, "wrong current password (400, not 401: no logout)");
+  expectEqual(result.data, { errors: { currentPassword: "Current password is incorrect" } }, "400 body");
+  result = await request(`/api/users/${b.username}`, { user: { cookie: b2.cookie } });
+  expectStatus(result, 200, "after the failed tries, the second browser is still logged in");
+
+  result = await changePassword(b, { currentPassword: password, newPassword, confirmPassword: "ignored" });
+  expectStatus(result, 204, "correct change");
+  expectEqual(result.data, null, "204 has no body");
+  expectEqual(result.headers.get("cache-control"), "no-store", "Cache-Control header");
+  const renewed = sessionCookie(result.headers);
+  assert.ok(renewed, "the 204 did not set the new session cookie");
+  pass("the 204 sets a new session cookie for this browser");
+
+  result = await request(`/api/users/${b.username}`, { user: { cookie: renewed } });
+  expectStatus(result, 200, "this browser, with the new cookie, is still logged in");
+  result = await request(`/api/users/${b.username}`, { user: { cookie: b2.cookie } });
+  expectStatus(result, 401, "the second browser is logged out");
+  result = await request(`/api/users/${b.username}`, { user: b });
+  expectStatus(result, 401, "the old cookie of this browser no longer works");
+
+  expectStatus(await login(1, password), 401, "login with the old password");
+  expectStatus(await login(1, newPassword), 200, "login with the new password");
+
+  result = await request("/api/auth/change-password", {
+    user: { cookie: renewed }, method: "POST", body: { currentPassword: newPassword, newPassword: password },
+  });
+  expectStatus(result, 404, "Better Auth's own /api/auth/change-password is disabled");
 }
 
 // --- Runner: always clean up, even when a check fails --------------------------
