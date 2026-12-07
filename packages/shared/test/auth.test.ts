@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { signInSchema, signUpFormSchema, signUpSchema, safeNextPath } from "../src/auth.js";
+import {
+  changePasswordFormSchema,
+  changePasswordSchema,
+  signInSchema,
+  signUpFormSchema,
+  signUpSchema,
+  safeNextPath,
+} from "../src/auth.js";
 
 // Valid data: each test changes only ONE field, so you know what is being tested
 const validSignUp = { username: "tiago_88", email: "tiago@example.com", password: "password123" };
@@ -62,6 +69,42 @@ test("sign in rejects an empty password", () => {
   const result = signInSchema.safeParse({ ...validSignIn, password: "" });
   assert.equal(result.success, false);
   assert.deepEqual(result.error?.issues[0]?.path, ["password"]);
+});
+
+const validChange = { currentPassword: "password123", newPassword: "newpassword123" };
+
+test("change password accepts valid data", () => {
+  const result = changePasswordSchema.safeParse(validChange);
+  assert.equal(result.success, true);
+});
+
+test("change password rejects a new password shorter than 8 characters", () => {
+  const result = changePasswordSchema.safeParse({ ...validChange, newPassword: "1234567" });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error?.issues[0]?.path, ["newPassword"]);
+});
+
+test("change password accepts any non-empty current password", () => {
+  const result = changePasswordSchema.safeParse({ ...validChange, currentPassword: "1" });
+  assert.equal(result.success, true);
+});
+
+test("change password rejects an empty current password", () => {
+  const result = changePasswordSchema.safeParse({ ...validChange, currentPassword: "" });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error?.issues[0]?.path, ["currentPassword"]);
+});
+
+test("change password form puts the mismatch error under confirmPassword", () => {
+  const result = changePasswordFormSchema.safeParse({ ...validChange, confirmPassword: "other123" });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error?.issues[0]?.path, ["confirmPassword"]);
+});
+
+test("change password drops confirmPassword, so it never reaches the server", () => {
+  const result = changePasswordSchema.safeParse({ ...validChange, confirmPassword: "newpassword123" });
+  assert.equal(result.success, true);
+  assert.equal("confirmPassword" in (result.data ?? {}), false);
 });
 
 test("safeNextPath keeps a path of our own site", () => {

@@ -253,9 +253,10 @@ Change my password from Edit profile (asked by Bruna in #165 and #163; the Terms
 
 - **Type:** route handler. It calls Better Auth's `changePassword`, so the errors follow D-2 like every other route
 - **Name / path:** `PUT /api/me/password`
-- **Input:** `ChangePasswordInput`, `{ "currentPassword": "...", "newPassword": "..." }`. The form also has `confirmPassword`, checked in the browser only (same as sign up, `signUpFormSchema`)
+- **Input:** `ChangePasswordInput`, `{ "currentPassword": "...", "newPassword": "..." }`. The form also has `confirmPassword`, checked in the browser only (`changePasswordFormSchema`, same as sign up)
 - **Output (success):** 204, no body
-- **Errors:** 400, 401
+- **Errors:** 400 (invalid field, wrong current password, or a body that is not valid JSON: `"_": "Invalid JSON"`), 401 (no session), 415 (body sent without `Content-Type: application/json`: `"_": "Unsupported media type"`), 500
+- **Better Auth's own `/api/auth/change-password` is disabled** (404), so the password only changes through this route and its Zod validation
 - **Shared type:** `ChangePasswordInput`, `ChangePasswordFormInput`
 - **Ready on:** Sprint 3 (#173)
 

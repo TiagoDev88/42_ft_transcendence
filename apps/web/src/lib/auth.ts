@@ -18,9 +18,9 @@ export const auth = betterAuth({
 
   // Sign up only through POST /api/register and log in only through POST /api/login,
   // which validate the body with Zod (auth D-2). Login is by email, so the username
-  // route is closed too. This blocks the HTTP routes only: auth.api.* calls on the
-  // server still work.
-  disabledPaths: ["/sign-up/email", "/sign-in/email", "/sign-in/username"],
+  // route is closed too. The password changes only through PUT /api/me/password
+  // (#173). This blocks the HTTP routes only: auth.api.* calls on the server still work.
+  disabledPaths: ["/sign-up/email", "/sign-in/email", "/sign-in/username", "/change-password"],
 
   // Privacy Policy (#165): Better Auth does not delete expired sessions on its own,
   // so each new session first removes the expired ones.
