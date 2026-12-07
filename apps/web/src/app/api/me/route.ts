@@ -46,7 +46,9 @@ function clearSessionCookies(response: NextResponse) {
       domain: cookie.attributes.domain,
       secure: cookie.attributes.secure,
       httpOnly: cookie.attributes.httpOnly,
-      sameSite: "lax",
+      // Better Auth's type also allows "Lax", "Strict" and "None", but Next.js
+      // only takes lowercase, so the value is lowered. It is still Better Auth's.
+      sameSite: cookie.attributes.sameSite.toLowerCase() as Lowercase<typeof cookie.attributes.sameSite>,
       maxAge: 0,
     });
   }
