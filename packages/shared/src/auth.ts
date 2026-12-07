@@ -51,9 +51,25 @@ export const signInSchema = z.object({
   password: signInPasswordSchema,
 });
 
+/** Body the server receives on change password (#173). */
+export const changePasswordSchema = z.object({
+  currentPassword: signInPasswordSchema, // Only checked against the stored hash, like login
+  newPassword: newPasswordSchema, // Same rules as sign up
+});
+
+/** Change password form: the same fields plus confirmPassword, which never leaves the browser. */
+export const changePasswordFormSchema = changePasswordSchema
+  .extend({ confirmPassword: z.string() })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    error: "Passwords don't match",
+    path: ["confirmPassword"],
+  });
+
 export type SignUpInput = z.infer<typeof signUpSchema>;
 export type SignUpFormInput = z.infer<typeof signUpFormSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ChangePasswordFormInput = z.infer<typeof changePasswordFormSchema>;
 
 /** Returns `next` if it is a path of our own site, otherwise "/". Used after log in (#39). */
 export function safeNextPath(next: string | null | undefined): string {

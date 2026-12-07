@@ -1,0 +1,45 @@
+import { changePasswordSchema, toApiErrors } from "@juno/shared";
+import { isAPIError } from "better-auth/api";
+import { auth } from "@/lib/auth";
+import { readJsonBody } from "@/lib/api/read-json-body";
+import { withUser } from "@/lib/api/require-user";
+
+// Change password (#173): checks the current password, saves the new one and
+// logs out my other sessions. The session that made the change stays logged in.
+// Contract: docs/api/profile_routes.md, "Change password".
+export const PUT = withUser(async (request) => {
+  // JSON only (415 / 400). auth.api.* skips Better Auth's Origin check, so this
+  // is what stops a form on another site from calling the route (CSRF).
+  const body = await readJsonBody(request);
+  if (body instanceof Response) return body;
+
+  // Validate on the server with the shared schema: 400 in the D-2 format.
+  const result = changePasswordSchema.safeParse(body);
+  if (!result.success) {
+    return Response.json(toApiErrors(result.error), { status: 400 });
+  }
+  const { currentPassword, newPassword } = result.data;
+
+  try {
+    // The request headers carry the session cookie, so Better Auth knows whose
+    // password it is. revokeOtherSessions deletes every session and creates a new
+    // one for this browser; nextCookies() (in lib/auth.ts) sends its cookie back.
+    await auth.api.changePassword({
+      body: { currentPassword, newPassword, revokeOtherSessions: true },
+      headers: request.headers,
+    });
+  } catch (error) {
+    // Wrong current password: 400 under the field. Not 401, which on this route
+    // means "no session" (the frontend sends the user to /login on 401).
+    if (isAPIError(error) && error.body?.code === "INVALID_PASSWORD") {
+      return Response.json(
+        { errors: { currentPassword: "Current password is incorrect" } },
+        { status: 400 },
+      );
+    }
+    console.error(error);
+    return Response.json({ errors: { "_": "Unknown error" } }, { status: 500 });
+  }
+
+  return new Response(null, { status: 204 });
+});
