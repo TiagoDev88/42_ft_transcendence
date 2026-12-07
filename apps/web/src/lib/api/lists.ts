@@ -1,4 +1,11 @@
-import { FORM_ERROR_KEY, type ListItem, type ListStatus, type Paginated, type RatingValue } from "@juno/shared";
+import {
+  FORM_ERROR_KEY,
+  type ListItem,
+  type ListsOverview,
+  type ListStatus,
+  type Paginated,
+  type RatingValue,
+} from "@juno/shared";
 
 import { mockLibrary } from "@/mocks/library";
 import { MOCK_DELAY_MS, MOCK_FAILING_TMDB_ID } from "@/mocks/movies";
@@ -50,6 +57,39 @@ export async function getMyList(status: ListStatus, page: number): Promise<Pagin
     totalPages: Math.ceil(all.length / LIST_PAGE_SIZE),
     totalResults: all.length,
     results: all.slice(start, start + LIST_PAGE_SIZE),
+  };
+}
+
+// The home page (#80): the latest movies of each list, the counts, and my
+// stats. TODO(#158): lists and counts from GET /api/me/lists (ListsOverview);
+// the time watched and the ratings need a stats route (to agree with Tiago).
+export type Overview = ListsOverview & {
+  minutesWatched: number;
+  // 1 to 5, one decimal. null when I have rated nothing.
+  averageRating: number | null;
+  ratingsCount: number;
+  // My last 3 ratings, most recent first.
+  recentRatings: ListItem[];
+};
+
+const OVERVIEW_ROW = 12;
+
+export async function getOverview(): Promise<Overview> {
+  await wait();
+  const latest = [...mockLibrary].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const lists = { watching: [], to_be_watched: [], watched: [], dropped: [] } as Record<ListStatus, ListItem[]>;
+  for (const item of latest) if (lists[item.status].length < OVERVIEW_ROW) lists[item.status].push(item);
+  const rated = latest.filter((m) => m.myRating !== null);
+  const sum = rated.reduce((total, m) => total + (m.myRating ?? 0), 0);
+  return {
+    lists,
+    counts: await getListCounts(),
+    minutesWatched: mockLibrary
+      .filter((m) => m.status === "watched")
+      .reduce((total, m) => total + (m.runtimeMinutes ?? 0), 0),
+    averageRating: rated.length ? Math.round((sum / rated.length) * 10) / 10 : null,
+    ratingsCount: rated.length,
+    recentRatings: rated.slice(0, 3),
   };
 }
 

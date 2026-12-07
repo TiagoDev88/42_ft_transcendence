@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { ProfileFriendActions } from "@/components/features/friend-buttons";
 import { MoviePoster } from "@/components/features/movie-poster";
 import { ProfileHeader } from "@/components/features/profile-header";
 import { buttonVariants } from "@/components/ui/button";
@@ -113,13 +114,20 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
         image={profile.image}
         bio={profile.bio}
         createdAt={profile.createdAt}
-        // TODO(#101): Add friend / Accept / Friends and Message on other users' profiles.
+        // Mine: Edit profile. Another user's: the friend buttons (#101).
         actions={
           profile.isMe ? (
             <Link href="/settings/profile" className={cn(buttonVariants({ variant: "outline" }), "w-full md:w-auto")}>
               Edit profile
             </Link>
-          ) : undefined
+          ) : (
+            profile.friendship && (
+              <ProfileFriendActions
+                user={{ id: profile.id, username: profile.username, name: profile.name, image: profile.image }}
+                relationship={profile.friendship}
+              />
+            )
+          )
         }
       />
 
