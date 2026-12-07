@@ -119,7 +119,7 @@ Revoke one of my keys.
 
 ## Using a key
 
-The Public API routes (`/api/lists/...` and `/api/movies/...`, auth D-3, #47, #48) do not use the session cookie. The caller sends the key in a header, and the route answers with the data of the key's owner. Implementation: #45, `apps/web/src/lib/api/api-key-auth.ts`.
+The Public API routes (`/api/lists/...` and `/api/movies/...`, auth D-3, #47, #48; contract: `docs/api/public_api_routes.md`) do not use the session cookie. The caller sends the key in a header, and the route answers with the data of the key's owner. Implementation: #45, `apps/web/src/lib/api/api-key-auth.ts`.
 
 ```bash
 curl --cacert juno.pem -H "x-api-key: juno_8f3k…" https://localhost:8443/api/lists/watching

@@ -108,7 +108,7 @@ export const signUpSchema = z.object({
 | DELETE | `/api/lists/{status}/movies/{tmdbId}` | Remove a movie from a list |
 | DELETE | `/api/movies/{tmdbId}/rating` | Remove my rating |
 
-*`GET /api/lists` gives the whole lists.* The website's `GET /api/me/lists` returns `ListsOverview` (the latest 12 movies of each list plus the counts), because it feeds one screen. A script calling the Public API wants all its data, so `GET /api/lists` returns **every movie of each list**, grouped by status, with the same `ListItem` shape as the website. The list service has a second function for it (Gabriela, #163).
+*`GET /api/lists` gives the whole lists.* The website's `GET /api/me/lists` returns `ListsOverview` (the latest 12 movies of each list plus the counts), because it feeds one screen. A script calling the Public API wants all its data, so `GET /api/lists` returns **every movie of each list**, grouped by status, with the same `ListItem` shape as the website. The list code has a second function for it, `getAllLists` (#47, next to the page query of #43). Per-route contract of the Public API: `docs/api/public_api_routes.md`.
 
 *List and rating rules.* The same as on the website (`docs/api/web_routes.md`, #161), because both use the same services:
 - **A movie is in one list at most.** Adding it to a list when it is already in another one **moves** it: **201** if it was in none of my lists, **200** if it moved or was already in this list. No 409, so moving a movie takes one request.
