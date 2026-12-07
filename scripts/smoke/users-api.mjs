@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { inspect, styleText } from "node:util";
 
-// Acceptance test for GET /api/users/{username} and
-// GET /api/users/{username}/lists/{status} (#43).
+// Acceptance test for GET /api/users/{username},
+// GET /api/users/{username}/lists/{status} (#43) and PATCH /api/me/profile (#41).
 // Run it through scripts/smoke/users-api.sh, against a running stack.
 // Colors are only used in a terminal; NO_COLOR=1 turns them off.
 
@@ -218,6 +218,11 @@ function listRequest(viewer, owner, status, query = "") {
   );
 }
 
+// Changes `user`'s own profile.
+function editProfile(user, body) {
+  return request("/api/me/profile", { user, method: "PATCH", body });
+}
+
 // --- The tests --------------------------------------------------------------
 
 async function runAcceptanceFlow() {
@@ -423,6 +428,54 @@ async function runAcceptanceFlow() {
   );
   result = await listRequest(b, "nobody_here_43", "watched");
   expectEqual(result.data, { errors: { username: "User not found" } }, "404 body");
+
+  section("11. Edit profile (PATCH /api/me/profile, #41)");
+  result = await request("/api/me/profile", { method: "PATCH", body: {} });
+  expectStatus(result, 401, "no session");
+  expectEqual(result.headers.get("cache-control"), "no-store", "Cache-Control header on the 401");
+
+  result = await editProfile(a, {});
+  expectStatus(result, 200, "empty body changes nothing");
+  expectEqual(result.data.username, a.username, "username unchanged");
+
+  result = await editProfile(a, { name: "  Ana Smoke  ", bio: "Likes Villeneuve." });
+  expectStatus(result, 200, "change name and bio");
+  expectEqual(result.data.name, "Ana Smoke", "name (spaces trimmed)");
+  expectEqual(result.data.bio, "Likes Villeneuve.", "bio");
+  expectEqual(result.data.isMe, true, "answers with my own profile");
+
+  result = await editProfile(a, { bio: "" });
+  expectStatus(result, 200, "empty bio");
+  expectEqual(result.data.bio, null, "empty bio is stored as null");
+
+  result = await editProfile(a, { bio: "   " });
+  expectStatus(result, 200, "bio of only spaces");
+  expectEqual(result.data.bio, null, "bio of only spaces is stored as null");
+
+  result = await editProfile(a, { name: "", bio: "a".repeat(161) });
+  expectStatus(result, 400, "invalid name and bio");
+  expectEqual(
+    result.data,
+    { errors: { name: "Between 1 and 50 characters", bio: "At most 160 characters" } },
+    "two wrong fields → two errors in one body",
+  );
+
+  result = await editProfile(a, { username: b.username });
+  expectStatus(result, 409, "username of someone else");
+  expectEqual(result.data, { errors: { username: "Username already taken" } }, "409 body");
+
+  result = await editProfile(a, { username: a.username });
+  expectStatus(result, 200, "my own current username is not a conflict");
+
+  const oldUsername = a.username;
+  const newUsername = `${prefix}_n`;
+  result = await editProfile(a, { username: newUsername });
+  expectStatus(result, 200, "change username");
+  expectEqual(result.data.username, newUsername, "new username");
+  result = await request(`/api/users/${oldUsername}`, { user: b });
+  expectStatus(result, 404, "old username no longer exists");
+  result = await request(`/api/users/${newUsername}`, { user: b });
+  expectStatus(result, 200, "profile is found under the new username");
 }
 
 // --- Runner: always clean up, even when a check fails --------------------------
