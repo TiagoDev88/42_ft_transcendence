@@ -117,6 +117,51 @@ Revoke one of my keys.
 
 ---
 
+## Using a key
+
+The Public API routes (`/api/lists/...` and `/api/movies/...`, auth D-3, #47, #48) do not use the session cookie. The caller sends the key in a header, and the route answers with the data of the key's owner. Implementation: #45, `apps/web/src/lib/api/api-key-auth.ts`.
+
+```bash
+curl --cacert juno.pem -H "x-api-key: juno_8f3k…" https://localhost:8443/api/lists/watching
+```
+
+- **Header:** `x-api-key`, the full key (`juno_…`). The name is not case-sensitive.
+- **Only the key counts.** A session cookie sent with the request is ignored: without a valid key the answer is 401, even for a logged-in user.
+- **How it is checked.** The key is hashed with SHA-256 (`hashApiKey`, the same function that stored it) and the hash is looked up in `ApiKey.keyHash`. The key itself is never stored or logged.
+- **The request belongs to the key's owner.** The route handler gets `{ userId, apiKeyId }` and reads or changes only that user's data (D-3).
+- **`lastUsedAt` is set to now** on every request with a valid key. It is what `GET /api/me/api-keys` shows.
+- **A revoked key answers 401** on the next request: its row is gone.
+- **Every response has `Cache-Control: no-store`**, errors included: it depends on whose key it is.
+- **Rate limit:** 60 requests per minute per key, then 429 (D-3, #46).
+
+### Errors
+
+Same body as every route (D-2).
+
+| Code | When | Body |
+|---|---|---|
+| **401** | No `x-api-key` header, or it is empty | `{ "errors": { "_": "Send your API key in the x-api-key header" } }` |
+| **401** | The key does not exist (wrong, or revoked) | `{ "errors": { "_": "Invalid API key" } }` |
+
+A wrong key and a revoked key give the same answer, so a caller cannot tell whether a key ever existed.
+
+### For route authors
+
+Wrap the handler in `withApiKey()`. Without a valid key it answers 401 and the handler never runs, so there is no check to forget. It works like `withUser()` (`docs/auth/protecting_routes.md`), with the key owner instead of the session user.
+
+```ts
+import { withApiKey } from "@/lib/api/api-key-auth";
+
+export const GET = withApiKey(async (req, owner) => {
+  // owner.userId: whose data to return. owner.apiKeyId: which key was used.
+  return Response.json({ userId: owner.userId });
+});
+```
+
+With dynamic params, type the context as the third argument, as with `withUser()`.
+
+---
+
 ## Shared types
 
 Exported from `@juno/shared` (`packages/shared/src/api-keys.ts`):
@@ -133,6 +178,8 @@ Exported from `@juno/shared` (`packages/shared/src/api-keys.ts`):
 |---|---|
 | Shown once, only the hash stored, revoking deletes the row | Auth D-3, #35 |
 | At most 5 keys, name 1 to 40 characters, Modal closes only with the button | Tiago, #44 (2026-12-07) |
+| Key in `x-api-key`, 401 without a valid key, the request belongs to the key owner | Auth D-3, #35 |
+| Same 401 for a wrong and a revoked key, `lastUsedAt` set on every request | #45 (2026-12-07) |
 | Error format | Auth D-2, #40 |
 | Page layout | `screens.md`, *API keys*, agreed with Bruna in #154 |
 
