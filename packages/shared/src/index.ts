@@ -9,6 +9,7 @@ export * from "./auth.js";
 export * from "./errors.js";
 export * from "./friends.js";
 export * from "./users.js";
+export * from "./api-keys.js";
 
 // Web routes contract (#160): docs/api/web_routes.md
 export * from "./http.js";
