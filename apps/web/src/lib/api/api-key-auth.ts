@@ -45,7 +45,10 @@ function unauthorized(message: string): Response {
   return Response.json({ errors: { "_": message } }, { status: 401 });
 }
 
-/** The owner of the key in the request, or a 401 response. */
+/**
+ * The owner of the key in the request, or a 401 response. It only reads:
+ * withApiKey saves `lastUsedAt` later, once the rate limit lets the request in.
+ */
 export async function authenticateApiKey(
   req: Request,
   store: ApiKeyStore = databaseStore,
@@ -62,7 +65,6 @@ export async function authenticateApiKey(
     return unauthorized("Invalid API key");
   }
 
-  await store.markUsed(row.id, new Date());
   return { userId: row.userId, apiKeyId: row.id };
 }
 
@@ -83,9 +85,11 @@ export function withApiKey<C>(handler: ApiKeyHandler<C>, store: ApiKeyStore = da
       response = result;
     } else {
       // Rate limit (#46): the key is known, the handler has not run yet.
-      // Over 60 requests this minute: 429 and the handler never runs.
+      // Over 60 requests this minute: 429, the handler never runs and
+      // lastUsedAt is not saved (a refused request did not use the key).
       const limit = checkRateLimit(result.apiKeyId);
       if (limit.ok) {
+        await store.markUsed(result.apiKeyId, new Date());
         response = await handler(req, result, ctx);
         setRateLimitHeaders(response.headers, limit);
       } else {
