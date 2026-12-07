@@ -37,9 +37,12 @@ test("create key rejects a name longer than 40 characters", () => {
   assert.equal(result.error?.issues[0]?.message, "Between 1 and 40 characters");
 });
 
-test("create key rejects a missing or non-text name", () => {
-  assert.equal(createApiKeySchema.safeParse({}).success, false);
-  assert.equal(createApiKeySchema.safeParse({ name: 123 }).success, false);
+test("create key rejects a missing or non-text name with the same message", () => {
+  for (const body of [{}, { name: 123 }]) {
+    const result = createApiKeySchema.safeParse(body);
+    assert.equal(result.success, false);
+    assert.equal(result.error?.issues[0]?.message, "Between 1 and 40 characters");
+  }
 });
 
 // {id} in DELETE /api/me/api-keys/{id}: arrives as text, must become a positive integer

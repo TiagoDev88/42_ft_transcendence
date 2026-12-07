@@ -9,7 +9,7 @@ export const MAX_API_KEYS = 5;
 
 /** Body of POST /api/me/api-keys. */
 export const createApiKeySchema = z.object({
-  name: z.string().trim().min(1, { error: NAME_RULE }).max(40, { error: NAME_RULE }),
+  name: z.string({ error: NAME_RULE }).trim().min(1, { error: NAME_RULE }).max(40, { error: NAME_RULE }),
 });
 
 /** {id} in DELETE /api/me/api-keys/{id}. It arrives as text. */
