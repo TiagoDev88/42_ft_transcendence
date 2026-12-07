@@ -43,25 +43,37 @@ export async function listApiKeys(userId: string): Promise<ApiKeySummary[]> {
   return rows.map(toSummary);
 }
 
-/** Creates a key. null when I already have MAX_API_KEYS keys (the route answers 409). */
+/**
+ * Creates a key. null when I already have MAX_API_KEYS keys (the route answers 409).
+ *
+ * Count and create run in one transaction that first locks my User row
+ * (SELECT ... FOR UPDATE). Without the lock, parallel requests all read the
+ * same old count and all pass the check: 20 POSTs with 4 keys gave 24 keys,
+ * which gets around the per-key rate limit (D-3). With it, a second request
+ * waits until the first one commits, then counts again: the cap always holds.
+ */
 export async function createApiKey(userId: string, name: string): Promise<CreatedApiKey | null> {
-  const count = await prisma.apiKey.count({ where: { userId } });
-  if (count >= MAX_API_KEYS) {
-    return null;
-  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "user" WHERE id = ${userId}::uuid FOR UPDATE`;
 
-  const key = KEY_PREFIX + randomBytes(32).toString("base64url");
-  const row = await prisma.apiKey.create({
-    data: {
-      userId,
-      name,
-      prefix: key.slice(0, PREFIX_LENGTH),
-      keyHash: hashApiKey(key),
-    },
-    select: SUMMARY_SELECT,
+    const count = await tx.apiKey.count({ where: { userId } });
+    if (count >= MAX_API_KEYS) {
+      return null;
+    }
+
+    const key = KEY_PREFIX + randomBytes(32).toString("base64url");
+    const row = await tx.apiKey.create({
+      data: {
+        userId,
+        name,
+        prefix: key.slice(0, PREFIX_LENGTH),
+        keyHash: hashApiKey(key),
+      },
+      select: SUMMARY_SELECT,
+    });
+
+    return { ...toSummary(row), key };
   });
-
-  return { ...toSummary(row), key };
 }
 
 /** Revokes one of MY keys. false when it does not exist or is someone else's (the route answers 404). */
