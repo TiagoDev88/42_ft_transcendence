@@ -3,8 +3,8 @@
 
 import type { SidebarCounts } from "@/lib/api/session";
 
-// The list counts come from the lists mock (src/mocks/library.ts).
-export const mockSidebarCounts: Omit<SidebarCounts, "lists"> = {
-  friendRequests: 2,
+// The list counts come from the lists mock (src/mocks/library.ts), the
+// friend requests from the database (#176).
+export const mockSidebarCounts: Omit<SidebarCounts, "lists" | "friendRequests"> = {
   unreadMessages: 3,
 };
