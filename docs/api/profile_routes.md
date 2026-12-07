@@ -43,9 +43,9 @@ The same rules are used by the forms and by the route handlers, through the shar
 
 | Field | Rule | Error message |
 |---|---|---|
-| `name` | Required, 1 to 50 characters after trimming the spaces at both ends | `"Between 1 and 50 characters"` |
+| `name` | Required, 1 to 50 characters after trimming the spaces at both ends. No control characters (line breaks, tabs…) and no bidi controls (`U+202A–202E`, `U+2066–2069`). At least one visible character (letter, digit, punctuation or symbol; `U+200B` alone is not enough). Emoji sequences joined with ZWJ (`U+200D`) are fine | `"Between 1 and 50 characters"`, `"Remove hidden or control characters"`, `"Use at least one visible character"` |
 | `username` | 3 to 20 characters: lowercase letters `a-z`, digits `0-9` and `_` only | `"3 to 20 characters: a-z, 0-9 and _"` |
-| `bio` | Optional, at most 160 characters after trimming the spaces at both ends. An empty bio (or only spaces) is stored as `null` | `"At most 160 characters"` |
+| `bio` | Optional, at most 160 characters after trimming the spaces at both ends. Line breaks (`\n`) are allowed; other control characters and bidi controls are not. A bio with nothing visible (empty, only spaces, line breaks or invisible characters) is stored as `null` | `"At most 160 characters"`, `"Remove hidden or control characters"` |
 | `avatar` | A JPG, PNG or WebP image, at most 2 MB. The real file type is checked from the file's content, not from its name | `"Use a JPG, PNG or WebP image up to 2 MB"` |
 | `currentPassword` | Required (only checked against the stored hash, like the login password) | `"Enter your password"` |
 | `newPassword` | 8 to 128 characters, same rule as sign up | `"At least 8 characters"` |
@@ -178,7 +178,7 @@ Change my display name, username or bio. Only the fields sent are changed.
 - **Name / path:** `PATCH /api/me/profile`
 - **Input:** JSON body, every field optional: `name`, `username`, `bio` (rules above). `bio: null`, `""` or only spaces removes the bio. Other fields (such as `email`) are ignored
 - **Output (success):** 200 · `UserProfile` (my profile after the change)
-- **Errors:** 400 (`name`, `username`, `bio`) · 401 · 409 (`username`)
+- **Errors:** 400 (`name`, `username`, `bio`, or a body that is not valid JSON: `"_": "Invalid JSON"`) · 401 · 409 (`username`) · 415 (body sent without `Content-Type: application/json`: `"_": "Unsupported media type"`) · 500
 - **Shared type:** `UpdateProfileInput` (body), `UserProfile` (response)
 - **Ready on:** Sprint 3 (#41)
 
@@ -282,7 +282,7 @@ Delete my account and everything that belongs to it, at once and for good, as th
 - **Shared type:** none
 - **Ready on:** Sprint 3 (#167)
 
-- Deleting the `User` row deletes their sessions, accounts, lists, ratings, API keys, friendships and messages (`onDelete: Cascade`, `docs/database/er_diagram_mvp.md`, *Deleting a user*). The avatar file is not in the database, so the route deletes it from the volume too.
+- Deleting the `User` row deletes their sessions, accounts, lists, ratings, API keys, friendships and messages (`onDelete: Cascade`, `docs/database/er_diagram_mvp.md`, *Deleting a user*). The avatar file is not in the database; once #42 adds avatar uploads, this route deletes the file from the volume too.
 - After the 204, the frontend sends the user to `/login`, logged out (`screens.md`, *Edit profile*).
 - Sockets already open for this user stay open until they reconnect; then `GET /internal/session` answers 401 (D-4) and the socket is refused.
 - No password is asked again: users who sign in with OAuth (bonus, #124) have none, so the confirm Modal is the guard. The route only answers to `DELETE`, and the session cookie is `sameSite=lax`, so another site cannot trigger it.
