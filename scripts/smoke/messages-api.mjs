@@ -74,7 +74,10 @@ async function connectSocket(user) {
     forceNew: true,
     reconnection: false,
     transports: ["websocket"],
-    extraHeaders: { Cookie: user.cookie },
+    extraHeaders: {
+      Cookie: user.cookie,
+      Origin: origin,
+    },
   });
   const messages = [];
   socket.on("chat:message", (message) => messages.push(message));
@@ -226,7 +229,12 @@ async function runAcceptanceFlow() {
   });
   expectStatus(nextMessageResult, 201, "send second message");
 
-  const historyUrl = `/api/messages?friendId=${friend.id}`;
+  const bFriendsResult = await request("/api/me/friends", { user: b });
+  expectStatus(bFriendsResult, 200, "list B's friends");
+  const aProfile = bFriendsResult.data.friends.find(({ username }) => username === a.username);
+  assert.ok(aProfile, "B does not list A as a friend");
+
+  const historyUrl = `/api/messages?friendId=${aProfile.id}`;
   let historyResult = await request(`${historyUrl}&limit=2`, { user: b });
   expectStatus(historyResult, 200, "load paginated history");
   assert.equal(historyResult.data.messages.length, 2);
@@ -258,18 +266,13 @@ async function runAcceptanceFlow() {
   assert.equal(catchupPage.data.messages[0].content, "second");
   pass("history is oldest-first and supports older-page and since catch-up cursors");
 
-  const bFriendsResult = await request("/api/me/friends", { user: b });
-  expectStatus(bFriendsResult, 200, "list B's friends");
-  const aProfile = bFriendsResult.data.friends.find(({ username }) => username === a.username);
-  assert.ok(aProfile, "B does not list A as a friend");
-
   let conversations = await listConversations(b);
   assert.equal(conversations.length, 1);
   assert.equal(conversations[0].friend.id, aProfile.id);
   assert.equal(conversations[0].unreadCount, 3);
   assert.equal(conversations[0].lastMessage.content, "second");
 
-  const markRead = await request(`/api/messages/conversations/${friend.id}/read`, {
+  const markRead = await request(`/api/messages/conversations/${aProfile.id}/read`, {
     user: b,
     method: "POST",
   });
