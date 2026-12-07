@@ -13,7 +13,9 @@ export type ListStatus = z.infer<typeof listStatusSchema>;
 /** The `?page=` of list routes: a whole number from 1. Text in, number out. */
 export const listPageSchema = z
   .string()
-  .regex(/^[1-9]\d*$/, { error: "Must be a whole number from 1" })
+  // At most 4 digits before Number(): a huge page gets our message, not
+  // Zod's "Too big: expected int..." (#47).
+  .regex(/^[1-9]\d{0,3}$/, { error: "Must be a whole number from 1" })
   .transform(Number)
   .pipe(z.int().max(1000, { error: "Must be a whole number from 1" }));
 
