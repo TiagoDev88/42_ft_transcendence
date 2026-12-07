@@ -1,11 +1,12 @@
 "use client";
 
-import { usernameSchema } from "@juno/shared";
-import { UserPlus } from "lucide-react";
+import { usernameSchema, type FriendProfile, type FriendRelationship } from "@juno/shared";
+import { Check, ChevronDown, Clock, MessageCircle, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal, ModalClose } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
@@ -136,7 +137,8 @@ export function CancelRequestButton({ requestId, name }: { requestId: number; na
 }
 
 // Remove, after a confirmation (screens.md: "Remove with confirm Modal").
-export function RemoveFriendButton({ userId, name }: { userId: string; name: string }) {
+// trigger: the button that opens it, "Remove" by default.
+export function RemoveFriendButton({ userId, name, trigger }: { userId: string; name: string; trigger?: ReactNode }) {
   const { busy, run } = useFriendAction();
   const [open, setOpen] = useState(false);
   return (
@@ -146,9 +148,11 @@ export function RemoveFriendButton({ userId, name }: { userId: string; name: str
       title={`Remove ${name}?`}
       description="You stop seeing each other's activity and online status. You can add them again later."
       trigger={
-        <Button variant="ghost" aria-label={`Remove ${name} from friends`}>
-          Remove
-        </Button>
+        trigger ?? (
+          <Button variant="ghost" aria-label={`Remove ${name} from friends`}>
+            Remove
+          </Button>
+        )
       }
       actions={
         <>
@@ -168,4 +172,73 @@ export function RemoveFriendButton({ userId, name }: { userId: string; name: str
       }
     />
   );
+}
+
+// The buttons on another user's profile (#101, screens.md "Profile"), by the
+// state of our friendship: Add friend / Request sent · Cancel /
+// Accept · Decline / Message · Friends (opens the Remove confirmation).
+// Messages need a friendship (403 otherwise), so Message only shows then.
+export function ProfileFriendActions({ user, relationship }: { user: FriendProfile; relationship: FriendRelationship }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  async function add() {
+    setBusy(true);
+    const result = await sendFriendRequest(user.username);
+    setBusy(false);
+    if (!result.ok) return toast({ variant: "error", title: firstError(result.errors) });
+    // They had already asked me: the route accepted their request instead.
+    const title = result.status === "friends" ? `You and ${user.name} are friends` : `Request sent to ${user.name}`;
+    toast({ variant: "success", title });
+    router.refresh();
+  }
+
+  const wide = "w-full md:w-auto";
+
+  switch (relationship.status) {
+    case "none":
+      return (
+        <Button loading={busy} onClick={add} className={`${wide} gap-2`}>
+          <UserPlus aria-hidden="true" size={16} strokeWidth={1.5} />
+          Add friend
+        </Button>
+      );
+    case "request_sent":
+      return (
+        <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto">
+          <p className="flex h-11 items-center justify-center gap-2 rounded-md border border-border px-4 text-sm font-semibold text-text-muted md:h-(--control-md)">
+            <Clock aria-hidden="true" size={16} strokeWidth={1.5} />
+            Request sent
+          </p>
+          <CancelRequestButton requestId={relationship.requestId} name={user.name} />
+        </div>
+      );
+    case "request_received":
+      return (
+        <div className="w-full md:w-auto">
+          <RequestButtons requestId={relationship.requestId} name={user.name} />
+        </div>
+      );
+    case "friends":
+      return (
+        <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto">
+          <Link href={`/chat/${user.id}`} className={buttonVariants({ className: "gap-2" })}>
+            <MessageCircle aria-hidden="true" size={16} strokeWidth={1.5} />
+            Message
+          </Link>
+          <RemoveFriendButton
+            userId={user.id}
+            name={user.name}
+            trigger={
+              <Button variant="outline" className="gap-2" aria-label={`Friends with ${user.name}: remove from friends`}>
+                <Check aria-hidden="true" size={16} strokeWidth={2} />
+                Friends
+                <ChevronDown aria-hidden="true" size={16} strokeWidth={1.5} />
+              </Button>
+            }
+          />
+        </div>
+      );
+  }
 }

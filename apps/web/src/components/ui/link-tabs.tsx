@@ -20,7 +20,8 @@ export type LinkTab = {
 // Tabs that are pages (#92: /lists?tab=…, later the profile). Each tab is a
 // link, so the URL says which one is open and Back works; the open one has
 // aria-current="page". On phones the row scrolls sideways and the open tab
-// is scrolled into view.
+// is scrolled into view. "relative" keeps the sr-only labels (absolute)
+// inside the scrolling row; without it they widen the page on phones.
 export function LinkTabs({ label, tabs, className }: { label: string; tabs: LinkTab[]; className?: string }) {
   const activeRef = useRef<HTMLAnchorElement>(null);
 
@@ -29,7 +30,7 @@ export function LinkTabs({ label, tabs, className }: { label: string; tabs: Link
   }, []);
 
   return (
-    <nav aria-label={label} className={cn("-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0", className)}>
+    <nav aria-label={label} className={cn("relative -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0", className)}>
       <ul className="flex min-w-max gap-1 border-b border-border">
         {tabs.map((tab) => (
           <li key={tab.href}>
