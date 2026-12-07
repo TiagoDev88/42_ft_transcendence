@@ -38,6 +38,12 @@ The endpoint returns **204** after dispatch, **400** for an invalid event, or
 Recipients are user IDs; realtime emits once to their `user:<id>` rooms.
 `session:ready` is emitted locally by realtime and is not accepted here.
 
+The realtime tests include Socket.IO clients for two friends, a non-friend and
+multiple tabs. They check that activity and chat events reach only the
+requested rooms and that duplicate recipients do not duplicate delivery.
+The test supplies recipients directly; it does not verify how web chooses
+friends or replace the end-to-end demo over `wss://` (#120).
+
 ## `session:ready`
 
 Sent to the newly connected socket after its session is validated.
