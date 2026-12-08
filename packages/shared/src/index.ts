@@ -17,6 +17,7 @@ export * from "./api-keys.js";
 export * from "./http.js";
 export * from "./lists.js";
 export * from "./movies.js";
+export * from "./catalog.js";
 
 // Public API contract (#47): docs/api/public_api_routes.md
 export * from "./public-api.js";
