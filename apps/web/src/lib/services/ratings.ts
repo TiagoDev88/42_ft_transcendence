@@ -1,6 +1,8 @@
 import "server-only";
 import type { ListStatus, MyRating, RatingValue } from "@juno/shared";
 import { prisma } from "@/lib/prisma";
+import { notifyFriends } from "./activity";
+import { ratingActivity } from "./activity-payload";
 import { withRetry } from "./retry";
 
 // The rating service (#207, docs/api/web_routes.md "My ratings"). Receives a
@@ -14,6 +16,8 @@ import { withRetry } from "./retry";
 // same moment may also hit the unique key (P2002): tried again too, and the
 // second attempt updates the row (see retry.ts).
 // Never calls TMDB: a movie I can rate is in one of my lists, so it is stored.
+// After a saved rating, the user's friends get `activity:new` (#208), outside
+// the transaction; removing a rating sends nothing.
 
 /** The lists whose movies can be rated: watched, at least in part. */
 const CAN_RATE: readonly ListStatus[] = ["watched", "watching", "dropped"];
@@ -47,27 +51,34 @@ export async function rateMovie(
   tmdbId: number,
   value: RatingValue,
 ): Promise<MyRating> {
-  return withRetry(() =>
+  const { movie, saved } = await withRetry(() =>
     prisma.$transaction(
       async (tx) => {
         const tracking = await tx.tracking.findFirst({
           where: { userId, title: { tmdbId } },
-          select: { status: true, titleId: true },
+          select: {
+            status: true,
+            titleId: true,
+            title: { select: { tmdbId: true, title: true, posterPath: true } },
+          },
         });
         if (!tracking || !CAN_RATE.includes(tracking.status)) {
           throw new RatingError("not_watched");
         }
-        await tx.titleRating.upsert({
+        const saved = await tx.titleRating.upsert({
           where: { userId_titleId: { userId, titleId: tracking.titleId } },
           create: { userId, titleId: tracking.titleId, value },
           update: { value },
-          select: { id: true },
+          select: { id: true, updatedAt: true },
         });
-        return { tmdbId, value };
+        return { movie: tracking.title, saved };
       },
       { isolationLevel: "Serializable" },
     ),
   );
+
+  await notifyFriends(userId, (actor) => ratingActivity(actor, movie, saved, value));
+  return { tmdbId, value };
 }
 
 /**

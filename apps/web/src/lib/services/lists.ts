@@ -4,6 +4,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { LIST_ITEM_SELECT, toListItem, type ListItemRow } from "@/lib/api/list-items";
 import { prisma } from "@/lib/prisma";
 import { cachedGetMovie } from "@/lib/tmdb-api/cached";
+import { notifyFriends } from "./activity";
+import { listActivity } from "./activity-payload";
 import { upsertLocalTitle } from "./local-title";
 import { withRetry } from "./retry";
 
@@ -17,6 +19,8 @@ import { withRetry } from "./retry";
 // (retry.ts), so two requests at the same moment never leave a duplicate or an
 // orphan rating (#27).
 // TMDB is called only to store a movie the first time it enters a list.
+// After a saved add or move (not when nothing changed, not after a removal),
+// the user's friends get `activity:new` (#208), outside the transaction.
 // The overview repeats the list order and the ratings query of Tiago's
 // `getListPage` (lib/api/list-items.ts) on purpose, not to touch his file
 // while his PR is open: unifying them is listed as an improvement.
@@ -32,6 +36,12 @@ const LIST_ORDER: Prisma.TrackingOrderByWithRelationInput[] = [
   { updatedAt: "desc" },
   { id: "desc" },
 ];
+
+/** The list item columns plus the row id, which the live feed event needs (#208). */
+const TRACKING_SELECT = { ...LIST_ITEM_SELECT, id: true } as const;
+
+/** One `Tracking` row read with {@link TRACKING_SELECT}. */
+type TrackingRow = Prisma.TrackingGetPayload<{ select: typeof TRACKING_SELECT }>;
 
 /**
  * What adding a movie to a list did:
@@ -100,7 +110,7 @@ export async function addToList(
 ): Promise<{ item: ListItem; change: ListChange }> {
   const titleId = await localTitleId(tmdbId);
 
-  return withRetry(() =>
+  const { row, item, change } = await withRetry(() =>
     prisma.$transaction(
       async (tx) => {
         const { row, change } = await writeTracking(tx, userId, titleId, status);
@@ -111,11 +121,17 @@ export async function addToList(
           where: { userId_titleId: { userId, titleId } },
           select: { value: true },
         });
-        return { item: toListItem(row, rating?.value ?? null), change };
+        return { row, item: toListItem(row, rating?.value ?? null), change };
       },
       { isolationLevel: "Serializable" },
     ),
   );
+
+  if (change !== "unchanged") {
+    const movie = { tmdbId: row.title.tmdbId, title: row.title.title, posterPath: row.title.posterPath };
+    await notifyFriends(userId, (actor) => listActivity(actor, movie, row, status));
+  }
+  return { item, change };
 }
 
 /**
@@ -159,7 +175,7 @@ async function writeTracking(
   userId: string,
   titleId: number,
   status: ListStatus,
-): Promise<{ row: ListItemRow; change: ListChange }> {
+): Promise<{ row: TrackingRow; change: ListChange }> {
   const existing = await tx.tracking.findUnique({
     where: { userId_titleId: { userId, titleId } },
     select: { id: true, status: true },
@@ -169,21 +185,21 @@ async function writeTracking(
   if (!existing) {
     const row = await tx.tracking.create({
       data: { userId, titleId, status, ...watchedNow },
-      select: LIST_ITEM_SELECT,
+      select: TRACKING_SELECT,
     });
     return { row, change: "created" };
   }
   if (existing.status === status && status !== "watched") {
     const row = await tx.tracking.findUniqueOrThrow({
       where: { id: existing.id },
-      select: LIST_ITEM_SELECT,
+      select: TRACKING_SELECT,
     });
     return { row, change: "unchanged" };
   }
   const row = await tx.tracking.update({
     where: { id: existing.id },
     data: { status, ...watchedNow },
-    select: LIST_ITEM_SELECT,
+    select: TRACKING_SELECT,
   });
   return { row, change: "updated" };
 }
