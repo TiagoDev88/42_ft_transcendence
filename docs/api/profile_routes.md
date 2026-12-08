@@ -221,8 +221,8 @@ Upload or replace my avatar.
 { "image": "/avatars/9b1f6e2a-4c3d-4e5f-8a7b-1c2d3e4f5a6b.webp" }
 ```
 
-- Each upload gets a new random file name, so browsers never show a cached old avatar. The previous file is deleted.
-- The file is stored in a Docker volume, outside the code folder, and served by our site over HTTPS (#42).
+- Each upload gets a new random file name, so browsers never show a cached old avatar. The previous file is deleted once the new path is saved.
+- The file is stored as uploaded (no resizing or conversion) in a Docker volume, outside the code folder (`AVATAR_DIR`), and served by our site over HTTPS at `GET /avatars/<uuid>.<ext>`: our own route handler, which only reads names of that exact shape (#42).
 - A file with a valid name but another content (e.g. `photo.png` that is really a PDF) answers 400.
 - The upload limit in nginx is 5 MB (`docs/infra/README.md`), above our 2 MB, so the 400 always comes from our route with the message above.
 
@@ -282,7 +282,7 @@ Delete my account and everything that belongs to it, at once and for good, as th
 - **Shared type:** none
 - **Ready on:** Sprint 3 (#167)
 
-- Deleting the `User` row deletes their sessions, accounts, lists, ratings, API keys, friendships and messages (`onDelete: Cascade`, `docs/database/er_diagram_mvp.md`, *Deleting a user*). The avatar file is not in the database; once #42 adds avatar uploads, this route deletes the file from the volume too.
+- Deleting the `User` row deletes their sessions, accounts, lists, ratings, API keys, friendships and messages (`onDelete: Cascade`, `docs/database/er_diagram_mvp.md`, *Deleting a user*). The avatar file is not in the database; this route deletes it from the volume too, after the database delete (#42).
 - After the 204, the frontend sends the user to `/login`, logged out (`screens.md`, *Edit profile*).
 - Sockets already open for this user stay open until they reconnect; then `GET /internal/session` answers 401 (D-4) and the socket is refused.
 - No password is asked again: users who sign in with OAuth (bonus, #124) have none, so the confirm Modal is the guard. The route only answers to `DELETE`, and the session cookie is `sameSite=lax`, so another site cannot trigger it.
