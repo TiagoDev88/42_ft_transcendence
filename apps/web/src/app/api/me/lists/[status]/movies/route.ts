@@ -1,5 +1,6 @@
 import { listStatusSchema, toApiErrors } from "@juno/shared";
 import * as z from "zod";
+import { bodyFields } from "@/lib/api/body-fields";
 import { readJsonBody } from "@/lib/api/read-json-body";
 import { withUser } from "@/lib/api/require-user";
 import { serverErrorResponse } from "@/lib/api/server-error";
@@ -52,8 +53,3 @@ export const POST = withMetrics(
     }
   }),
 );
-
-/** The body's fields when it is a JSON object; anything else (array, text, null) has none. */
-function bodyFields(body: unknown): object {
-  return typeof body === "object" && body !== null && !Array.isArray(body) ? body : {};
-}
