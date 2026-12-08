@@ -81,7 +81,8 @@ image_of_body() {
 }
 
 # Test files: real magic bytes plus padding.
-printf '\211PNG\r\n\032\n' > "$tmp/a.png"; head -c 2000 /dev/zero >> "$tmp/a.png"
+# a.png is a real 1x1 PNG, so next/image's optimizer can decode it (step 5).
+printf '\211PNG\r\n\032\n\000\000\000\rIHDR\000\000\000\001\000\000\000\001\010\006\000\000\000\037\025\304\211\000\000\000\rIDATx\234c\370\017\004\000\011\373\003\375\343U\362\234\000\000\000\000IEND\256B`\202' > "$tmp/a.png"
 printf '\377\330\377\340' > "$tmp/b.jpg"; head -c 2000 /dev/zero >> "$tmp/b.jpg"
 printf '%%PDF-1.7\n' > "$tmp/fake.png"; head -c 2000 /dev/zero >> "$tmp/fake.png"
 printf '\211PNG\r\n\032\n' > "$tmp/big.png"; head -c 2097145 /dev/zero >> "$tmp/big.png" # 2 MB + 1 byte
@@ -146,7 +147,13 @@ for bad in "../../etc/passwd" "..%2F..%2Fetc%2Fpasswd" "%2e%2e%2f%2e%2e%2fetc%2f
 	status="$(http -b "$tmp/jar" --path-as-is "$origin/avatars/$bad")"
 	case "$status" in 400|404) ;; *) fail "GET /avatars/$bad answered $status" ;; esac
 done
-ok "GET serves the file; unknown and traversal names are 404"
+# The pages show avatars through next/image, whose optimizer fetches the file
+# without the user's cookie: it must get the file, not a redirect to /login.
+encoded="$(printf '%s' "$first" | sed 's#/#%2F#g')"
+status="$(http "$origin/_next/image?url=$encoded&w=96&q=75")"
+[ "$status" = 200 ] || fail "/_next/image for the avatar answered $status"
+grep -qi '^content-type: image/' "$tmp/headers" || fail "/_next/image did not answer an image"
+ok "GET serves the file (also through /_next/image); unknown and traversal names are 404"
 
 # 6. Replace it with a JPG: the old file is deleted.
 status="$(put_avatar "$tmp/b.jpg" "type=image/jpeg")"

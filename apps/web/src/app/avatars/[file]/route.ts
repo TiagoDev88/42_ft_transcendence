@@ -10,9 +10,10 @@ import { AVATAR_CONTENT_TYPES, avatarTypeOfFile, readAvatarFile } from "@/lib/av
 // (readAvatarFile checks it). "../../etc/passwd", "%2e%2e%2f..." (Next.js
 // decodes it before we see it) or any other name is a 404.
 //
-// No session check here: the names are random UUIDs that nobody can guess,
-// and they are only shown to logged-in users (profiles, friends, chat). The
-// proxy also sends requests without a session cookie to /login.
+// No session check here, and the proxy skips this path too: next/image's
+// optimizer requests the file without the user's cookie. The names are random
+// UUIDs that nobody can guess, and they are only shown to logged-in users
+// (profiles, friends, chat).
 
 type RouteContext = { params: Promise<{ file: string }> };
 
