@@ -224,6 +224,7 @@ Upload or replace my avatar.
 - Each upload gets a new random file name, so browsers never show a cached old avatar. The previous file is deleted once the new path is saved.
 - The file is stored as uploaded (no resizing or conversion) in a Docker volume, outside the code folder (`AVATAR_DIR`), and served by our site over HTTPS at `GET /avatars/<uuid>.<ext>`: our own route handler, which only reads names of that exact shape (#42).
 - A file with a valid name but another content (e.g. `photo.png` that is really a PDF) answers 400.
+- **Better Auth's own `/api/auth/update-user` is disabled** (404): `image`, `name` and `username` only change through these routes and `PATCH /api/me/profile`, with their rules. Otherwise a user could set `image` to another user's file and delete it with `DELETE /api/me/avatar`.
 - The upload limit in nginx is 5 MB (`docs/infra/README.md`), above our 2 MB, so the 400 always comes from our route with the message above.
 
 ### `DELETE /api/me/avatar`

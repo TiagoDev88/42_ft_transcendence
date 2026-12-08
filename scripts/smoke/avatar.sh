@@ -100,6 +100,15 @@ status="$(http -c "$tmp/jar" -X POST "$origin/api/register" \
 [ "$status" = 201 ] || fail "register answered $status: $(cat "$tmp/body")"
 ok "created $user"
 
+# 2b. image only changes through our routes. Better Auth's /update-user is
+# closed: with it, a user could point image to another user's file and then
+# delete that file with DELETE /api/me/avatar.
+status="$(http -b "$tmp/jar" -X POST "$origin/api/auth/update-user" -H "Origin: $origin" \
+	-H 'Content-Type: application/json' -d '{"image":"/avatars/00000000-0000-4000-8000-000000000000.png"}')"
+[ "$status" = 404 ] || fail "POST /api/auth/update-user answered $status"
+[ -z "$(sql "SELECT image FROM \"user\" WHERE username = '$user';")" ] || fail "update-user changed image"
+ok "Better Auth's /update-user is closed (404)"
+
 # 3. Bad files: 400 under "avatar", nothing stored.
 before="$(file_count)"
 status="$(put_avatar "$tmp/fake.png" "type=image/png;filename=photo.png")"
