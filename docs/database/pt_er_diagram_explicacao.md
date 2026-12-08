@@ -148,8 +148,10 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 | `receiverId` | FK → `User.id` | Quem recebe (`uuid`) |
 | `content` | | Texto |
 | `createdAt` | | Para ordenar a conversa |
+| `readAt` | | Quando o destinatário leu a mensagem; vazio (`null`) enquanto não a lê. Acrescentado pelo Edgar no #183 (#60) |
 
 - Não há UK, porque podem existir mil mensagens entre as mesmas duas pessoas.
+- **Mensagens por ler:** são as que têm `readAt` vazio e em que eu sou o `receiverId`. Abrir a conversa preenche o `readAt` dessas mensagens.
 - **Índices** (`senderId`, `receiverId`, `createdAt`) e (`receiverId`, `senderId`, `createdAt`): uma conversa tem dois sentidos, um índice para cada.
 - **Módulos:** User interaction **(MVP)**, no chat. A entrega instantânea é feita pelo WebSockets **(MVP)**.
 - A regra "só amigos podem conversar" fica no backend.
