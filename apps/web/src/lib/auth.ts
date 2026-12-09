@@ -24,6 +24,8 @@ export const auth = betterAuth({
   // any name, username or image without our rules, and an image pointing to
   // another user's avatar file, which DELETE /api/me/avatar would then delete.
   // This blocks the HTTP routes only: auth.api.* calls on the server still work.
+  // Second layer only (#216): the catch-all app/api/auth/[...all]/route.ts already
+  // answers 404 to every path outside the allowlist in lib/auth-routes.ts.
   disabledPaths: [
     "/sign-up/email",
     "/sign-in/email",
