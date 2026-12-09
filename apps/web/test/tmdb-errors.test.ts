@@ -2,7 +2,7 @@
 // Run with `npm test -w @juno/web`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TmdbError, errorKindFromStatus, settleTmdb, unwrapTmdb } from "../src/lib/tmdb-api/errors";
+import { TmdbError, errorKindFromStatus, isTransient, settleTmdb, unwrapTmdb } from "../src/lib/tmdb-api/errors";
 
 test("404 means the movie does not exist", () => {
   assert.equal(errorKindFromStatus(404), "not_found");
@@ -68,4 +68,11 @@ test("settleTmdb does not hide a bug: other errors are thrown unchanged", async 
 
 test("unwrapTmdb gives back the value of a successful outcome", () => {
   assert.equal(unwrapTmdb({ ok: true, value: "Inception" }), "Inception");
+});
+
+test("only a missing movie is a lasting answer: the other failures are transient", () => {
+  const failure = (kind: TmdbError["kind"]) => ({ kind, path: "/movie/1", status: null });
+  assert.equal(isTransient(failure("not_found")), false);
+  assert.equal(isTransient(failure("unavailable")), true);
+  assert.equal(isTransient(failure("busy")), true);
 });

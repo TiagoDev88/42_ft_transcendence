@@ -385,7 +385,7 @@ async function checkMoviePage(a) {
 
 /**
  * The cache, through the TMDB metrics: a movie asked twice reaches TMDB at
- * most once; a TMDB error is not cached and still answers 404.
+ * most once; a missing movie is cached too, and still answers 404.
  * @param a - The user who asks.
  */
 async function checkCache(a) {
@@ -399,7 +399,7 @@ async function checkCache(a) {
   const afterMissing = tmdbCalls();
   const again = await request(`/api/catalog/movies/${MISSING_ON_TMDB}`, { user: a });
   expectStatus(again, 404, "missing movie asked again, after the cache");
-  expectEqual(tmdbCalls() - afterMissing, 1, "TMDB calls for the missing movie asked again (errors are not cached)");
+  expectEqual(tmdbCalls() - afterMissing, 0, "TMDB calls for the missing movie asked again (a 404 is cached)");
 }
 
 /**
@@ -603,6 +603,8 @@ function printManualChecks() {
   section("By hand (not automated)");
   info("502 catalog unavailable: set a wrong TMDB_READ_ACCESS_TOKEN in .env, make dev,");
   info(`then open /api/catalog/movies/${INCEPTION} logged in → 502; the web logs show the path and status, never the token.`);
+  info("Refresh: a 502 is not cached, so tmdb_requests_total grows at each refresh");
+  info("(docker compose exec nginx curl -s http://web:3000/api/metrics | grep tmdb_requests_total).");
   info("503 too many requests: not caused on purpose (it would abuse TMDB); covered by the unit tests.");
 }
 

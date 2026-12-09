@@ -2,7 +2,7 @@ import "server-only";
 import type { Genre, Paginated } from "@juno/shared";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import type { DiscoverFilters } from "./discover-params";
-import { settleTmdb, unwrapTmdb, type TmdbOutcome } from "./errors";
+import { isTransient, settleTmdb, unwrapTmdb, type TmdbFailure, type TmdbOutcome } from "./errors";
 import { tmdbDiscoverMovies, tmdbGetGenres, tmdbGetMovie, tmdbSearchMovies } from "./movies";
 import type { CatalogMovie, CatalogMovieDetails } from "./normalize";
 
@@ -22,10 +22,12 @@ import type { CatalogMovie, CatalogMovieDetails } from "./normalize";
 // Errors: a TmdbError thrown inside `"use cache"` reaches the caller as a
 // plain Error, so the routes' `instanceof TmdbError` failed and every TMDB
 // error answered 500. Each `*Outcome` function below returns the error as
-// data instead (settleTmdb). A TMDB error must not stay in the cache: the
-// failure is tagged, and the exported function expires that tag at once
-// (`expire: 0`), so the next request asks TMDB again. Then it throws the
-// error again (unwrapTmdb). revalidateTag only works in Route Handlers and
+// data instead (settleTmdb). A transient TMDB error (502, 503) must not stay
+// in the cache: the failure is tagged, and the exported function expires that
+// tag at once (`expire: 0`), so the next request asks TMDB again. A missing
+// movie (404) is TMDB's real answer: it is kept for minutes, so asking for the
+// same unknown id again does not use up our rate limit. Then the error is
+// thrown again (unwrapTmdb). revalidateTag only works in Route Handlers and
 // Server Functions, so these functions must not be called while rendering a page.
 
 /** The tag of every cached TMDB failure. */
@@ -52,7 +54,7 @@ async function searchMoviesOutcome(
   "use cache";
   const outcome = await settleTmdb(tmdbSearchMovies(query, page));
   if (outcome.ok) cacheLife("minutes");
-  else tagFailure();
+  else cacheFailure(outcome.failure);
   return outcome;
 }
 
@@ -77,7 +79,7 @@ async function discoverMoviesOutcome(
   "use cache";
   const outcome = await settleTmdb(tmdbDiscoverMovies(filters, page));
   if (outcome.ok) cacheLife("minutes");
-  else tagFailure();
+  else cacheFailure(outcome.failure);
   return outcome;
 }
 
@@ -94,7 +96,7 @@ async function genresOutcome(): Promise<TmdbOutcome<Genre[]>> {
   "use cache";
   const outcome = await settleTmdb(tmdbGetGenres());
   if (outcome.ok) cacheLife("days");
-  else tagFailure();
+  else cacheFailure(outcome.failure);
   return outcome;
 }
 
@@ -112,18 +114,25 @@ async function movieOutcome(tmdbId: number): Promise<TmdbOutcome<CatalogMovieDet
   "use cache";
   const outcome = await settleTmdb(tmdbGetMovie(tmdbId));
   if (outcome.ok) cacheLife("hours");
-  else tagFailure();
+  else cacheFailure(outcome.failure);
   return outcome;
 }
 
-/** Inside `"use cache"`: the shortest lifetime and the failure tag. */
-function tagFailure(): void {
+/**
+ * Inside `"use cache"`: a missing movie is kept for minutes; a transient
+ * failure gets the shortest lifetime and the failure tag.
+ */
+function cacheFailure(failure: TmdbFailure): void {
+  if (!isTransient(failure)) {
+    cacheLife("minutes");
+    return;
+  }
   cacheLife("seconds");
   cacheTag(FAILURE_TAG);
 }
 
-/** Outside the cache: a failure expires at once, then is thrown as a TmdbError. */
+/** Outside the cache: a transient failure expires at once; any failure is thrown as a TmdbError. */
 function expireFailureAndUnwrap<T>(outcome: TmdbOutcome<T>): T {
-  if (!outcome.ok) revalidateTag(FAILURE_TAG, { expire: 0 });
+  if (!outcome.ok && isTransient(outcome.failure)) revalidateTag(FAILURE_TAG, { expire: 0 });
   return unwrapTmdb(outcome);
 }

@@ -60,6 +60,17 @@ export async function settleTmdb<T>(call: Promise<T>): Promise<TmdbOutcome<T>> {
 }
 
 /**
+ * Tells whether a TMDB failure may be gone on the next request, so it must not
+ * stay in the cache. A missing movie is TMDB's real answer, not a failure of
+ * the service, so it is kept like a success (Tiago's review of #217).
+ * @param failure - The failure of a TMDB call.
+ * @returns True for `unavailable` and `busy`, false for `not_found`.
+ */
+export function isTransient(failure: TmdbFailure): boolean {
+  return failure.kind !== "not_found";
+}
+
+/**
  * The opposite of {@link settleTmdb}, outside the cache: gives back the value,
  * or throws a real TmdbError, so the routes can use `instanceof`.
  * @param outcome - What a cached TMDB function returned.
