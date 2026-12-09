@@ -76,7 +76,7 @@ Search movies by title. TMDB orders the results by relevance; this route has no 
 
 - **Type:** route handler
 - **Name / path:** `GET /api/catalog/search?q=&page=`
-- **Input:** `q` (required, 1 to 100 characters, trimmed) · `page` (optional, 1 to 500, default 1)
+- **Input:** `q` (required, 1 to 100 characters, trimmed, no control characters) · `page` (optional, 1 to 500, default 1)
 - **Output (success):** 200 · `Paginated<MovieSummary>`
 - **Errors:** 400 (`q`, `page`) · 401 · 502 · 503
 - **Shared type:** `Paginated<MovieSummary>`
@@ -244,7 +244,7 @@ One list, with search, filters, sorting and pagination combined in one request (
 
 - **Type:** route handler
 - **Name / path:** `GET /api/me/lists/{status}?q=&genre=&sort=&page=`
-- **Input:** `status` in the path · `q` (text in the title, 1 to 100 characters) · `genre` (a TMDB genre id) · `sort` (`updated`, `name`, `release`; default `updated`) · `page` (default 1). All query parameters are optional and combine.
+- **Input:** `status` in the path · `q` (text in the title, 1 to 100 characters, trimmed, no control characters) · `genre` (a TMDB genre id) · `sort` (`updated`, `name`, `release`; default `updated`) · `page` (default 1). All query parameters are optional and combine.
 - **Output (success):** 200 · `Paginated<ListItem>`, 20 per page
 - **Errors:** 400 (`status`, `q`, `genre`, `sort`, `page`) · 401
 - **Shared type:** `Paginated<ListItem>`, `ListSort`

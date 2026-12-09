@@ -340,15 +340,15 @@ async function checkSearch(user) {
   expectEqual([none.data.results, none.data.totalResults], [[], 0], "its movies and total");
 
   // Text that could break a URL, a query or a parser on the way to TMDB.
-  for (const text of ["amélie", "千と千尋", "🎬", "50%", "a&page=9", "' OR 1=1 --", "\u0000"]) {
+  for (const text of ["amélie", "千と千尋", "🎬", "50%", "a&page=9", "' OR 1=1 --"]) {
     const odd = await search(`?q=${encodeURIComponent(text)}`);
-    assert.ok([200, 400].includes(odd.status), `q=${show(text)}: got ${odd.status} ${show(odd.data)}`);
-    pass(`q=${show(text)} → ${styleText("bold", String(odd.status))}, never a 5xx`);
+    expectStatus(odd, 200, `q=${show(text)}`);
   }
 
   expectInvalid(await search(""), ["q"], "no q");
   expectInvalid(await search("?q=%20%20%20"), ["q"], "q with only spaces");
   expectInvalid(await search(`?q=${"a".repeat(101)}`), ["q"], "q of 101 characters");
+  expectInvalid(await search("?q=%00"), ["q"], "q with the null character");
   expectInvalid(await search("?q=dune&page=501"), ["page"], "page=501");
 }
 

@@ -15,6 +15,7 @@ export const CATALOG_FIRST_YEAR = 1900;
 
 const PAGE_RULE = `Must be a whole number from 1 to ${CATALOG_MAX_PAGE}`;
 const QUERY_RULE = "Must be 1 to 100 characters";
+const QUERY_CHARACTERS_RULE = "Remove control characters";
 const GENRE_RULE = "Must be a genre id from GET /api/catalog/genres";
 const YEAR_RULE = `Must be a year from ${CATALOG_FIRST_YEAR} to this year`;
 const RATING_RULE = "Must be a number from 0 to 10";
@@ -34,12 +35,17 @@ export const catalogPageSchema = z
   .transform(Number)
   .pipe(z.int().max(CATALOG_MAX_PAGE, { error: PAGE_RULE }));
 
-/** `?q=` of Search by name: trimmed, 1 to 100 characters. */
+/**
+ * `?q=` of Search by name and of the search in my lists (#219): trimmed, 1 to
+ * 100 characters. No control characters: Postgres refuses the null character
+ * in a text, so it would answer 500 instead of 400.
+ */
 export const searchTextSchema = z
   .string({ error: QUERY_RULE })
   .trim()
   .min(1, { error: QUERY_RULE })
-  .max(100, { error: QUERY_RULE });
+  .max(100, { error: QUERY_RULE })
+  .refine((text) => !/\p{Cc}/u.test(text), { error: QUERY_CHARACTERS_RULE });
 
 /** `?genre=` of Explore: a TMDB genre id; the route also checks that it exists. */
 export const genreIdSchema = z

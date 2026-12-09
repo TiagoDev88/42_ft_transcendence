@@ -38,6 +38,18 @@ test("search needs q, trimmed, 1 to 100 characters", () => {
   assert.deepEqual(errorsOf(searchQuerySchema, { q: "a".repeat(101) }), { q: "Must be 1 to 100 characters" });
 });
 
+test("search rejects control characters, which Postgres cannot store as text", () => {
+  for (const q of ["\u0000", "du\u0000ne", "du\nne", "du\tne"]) {
+    assert.deepEqual(errorsOf(searchQuerySchema, { q }), { q: "Remove control characters" });
+  }
+});
+
+test("search accepts accents, other scripts, emoji and symbols", () => {
+  for (const q of ["amélie", "千と千尋", "🎬", "50%", "' OR 1=1 --"]) {
+    assert.equal(searchQuerySchema.parse({ q }).q, q);
+  }
+});
+
 test("explore with no parameters is popular, page 1, no filters", () => {
   assert.deepEqual(exploreQuerySchema.parse({}), { sort: "popular", page: 1 });
 });
