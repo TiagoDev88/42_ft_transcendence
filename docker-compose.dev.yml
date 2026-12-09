@@ -37,6 +37,9 @@ services:
       - /repo/apps/web/node_modules
       - /repo/apps/web/.next
       - /repo/packages/shared/node_modules
+      # Own avatars volume in dev (#42): same path, so it replaces the one from
+      # docker-compose.yml. Created from the dev image, owned by DEV_UID.
+      - avatars-dev:/app/uploads/avatars
     healthcheck:
       # First request compiles the route: allow more time than in production.
       start_period: 90s
@@ -58,3 +61,6 @@ services:
       - /repo/packages/shared/node_modules
     healthcheck:
       start_period: 60s
+
+volumes:
+  avatars-dev: {}
