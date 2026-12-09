@@ -4,15 +4,17 @@ import { randomBytes } from "node:crypto";
 import { inspect, styleText } from "node:util";
 
 // Acceptance test for Advanced search (#220, module #13): Explore (filters,
-// sorting, pagination), Search by name and the genre list, against a running
-// stack, on the real TMDB. Run it through scripts/smoke/catalog-api.sh.
+// sorting, pagination), Search by name and the genre list, on the real TMDB,
+// and the search inside my lists (#219), on our database. Run it through
+// scripts/smoke/catalog-api.sh, against a running stack.
 //
 // TMDB's data changes every day, so the checks are properties of the results
 // ("every movie has genre 35"), never exact movies. Two temporary users, A and
 // B, removed before and after the run: the TMDB pages are cached for everyone,
 // so B proves that A's list and rating never leak through the cache. The real
-// movie A puts in a list (Inception) stays, as any local copy. The search
-// inside my lists (#219) is added when that task is done. A TMDB failure (502)
+// movie A puts in a list (Inception) stays, as any local copy. The search in my
+// lists uses fake stored movies and genres (TMDB ids from 2100000501, far from
+// real ones), so its results are exact; they are removed too. A TMDB failure (502)
 // and too many requests (503) cannot be caused on demand: the unit tests cover
 // them. Colors only in a terminal; NO_COLOR=1 turns them off.
 
@@ -36,6 +38,42 @@ const RATING_LAG = 0.05;
 
 /** How many requests are sent at the same moment in the parallel checks. */
 const CROWD = 10;
+
+/** Fake genres for the lists, and a genre id that no movie has. */
+const [SPACE, DRAMA, NO_SUCH_GENRE] = [2100000501, 2100000502, 2100000599];
+
+/**
+ * A's `watched` list, last change first. The titles differ in what the search
+ * must get right: capitals, accents, and `%` and `_`, which mean "anything" in
+ * a SQL pattern ("100%" must not find "100 Wolves").
+ */
+const WATCHED = [
+  { tmdbId: 2100000511, title: "Smoke Dune", releaseDate: "2021-09-15", genres: [SPACE] },
+  { tmdbId: 2100000512, title: "smoke dune: part two", releaseDate: "2024-02-27", genres: [SPACE, DRAMA] },
+  { tmdbId: 2100000513, title: "Smoke École", releaseDate: null, genres: [DRAMA] },
+  { tmdbId: 2100000514, title: "Smoke 100% Wolf", releaseDate: "2020-05-29", genres: [] },
+  { tmdbId: 2100000515, title: "Smoke 100 Wolves", releaseDate: "1990-01-01", genres: [] },
+  { tmdbId: 2100000516, title: "Smoke A_B", releaseDate: "2000-01-01", genres: [DRAMA] },
+  { tmdbId: 2100000517, title: "Smoke AxB", releaseDate: "2010-01-01", genres: [DRAMA] },
+];
+const [DUNE, DUNE_TWO, ECOLE, WOLF, WOLVES, A_B, AXB] = WATCHED.map((movie) => movie.tmdbId);
+
+/** Matches "dune" too, but it is in A's `dropped` list. */
+const DUNE_DROPPED = { tmdbId: 2100000521, title: "Smoke Dune Dropped", releaseDate: null, genres: [SPACE] };
+
+/** Matches "dune" too, but only B has it, in `watched`. */
+const DUNE_OF_B = { tmdbId: 2100000522, title: "Smoke Dune of B", releaseDate: null, genres: [SPACE] };
+
+/** 25 movies (two pages) with the same title, date and last change: only a tiebreak orders them. */
+const TWINS = Array.from({ length: 25 }, (_, i) => ({
+  tmdbId: 2100000601 + i,
+  title: "Smoke Twin",
+  releaseDate: "2015-05-05",
+  genres: [DRAMA],
+}));
+
+/** Every fake movie, for the setup and the cleanup. */
+const FAKE_MOVIES = [...WATCHED, DUNE_DROPPED, DUNE_OF_B, ...TWINS];
 
 /** The fields of a movie card in the contract (`MovieSummary`), in alphabetical order. */
 const MOVIE_FIELDS = [
@@ -191,11 +229,11 @@ async function register(index) {
 }
 
 /**
- * Removes the temporary users; their lists and ratings go with them (Cascade).
- * Runs before the test too, because a run stopped with Ctrl-C skips the cleanup.
- * The credentials come from the postgres container, never from this script.
+ * Runs SQL inside the postgres container; the credentials come from the
+ * container's own environment, never from this script.
+ * @param sql - The statements to run.
  */
-function cleanup() {
+function psql(sql) {
   const result = spawnSync(
     "docker",
     [
@@ -207,10 +245,61 @@ function cleanup() {
       "-c",
       'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
     ],
-    { input: `DELETE FROM "user" WHERE email IN (${emails.map((email) => `'${email}'`).join(", ")});`, encoding: "utf8" },
+    { input: sql, encoding: "utf8" },
   );
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`psql failed: ${result.stderr}`);
+}
+
+/**
+ * Removes the temporary users (their lists and ratings go with them, Cascade)
+ * and the fake movies and genres. Runs before the test too, because a run
+ * stopped with Ctrl-C skips the cleanup. Order matters: a movie cannot be
+ * deleted while a list entry or a rating points to it (Restrict).
+ */
+function cleanup() {
+  const fakeTitles = `SELECT id FROM title WHERE "tmdbId" IN (${FAKE_MOVIES.map((movie) => movie.tmdbId).join(", ")})`;
+  psql(`
+    DELETE FROM "user" WHERE email IN (${emails.map((email) => `'${email}'`).join(", ")});
+    DELETE FROM tracking WHERE "titleId" IN (${fakeTitles});
+    DELETE FROM title_rating WHERE "titleId" IN (${fakeTitles});
+    DELETE FROM title WHERE id IN (${fakeTitles});
+    DELETE FROM genre WHERE "tmdbId" IN (${SPACE}, ${DRAMA});
+  `);
+}
+
+/** Stores the fake movies and genres as local copies, as if users had added them before. */
+function storeFakeMovies() {
+  const titles = FAKE_MOVIES.map(
+    ({ tmdbId, title, releaseDate }) => `(${tmdbId}, '${title}', ${releaseDate ? `DATE '${releaseDate}'` : "NULL"})`,
+  );
+  const links = FAKE_MOVIES.flatMap(({ tmdbId, genres }) => genres.map((genre) => `(${tmdbId}, ${genre})`));
+  psql(`
+    INSERT INTO title ("tmdbId", title, "releaseDate") VALUES ${titles.join(", ")};
+    INSERT INTO genre ("tmdbId", name) VALUES (${SPACE}, 'Smoke Space'), (${DRAMA}, 'Smoke Drama');
+    INSERT INTO title_genre ("titleId", "genreId")
+    SELECT t.id, g.id FROM (VALUES ${links.join(", ")}) AS link (title, genre)
+    JOIN title t ON t."tmdbId" = link.title JOIN genre g ON g."tmdbId" = link.genre;
+  `);
+}
+
+/**
+ * Puts stored movies in a list, straight in the database, to choose the date
+ * of each last change.
+ * @param index - The owner: 0 for A, 1 for B.
+ * @param status - The list.
+ * @param movies - The movies, the last changed first.
+ * @param minutesApart - Time between two changes; 0 gives every movie the same date.
+ */
+function fillList(index, status, movies, minutesApart) {
+  const entries = movies.map(({ tmdbId }, position) => `(${tmdbId}, ${position * minutesApart})`);
+  psql(`
+    INSERT INTO tracking ("userId", "titleId", status, "updatedAt")
+    SELECT u.id, t.id, '${status}', now() - entry.age * interval '1 minute'
+    FROM (VALUES ${entries.join(", ")}) AS entry (movie, age)
+    JOIN title t ON t."tmdbId" = entry.movie
+    JOIN "user" u ON u.username = '${usernames[index]}';
+  `);
 }
 
 /**
@@ -431,18 +520,102 @@ async function checkConcurrency(a, b) {
   expectEqual(pages.map((result) => result.data.page), Array.from({ length: CROWD }, (_, index) => index + 1), "each answer has its own page");
 }
 
+/**
+ * Search inside my lists (#219): text, genre, sort and page, alone and
+ * combined, on lists whose content is known, so every answer is exact.
+ * @param a - The owner of the lists.
+ * @param b - Another user, with movies that match the same searches.
+ */
+async function checkMyLists(a, b) {
+  section("Search in my lists");
+  const before = tmdbCalls();
+  const list = (status, params) =>
+    request(`/api/me/lists/${status}?${new URLSearchParams(params)}`, { user: a });
+  const expectMovies = async (params, expected, label) => {
+    const result = await list("watched", params);
+    assert.equal(result.status, 200, `${label}: got ${result.status} ${show(result.data)}`);
+    assert.deepEqual(idsOf(result.data), expected, label);
+    assert.equal(result.data.totalResults, expected.length, `${label}: totalResults`);
+    pass(`${label} (${expected.length})`);
+  };
+
+  await expectMovies({}, [DUNE, DUNE_TWO, ECOLE, WOLF, WOLVES, A_B, AXB], "no parameters: the whole list, last change first");
+  await expectMovies({ q: "dUnE" }, [DUNE, DUNE_TWO], "q=dUnE: capitals do not matter; not A's dropped list, not B's list");
+  await expectMovies({ q: "école" }, [ECOLE], "q=école: capitals with accents");
+  await expectMovies({ q: "100%" }, [WOLF], 'q=100%: the sign %, not "anything"');
+  await expectMovies({ q: "a_b" }, [A_B], 'q=a_b: the sign _, not "any letter"');
+  await expectMovies({ q: "\\" }, [], "q=\\: no movie, no error");
+  await expectMovies({ q: "' OR 1=1 --" }, [], "q=' OR 1=1 --: no movie, no SQL injection");
+
+  await expectMovies({ genre: SPACE }, [DUNE, DUNE_TWO], "genre: only movies that have it");
+  await expectMovies({ genre: NO_SUCH_GENRE }, [], "a genre no movie has: an empty list, not an error");
+
+  await expectMovies({ sort: "name" }, [WOLF, WOLVES, A_B, AXB, DUNE, DUNE_TWO, ECOLE], "sort=name: A to Z, capitals do not matter");
+  await expectMovies({ sort: "release" }, [DUNE_TWO, DUNE, WOLF, AXB, A_B, WOLVES, ECOLE], "sort=release: newest first, no date last");
+  await expectMovies({ sort: "updated" }, [DUNE, DUNE_TWO, ECOLE, WOLF, WOLVES, A_B, AXB], "sort=updated: the default order");
+
+  await expectMovies(
+    { q: "dune", genre: SPACE, sort: "release", page: 1 },
+    [DUNE_TWO, DUNE],
+    "text + genre + sort + page in one request",
+  );
+  await expectMovies({ q: "dune", genre: DRAMA }, [DUNE_TWO], "text + genre: movies that match both");
+
+  for (const sort of ["updated", "name", "release"]) {
+    const pages = [
+      await list("to_be_watched", { q: "twin", genre: DRAMA, sort }),
+      await list("to_be_watched", { q: "twin", genre: DRAMA, sort, page: 2 }),
+    ];
+    assert.deepEqual(pages.map((page) => page.data.results?.length), [20, 5], `sort=${sort}: page sizes`);
+    assert.deepEqual(pages.map((page) => [page.data.totalPages, page.data.totalResults]), [[2, 25], [2, 25]]);
+    assert.equal(new Set(pages.flatMap((page) => idsOf(page.data))).size, TWINS.length, `sort=${sort}: repeated movies`);
+    pass(`sort=${sort}: 25 identical movies on 2 pages, none repeated or missing`);
+  }
+  const past = await list("watched", { q: "dune", page: 2 });
+  expectStatus(past, 200, "a page after the last one of a search");
+  expectEqual([past.data.results, past.data.totalResults], [[], 2], "its movies and total");
+
+  const rateDune = (user, value) =>
+    request(`/api/me/movies/${DUNE}/rating`, { user, method: "PUT", body: { value } });
+  expectStatus(await rateDune(a, 5), 200, "A rates Dune 5");
+  expectStatus(await rateDune(b, 1), 200, "B rates Dune 1");
+  const rated = await list("watched", { q: "dune" });
+  expectEqual(rated.data.results.map((movie) => movie.myRating), [5, null], "A's ratings on A's search");
+
+  expectInvalid(
+    await list("favorites", { q: " ", genre: "abc", sort: "oldest", page: 0 }),
+    ["genre", "page", "q", "sort", "status"],
+    "unknown list and every parameter wrong",
+  );
+  expectInvalid(await list("watched", { q: "\u0000" }), ["q"], "q with the null character");
+  expectInvalid(await list("watched", { q: "a".repeat(101) }), ["q"], "q of 101 characters");
+  expectStatus(await request("/api/me/lists/watched?q=dune"), 401, "a search without a session");
+  const overridden = await list("watched", { q: "dune", status: "dropped" });
+  expectEqual(idsOf(overridden.data), [DUNE, DUNE_TWO], "?status= cannot replace the list of the path");
+
+  const crowd = await Promise.all(Array.from({ length: CROWD }, () => list("watched", { q: "dune", sort: "name" })));
+  expectEqual(crowd.map((result) => result.status), Array(CROWD).fill(200), `${CROWD} searches at the same moment`);
+  expectEqual(tmdbCalls() - before, 0, "TMDB calls for all of this (lists never call TMDB)");
+}
+
 /** Runs every check in order, with two fresh users. */
 async function run() {
   section("Setup");
   cleanup();
   const a = await register(0);
   const b = await register(1);
-  pass("two temporary users");
+  storeFakeMovies();
+  fillList(0, "watched", WATCHED, 1);
+  fillList(0, "dropped", [DUNE_DROPPED], 1);
+  fillList(0, "to_be_watched", TWINS, 0);
+  fillList(1, "watched", [DUNE_OF_B, WATCHED[0]], 1);
+  pass("two temporary users, fake movies stored in their lists");
 
   await checkNoSession();
   await checkGenres(a);
   await checkExplore(a);
   await checkSearch(a);
+  await checkMyLists(a, b);
   await checkMyData(a, b);
   await checkCache(a, b);
   await checkConcurrency(a, b);
