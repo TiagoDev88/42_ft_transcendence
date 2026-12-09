@@ -33,3 +33,9 @@ test("page accepts up to 1000", () => {
   assert.equal(listPageSchema.parse("1000"), 1000);
   assert.equal(listPageSchema.safeParse("1001").success, false);
 });
+
+test("page: a huge number gets the same message as any wrong page", () => {
+  for (const page of ["1001", "10000", "99999999999999999999"]) {
+    assert.equal(listPageSchema.safeParse(page).error?.issues[0]?.message, "Must be a whole number from 1");
+  }
+});
