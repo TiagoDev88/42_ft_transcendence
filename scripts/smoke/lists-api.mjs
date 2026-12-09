@@ -619,13 +619,47 @@ async function checkConcurrency(a, crowd) {
     );
     expectEqual(manyMovies, { 201: n * ROUNDS }, `1 user adds ${n} movies at once, ${ROUNDS} rounds`);
   }
+  await checkSameRating(crowd);
   await checkRatingRace(crowd[0]);
 }
 
 /**
- * Rule B in a race: rating a watched movie, moving it to `to_be_watched` and
- * moving it back to `watched`, {@link CROWD} of each at once. A rating may
- * answer 409 (the movie was in `to_be_watched` at that moment). Unlike the
+ * The same movie rated at the same moment (#27): {@link CROWD} times by one
+ * user, as with two open tabs, then once by each user of the crowd. One
+ * rating per user is left, with a value that the server accepted. One user's
+ * requests change the SAME row, so a rare 503 (nothing saved) is accepted.
+ * @param crowd - The users; the first one sends the repeated ratings.
+ */
+async function checkSameRating(crowd) {
+  const movie = CROWD_IDS[0];
+  const [user] = crowd;
+  const unexpected = [];
+  const wrongRounds = [];
+  for (let round = 0; round < ROUNDS; round += 1) {
+    clearLists(crowd);
+    await addMovie(user, "watched", movie);
+    const results = await Promise.all(Array.from({ length: CROWD }, (_, i) => rate(user, movie, (i % 5) + 1)));
+    unexpected.push(...results.map((result) => result.status).filter((status) => ![200, 503].includes(status)));
+    const accepted = results.filter((result) => result.status === 200).map((result) => result.data.value);
+    const stored = storedRatings([user], movie);
+    if (stored.length !== 1 || !accepted.includes(stored[0])) wrongRounds.push({ stored, accepted });
+  }
+  expectEqual(unexpected, [], `answers other than 200 and 503, 1 user rates a movie ${CROWD} times at once, ${ROUNDS} rounds`);
+  expectEqual(wrongRounds, [], "rounds without exactly one rating, of a value that was accepted");
+
+  clearLists(crowd);
+  await Promise.all(crowd.map((member) => addMovie(member, "watched", movie)));
+  const results = await Promise.all(crowd.map((member) => rate(member, movie, 5)));
+  expectEqual(results.map((result) => result.status), crowd.map(() => 200), `${CROWD} users rate the same movie at once`);
+  expectEqual(storedRatings(crowd, movie).length, CROWD, "ratings stored, one per user");
+  clearLists(crowd);
+}
+
+/**
+ * Rule B in a race: rating a watched movie, moving it to `to_be_watched`,
+ * moving it back to `watched` and removing it, {@link CROWD} of each at once.
+ * A rating may answer 409 (the movie was in `to_be_watched`, or in no list, at
+ * that moment) and a removal 404 (it was in another list). Unlike the
  * cases above, all these requests change the SAME row, so the conflicts are
  * real and a request may lose every attempt: a rare 503 (nothing saved, try
  * again) is the right answer and is only reported. No answer is a 500, and no
@@ -642,9 +676,10 @@ async function checkRatingRace(user) {
     assert.equal(added.status, 201, `rating race setup: ${show(added.data)}`);
     const results = await Promise.all(
       Array.from({ length: CROWD }, () => [
-        request(`/api/me/movies/${movie}/rating`, { user, method: "PUT", body: { value: 4 } }),
+        rate(user, movie, 4),
         addMovie(user, "to_be_watched", movie),
         addMovie(user, "watched", movie),
+        request(`/api/me/lists/watched/movies/${movie}`, { user, method: "DELETE" }),
       ]).flat(),
     );
     statuses.push(...results.map((result) => result.status));
@@ -670,6 +705,31 @@ async function checkRatingRace(user) {
  */
 function addMovie(user, status, tmdbId) {
   return request(`/api/me/lists/${status}/movies`, { user, method: "POST", body: { tmdbId } });
+}
+
+/**
+ * Rates a movie.
+ * @param user - Who rates.
+ * @param tmdbId - The movie.
+ * @param value - Stars, from 1 to 5.
+ * @returns What {@link request} returned.
+ */
+function rate(user, tmdbId, value) {
+  return request(`/api/me/movies/${tmdbId}/rating`, { user, method: "PUT", body: { value } });
+}
+
+/**
+ * Reads the ratings of a movie from the database.
+ * @param users - Whose ratings, by username.
+ * @param tmdbId - The movie.
+ * @returns The stored values, one per row.
+ */
+function storedRatings(users, tmdbId) {
+  const rows = psql(`
+    SELECT r.value FROM title_rating r JOIN "user" u ON u.id = r."userId" JOIN title t ON t.id = r."titleId"
+    WHERE t."tmdbId" = ${tmdbId} AND u.username IN (${users.map((user) => `'${user.username}'`).join(", ")});
+  `);
+  return rows.split("\n").filter(Boolean).map(Number);
 }
 
 /**
