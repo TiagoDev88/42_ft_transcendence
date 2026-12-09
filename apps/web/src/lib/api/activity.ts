@@ -1,32 +1,12 @@
 import "server-only";
-import type {
-  Activity,
-  ActivityFeedQuery,
-  ActivityFeedResponse,
-} from "@juno/shared";
+import type { ActivityFeedQuery, ActivityFeedResponse } from "@juno/shared";
 import { getFriendIds } from "@/lib/api/friends";
-import { emitEvent } from "@/lib/realtime/emit-event";
 import { prisma } from "@/lib/prisma";
 import {
   toActivityFeedResponse,
   toRatingActivity,
   toTrackingActivity,
 } from "@/lib/api/activity-shaping";
-
-export async function publishActivityToFriends(
-  actorId: string,
-  activity: Activity,
-): Promise<void> {
-  let friendIds: string[];
-  try {
-    friendIds = await getFriendIds(actorId);
-  } catch (error) {
-    console.error("Could not load friends for activity event:", error);
-    return;
-  }
-
-  await emitEvent("activity:new", activity, friendIds);
-}
 
 const TRACKING_ACTIVITY_SELECT = {
   id: true,

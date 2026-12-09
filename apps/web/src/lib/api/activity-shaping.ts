@@ -2,9 +2,11 @@ import type {
   Activity,
   ActivityFeedResponse,
   ActivityMovie,
+  EventUser,
   ListStatus,
 } from "@juno/shared";
 import { ratingValueSchema } from "@juno/shared";
+import { listActivity, ratingActivity } from "@/lib/services/activity-payload";
 
 type ActivityUser = {
   id: string;
@@ -31,7 +33,7 @@ export type RatingActivityRecord = {
   title: ActivityTitle;
 };
 
-function activityActor(user: ActivityUser) {
+function activityActor(user: ActivityUser): EventUser {
   return {
     id: user.id,
     username: user.username ?? user.name,
@@ -40,26 +42,13 @@ function activityActor(user: ActivityUser) {
   };
 }
 
-function activityMovie(title: ActivityTitle): ActivityMovie {
-  return {
-    tmdbId: title.tmdbId,
-    title: title.title,
-    posterPath: title.posterPath,
-  };
-}
-
 export function toTrackingActivity(record: TrackingActivityRecord): Activity {
-  const updatedAt = record.updatedAt.toISOString();
-  const base = {
-    id: `tracking:${record.id}:${updatedAt}`,
-    actor: activityActor(record.user),
-    movie: activityMovie(record.title),
-    createdAt: updatedAt,
-  };
-
-  return record.status === "watched"
-    ? { ...base, kind: "watched", status: "watched" }
-    : { ...base, kind: "list", status: record.status };
+  return listActivity(
+    activityActor(record.user),
+    record.title,
+    { id: record.id, updatedAt: record.updatedAt },
+    record.status,
+  );
 }
 
 export function toRatingActivity(record: RatingActivityRecord): Activity {
@@ -68,15 +57,12 @@ export function toRatingActivity(record: RatingActivityRecord): Activity {
     throw new Error(`Invalid stored movie rating for title rating ${record.id}`);
   }
 
-  const updatedAt = record.updatedAt.toISOString();
-  return {
-    id: `rating:${record.id}:${updatedAt}`,
-    actor: activityActor(record.user),
-    movie: activityMovie(record.title),
-    kind: "rating",
-    rating: value.data,
-    createdAt: updatedAt,
-  };
+  return ratingActivity(
+    activityActor(record.user),
+    record.title,
+    { id: record.id, updatedAt: record.updatedAt },
+    value.data,
+  );
 }
 
 export function newestFirst(activities: Activity[]): Activity[] {
