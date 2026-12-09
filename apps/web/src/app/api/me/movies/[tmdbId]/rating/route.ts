@@ -1,10 +1,9 @@
-import { ratingValueSchema, toApiErrors } from "@juno/shared";
+import { ratingValueSchema, tmdbIdSchema, toApiErrors } from "@juno/shared";
 import * as z from "zod";
 import { bodyFields } from "@/lib/api/body-fields";
 import { readJsonBody } from "@/lib/api/read-json-body";
 import { withUser } from "@/lib/api/require-user";
 import { serverErrorResponse } from "@/lib/api/server-error";
-import { tmdbIdParamSchema } from "@/lib/api/tmdb-id-param";
 import { withMetrics } from "@/lib/metrics";
 import { RatingError, rateMovie, removeRating, type RatingErrorKind } from "@/lib/services/ratings";
 
@@ -16,10 +15,10 @@ import { RatingError, rateMovie, removeRating, type RatingErrorKind } from "@/li
 type RouteContext = { params: Promise<{ tmdbId: string }> };
 
 /** The path's `tmdbId`, in an object so a 400 names the field. */
-const paramsSchema = z.object({ tmdbId: tmdbIdParamSchema });
+const paramsSchema = z.object({ tmdbId: tmdbIdSchema });
 
 /** The path's `tmdbId` and the body's `value`, checked together so a 400 lists every wrong field. */
-const rateSchema = z.object({ tmdbId: tmdbIdParamSchema, value: ratingValueSchema });
+const rateSchema = z.object({ tmdbId: tmdbIdSchema, value: ratingValueSchema });
 
 /**
  * The answer to one kind of rating error, always under the `tmdbId` field:

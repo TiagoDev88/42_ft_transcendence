@@ -1,8 +1,7 @@
-import { toApiErrors } from "@juno/shared";
+import { tmdbIdSchema, toApiErrors } from "@juno/shared";
 import * as z from "zod";
 import { withUser } from "@/lib/api/require-user";
 import { serverErrorResponse } from "@/lib/api/server-error";
-import { tmdbIdParamSchema } from "@/lib/api/tmdb-id-param";
 import { withMetrics } from "@/lib/metrics";
 import { getMovieDetails } from "@/lib/services/movie-page";
 import { TmdbError } from "@/lib/tmdb-api/errors";
@@ -16,7 +15,7 @@ import { tmdbErrorResponse } from "@/lib/tmdb-api/http-errors";
 type RouteContext = { params: Promise<{ tmdbId: string }> };
 
 /** The path parameters, in an object so a 400 names the field: `{ "errors": { "tmdbId": ... } }`. */
-const paramsSchema = z.object({ tmdbId: tmdbIdParamSchema });
+const paramsSchema = z.object({ tmdbId: tmdbIdSchema });
 
 export const GET = withMetrics(
   "/api/catalog/movies/[tmdbId]",

@@ -1,8 +1,7 @@
-import { listStatusSchema, toApiErrors } from "@juno/shared";
+import { listStatusSchema, tmdbIdSchema, toApiErrors } from "@juno/shared";
 import * as z from "zod";
 import { withUser } from "@/lib/api/require-user";
 import { serverErrorResponse } from "@/lib/api/server-error";
-import { tmdbIdParamSchema } from "@/lib/api/tmdb-id-param";
 import { withMetrics } from "@/lib/metrics";
 import { ListError, removeFromList } from "@/lib/services/lists";
 
@@ -14,7 +13,7 @@ import { ListError, removeFromList } from "@/lib/services/lists";
 type RouteContext = { params: Promise<{ status: string; tmdbId: string }> };
 
 /** The path's `status` and `tmdbId`, checked together so a 400 lists every wrong field. */
-const paramsSchema = z.object({ status: listStatusSchema, tmdbId: tmdbIdParamSchema });
+const paramsSchema = z.object({ status: listStatusSchema, tmdbId: tmdbIdSchema });
 
 export const DELETE = withMetrics(
   "/api/me/lists/[status]/movies/[tmdbId]",
