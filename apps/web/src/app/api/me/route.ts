@@ -1,9 +1,10 @@
 import { getCookies } from "better-auth/cookies";
 import { NextResponse } from "next/server";
 
+import { deleteUserWithImage } from "@/lib/api/avatar";
 import { withUser } from "@/lib/api/require-user";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { deleteAvatarFile } from "@/lib/avatar-files";
 
 // Delete my account (#167, docs/api/profile_routes.md, "Delete account").
 //
@@ -20,9 +21,12 @@ import { prisma } from "@/lib/prisma";
 // with requests started by another site.
 export const DELETE = withUser(async (_request, user) => {
   try {
-    // deleteMany, not delete: if the user is already gone (two clicks at once),
-    // there is nothing to delete and the answer is still 204, not an error.
-    await prisma.user.deleteMany({ where: { id: user.id } });
+    // If the user is already gone (two clicks at once), there is nothing to
+    // delete and the answer is still 204, not an error.
+    const result = await deleteUserWithImage(user.id);
+    // The avatar file is not in the database (#42): delete it after the commit,
+    // so a failed delete never leaves an account without its avatar.
+    if (result.found) await deleteAvatarFile(result.previous);
   } catch (error) {
     console.error("Delete account failed:", error);
     return Response.json({ errors: { "_": "Something went wrong" } }, { status: 500 });

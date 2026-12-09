@@ -21,6 +21,15 @@ export type UserProfile = {
   friendship: FriendRelationship | null;
 };
 
+/**
+ * `PUT` and `DELETE /api/me/avatar` (#42). Contract: docs/api/profile_routes.md.
+ * `image` is the new path (`/avatars/<uuid>.<ext>`), or `null` after DELETE:
+ * the frontend then shows the default avatar (initials).
+ */
+export type AvatarResponse = {
+  image: string | null;
+};
+
 // Characters that a name or a bio can never have (#200):
 // - control characters (\p{Cc}): line breaks, tabs, NUL... The bio allows "\n".
 // - bidi controls U+202A-202E and U+2066-2069: they change the order in which

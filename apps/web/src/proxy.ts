@@ -27,5 +27,8 @@ export const config = {
   // Also skip internal/: /internal/session (#130) is called by the realtime
   // service, not by a browser. It checks the secret header and the cookie
   // itself and must answer 401, not a redirect to /login.
-  matcher: ["/((?!api/|internal/|_next/|favicon.ico|icon.svg|apple-icon.png|brand/).*)"],
+  // Also skip avatars/: GET /avatars/[file] (#42) is an image, not a page, and
+  // next/image's optimizer requests it without the user's cookie. A redirect
+  // to /login would make every uploaded avatar fail (500 from /_next/image).
+  matcher: ["/((?!api/|internal/|avatars/|_next/|favicon.ico|icon.svg|apple-icon.png|brand/).*)"],
 };
