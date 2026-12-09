@@ -10,7 +10,7 @@ import { inspect, styleText } from "node:util";
 // Run it through scripts/smoke/lists-api.sh, against a running stack.
 //
 // Two temporary users, A and B, made friends; B listens to Socket.IO for A's
-// activity. The movie page uses the real TMDB (Inception, 27205; a missing id,
+// activity. Ten more users, with no friends, for the parallel checks. The movie page uses the real TMDB (Inception, 27205; a missing id,
 // 999999999). The lists use fake stored movies (TMDB ids from 2100000201, far
 // from real ones and from users-api.mjs's), so they also prove that a stored
 // movie needs no TMDB. The cache is checked with the TMDB metrics, read inside
@@ -43,15 +43,23 @@ const NOT_STORED = 2100000299;
 /** 13 fake movies for the overview's limit of 12 per list. */
 const OVERVIEW_IDS = Array.from({ length: 13 }, (_, i) => 2100000301 + i);
 
+/** The most requests sent at the same moment, and how many times each case runs. */
+const CROWD = 10;
+const ROUNDS = 5;
+
+/** One fake movie per parallel request, for the parallel checks. */
+const CROWD_IDS = Array.from({ length: CROWD }, (_, i) => 2100000401 + i);
+
 /** Every fake id, for the cleanup. */
-const FAKE_IDS = [M1, M2, M3, M_CONCURRENT, NOT_STORED, ...OVERVIEW_IDS];
+const FAKE_IDS = [M1, M2, M3, M_CONCURRENT, NOT_STORED, ...OVERVIEW_IDS, ...CROWD_IDS];
 
 /** How long to wait for an event that must not arrive. */
 const QUIET_MS = 1_500;
 
 const nonce = `${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 const password = `ListsSmoke-${randomBytes(12).toString("hex")}`;
-const usernames = ["a", "b"].map((suffix) => `l${nonce}_${suffix}`);
+const suffixes = ["a", "b", ...Array.from({ length: CROWD }, (_, i) => `c${i + 1}`)];
+const usernames = suffixes.map((suffix) => `l${nonce}_${suffix}`);
 const emails = usernames.map((username) => `${username}@example.com`);
 const sockets = [];
 let checks = 0;
@@ -144,7 +152,7 @@ async function request(path, { user, method = "GET", body } = {}) {
 
 /**
  * Registers one temporary user through the real sign-up (hashed password).
- * @param index - 0 for A, 1 for B.
+ * @param index - 0 for A, 1 for B, 2 and up for the crowd of the parallel checks.
  * @returns The username and the session cookie.
  */
 async function register(index) {
@@ -582,20 +590,117 @@ async function checkEvents(a, listener) {
 }
 
 /**
- * Two identical adds at the same moment leave one row and no 500 (#27).
- * @param a - The user who adds.
+ * Requests at the same moment (#27, Tiago's review of #217). Postgres cancels
+ * some of them even when they touch different rows (Serializable watches whole
+ * index pages), and the server must try them again by itself: every answer is
+ * a success, never a 5xx. Each case runs several rounds, because a race does
+ * not happen every time.
+ * @param a - The user of the two identical adds.
+ * @param crowd - {@link CROWD} users with empty lists.
  */
-async function checkConcurrency(a) {
-  section("Two requests at the same moment");
-  const add = () =>
-    request("/api/me/lists/watching/movies", { user: a, method: "POST", body: { tmdbId: M_CONCURRENT } });
-  const results = await Promise.all([add(), add()]);
-  expectEqual(results.map((result) => result.status).sort(), [200, 201], "statuses of two identical adds");
+async function checkConcurrency(a, crowd) {
+  section("Requests at the same moment");
+  const twice = await Promise.all([addMovie(a, "watching", M_CONCURRENT), addMovie(a, "watching", M_CONCURRENT)]);
+  expectEqual(twice.map((result) => result.status).sort(), [200, 201], "statuses of two identical adds");
   const rows = psql(`
     SELECT count(*) FROM tracking tr JOIN title t ON t.id = tr."titleId"
     JOIN "user" u ON u.id = tr."userId" WHERE u.username = '${a.username}' AND t."tmdbId" = ${M_CONCURRENT};
   `);
   expectEqual(rows, "1", "list entries after two identical adds");
+
+  for (const n of [3, CROWD]) {
+    const users = crowd.slice(0, n);
+    const sameMovie = await parallelRounds(crowd, () =>
+      users.map((user) => addMovie(user, "watched", CROWD_IDS[0])),
+    );
+    expectEqual(sameMovie, { 201: n * ROUNDS }, `${n} users add the same movie at once, ${ROUNDS} rounds`);
+    const manyMovies = await parallelRounds(crowd, () =>
+      CROWD_IDS.slice(0, n).map((tmdbId) => addMovie(crowd[0], "watched", tmdbId)),
+    );
+    expectEqual(manyMovies, { 201: n * ROUNDS }, `1 user adds ${n} movies at once, ${ROUNDS} rounds`);
+  }
+  await checkRatingRace(crowd[0]);
+}
+
+/**
+ * Rule B in a race: rating a watched movie, moving it to `to_be_watched` and
+ * moving it back to `watched`, {@link CROWD} of each at once. A rating may
+ * answer 409 (the movie was in `to_be_watched` at that moment). Unlike the
+ * cases above, all these requests change the SAME row, so the conflicts are
+ * real and a request may lose every attempt: a rare 503 (nothing saved, try
+ * again) is the right answer and is only reported. No answer is a 500, and no
+ * rating is left on a movie that cannot be rated.
+ * @param user - A user of the crowd.
+ */
+async function checkRatingRace(user) {
+  const movie = CROWD_IDS[0];
+  const statuses = [];
+  let orphans = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    clearLists([user]);
+    const added = await addMovie(user, "watched", movie);
+    assert.equal(added.status, 201, `rating race setup: ${show(added.data)}`);
+    const results = await Promise.all(
+      Array.from({ length: CROWD }, () => [
+        request(`/api/me/movies/${movie}/rating`, { user, method: "PUT", body: { value: 4 } }),
+        addMovie(user, "to_be_watched", movie),
+        addMovie(user, "watched", movie),
+      ]).flat(),
+    );
+    statuses.push(...results.map((result) => result.status));
+    orphans += Number(psql(`
+      SELECT count(*) FROM title_rating r JOIN "user" u ON u.id = r."userId"
+      WHERE u.username = '${user.username}' AND NOT EXISTS (
+        SELECT 1 FROM tracking tr WHERE tr."userId" = r."userId" AND tr."titleId" = r."titleId"
+        AND tr.status IN ('watched', 'watching', 'dropped'));
+    `));
+  }
+  clearLists([user]);
+  expectEqual(statuses.filter((status) => status === 500).length, 0, `500 answers in a rating race, ${ROUNDS} rounds`);
+  expectEqual(orphans, 0, "ratings left on a movie that cannot be rated");
+  info(`${statuses.filter((status) => status === 503).length} × 503 in ${statuses.length} requests (busy, nothing saved)`);
+}
+
+/**
+ * Puts a movie in one of a user's lists.
+ * @param user - The owner of the list.
+ * @param status - The list.
+ * @param tmdbId - The movie.
+ * @returns What {@link request} returned.
+ */
+function addMovie(user, status, tmdbId) {
+  return request(`/api/me/lists/${status}/movies`, { user, method: "POST", body: { tmdbId } });
+}
+
+/**
+ * Sends a batch of requests at the same moment, {@link ROUNDS} times, with
+ * empty lists before each round and after the last one.
+ * @param users - Whose lists are emptied.
+ * @param send - Starts the batch and returns its requests.
+ * @returns How many answers had each HTTP status, e.g. `{ 201: 15 }`.
+ */
+async function parallelRounds(users, send) {
+  const counts = {};
+  for (let round = 0; round < ROUNDS; round += 1) {
+    clearLists(users);
+    for (const result of await Promise.all(send())) {
+      counts[result.status] = (counts[result.status] ?? 0) + 1;
+    }
+  }
+  clearLists(users);
+  return counts;
+}
+
+/**
+ * Empties the lists and ratings of some users.
+ * @param users - The users, by username.
+ */
+function clearLists(users) {
+  const ids = `SELECT id FROM "user" WHERE username IN (${users.map((user) => `'${user.username}'`).join(", ")})`;
+  psql(`
+    DELETE FROM title_rating WHERE "userId" IN (${ids});
+    DELETE FROM tracking WHERE "userId" IN (${ids});
+  `);
 }
 
 /** Prints the checks that cannot run here, and how to do them by hand. */
@@ -608,7 +713,7 @@ function printManualChecks() {
   info("503 too many requests: not caused on purpose (it would abuse TMDB); covered by the unit tests.");
 }
 
-/** Runs every check in order, with two fresh friends. */
+/** Runs every check in order, with two fresh friends and a crowd of users. */
 async function run() {
   section("Setup");
   cleanup();
@@ -618,6 +723,9 @@ async function run() {
   seedFakeMovies(b);
   const listener = await listenToActivity(b);
   pass("two temporary friends, fake movies stored, B listening to Socket.IO");
+  const crowd = [];
+  for (let index = 2; index < usernames.length; index += 1) crowd.push(await register(index));
+  pass(`${CROWD} more temporary users for the parallel checks`);
 
   await checkNoSession();
   await checkMoviePage(a);
@@ -627,7 +735,7 @@ async function run() {
   await checkListPage(b);
   await checkRatings(a);
   await checkEvents(a, listener);
-  await checkConcurrency(a);
+  await checkConcurrency(a, crowd);
   printManualChecks();
 }
 
