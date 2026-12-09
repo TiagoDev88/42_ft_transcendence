@@ -16,6 +16,7 @@
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run build -w @juno/shared && npm run typecheck --workspaces --if-present",
     "dev:web": "npm run dev -w @juno/web",
-    "dev:realtime": "npm run dev -w @juno/realtime"
+    "dev:realtime": "npm run dev -w @juno/realtime",
+    "test": "npm run build -w @juno/shared && npm test --workspaces --if-present"
   }
 }

@@ -51,8 +51,9 @@ ENV NODE_ENV=development
 # otherwise Docker creates them as root and the app cannot write to them.
 ARG DEV_UID=1000
 ARG DEV_GID=1000
-RUN mkdir -p apps/web/.next apps/web/node_modules packages/shared/node_modules \
-    && chown -R "${DEV_UID}:${DEV_GID}" /repo
+# /app/uploads/avatars: the dev avatars volume (#42), same rule as above.
+RUN mkdir -p apps/web/.next apps/web/node_modules packages/shared/node_modules /app/uploads/avatars \
+    && chown -R "${DEV_UID}:${DEV_GID}" /repo /app/uploads/avatars
 USER ${DEV_UID}:${DEV_GID}
 EXPOSE 3000
 CMD ["sh", "-c", "npm run build -w @juno/shared && npm run dev -w @juno/web -- --hostname 0.0.0.0"]
@@ -78,7 +79,10 @@ COPY --from=build /repo/apps/web/.next/standalone ./
 # standalone does not include static assets: copy them or every CSS/JS file 404s.
 COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build /repo/apps/web/public ./apps/web/public
-RUN mkdir -p apps/web/.next/cache && chown node:node apps/web/.next/cache
+# Avatars (#42): the named volume is created from this folder, so it must
+# already exist owned by node, or the volume starts owned by root and uploads fail.
+RUN mkdir -p apps/web/.next/cache /app/uploads/avatars \
+    && chown node:node apps/web/.next/cache /app/uploads/avatars
 
 USER node
 EXPOSE 3000
