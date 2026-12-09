@@ -44,12 +44,13 @@ Session lifetime: 7 days, renewed while the user keeps using the site. These are
 | `POST /api/auth/sign-out` | Logout (`signOut()` in `lib/api/auth.ts`): deletes the session row and its cookie |
 | `POST /api/auth/sign-in/social` | OAuth (#126, D-5): the "Sign in with 42" button gets the 42 authorize URL. JSON only, with Better Auth's Origin check, its rate limit and its `callbackURL` check |
 | `GET /api/auth/callback/intra42` | OAuth (#126, D-5): 42 sends the browser back here with `?code=&state=`. One exact path per provider, GET only (`POST`, used by `form_post` providers, stays closed) |
+| `POST /api/auth/link-social` | Link 42 to my account from Edit profile (#128, D-5). Needs a session; Better Auth's Origin check and `callbackURL` check apply. 42 comes back to the same callback |
 
 - Every other route is closed (`/verify-password`, `/is-username-available`, `/get-session`, `/update-user`, `/list-sessions`...). An open route that nobody uses can become a hole when a new feature arrives: the review of #42 found that the open `/update-user` plus the new avatar DELETE would let one user delete another user's file.
 - Our own routes (`/api/register`, `/api/login`, `/api/me/...`) call `auth.api.*` on the server. That does not go through HTTP, so the allowlist does not affect them. The server reads the session with `auth.api.getSession` too.
 - The check compares the exact path that Better Auth's router reads (`new URL(request.url).pathname`) and the method. Other spellings (`%2F`, another case, an encoded letter) are not equal, so they get 404. Next.js answers `//` and a trailing `/` with a 308 to the clean path before our code runs; that new request is checked like any other.
 - `disabledPaths` in `lib/auth.ts` stays as a second layer.
-- OAuth (D-5) opens only the two routes above. Google (#125) adds `GET /callback/google`; explicit linking (#128) adds `POST /link-social`.
+- OAuth (D-5) opens only the routes above. Google (#125), if it is done, adds `GET /callback/google`. `/unlink-account` and `/list-accounts` stay closed.
 - Test: `scripts/smoke/better-auth-routes.sh` calls every Better Auth path with GET and POST.
 
 ---
@@ -183,6 +184,15 @@ Security:
 **Decision.** "Sign in with Google" and/or "Sign in with 42" through Better Auth: Google as a built-in provider, 42 through generic OAuth. An OAuth login is just another row in `Account`, so the schema does not change.
 
 **Linking (updated 2026-12-09).** An OAuth login is **never** linked to an existing account just because the email is the same (`accountLinking.disableImplicitLinking`). JUNO does not verify emails, so someone could sign up with another person's email and a password of their own, and later get into that person's account when they sign in with 42 or Google. Instead, a logged-in user links 42 or Google from settings (#128): they proved with the password that the account is theirs. A login with an email that already has an account ends on `/login?error=account_not_linked`.
+
+How a user links 42 (#128): logged in, from Edit profile, `POST /api/auth/link-social` with `{ "provider": "intra42", "callbackURL": "/settings/profile", "errorCallbackURL": "/settings/profile" }`, then the 42 login. The user proved both accounts are theirs (the JUNO session and the 42 login), so for this explicit link:
+- `trustedProviders: ["intra42"]`: 42 does not say whether the email is verified, and Better Auth refuses to link an unverified email from an untrusted provider.
+- `allowDifferentEmails: true`: most users sign up with a personal email, not the 42 one.
+- Both apply only to explicit linking: implicit linking stays off.
+- A 42 account already linked to another JUNO user is refused (`?error=account_already_linked_to_different_user`).
+- After linking, the user can log in with the password or with 42: same user. Nothing else of the user changes (name, username and image stay).
+- `getLoginMethods(userId)` (`lib/api/login-methods.ts`) tells Edit profile whether the user has a password and a linked 42 account, and whether 42 is set up on this server.
+- No unlink for now (not asked in #128).
 
 Alternatives for linking: automatic linking (option A: the attack above works) and email verification (option C: needs an email service, new screens and infra, and the subject does not ask for it).
 
