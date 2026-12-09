@@ -8,10 +8,13 @@ import { inspect, styleText } from "node:util";
 // stack, on the real TMDB. Run it through scripts/smoke/catalog-api.sh.
 //
 // TMDB's data changes every day, so the checks are properties of the results
-// ("every movie has genre 35"), never exact movies. One temporary user, removed
-// before and after the run; the real movie it puts in a list (Inception) stays,
-// as any local copy. The search inside my lists (#219) is added when that task
-// is done. Colors only in a terminal; NO_COLOR=1 turns them off.
+// ("every movie has genre 35"), never exact movies. Two temporary users, A and
+// B, removed before and after the run: the TMDB pages are cached for everyone,
+// so B proves that A's list and rating never leak through the cache. The real
+// movie A puts in a list (Inception) stays, as any local copy. The search
+// inside my lists (#219) is added when that task is done. A TMDB failure (502)
+// and too many requests (503) cannot be caused on demand: the unit tests cover
+// them. Colors only in a terminal; NO_COLOR=1 turns them off.
 
 const origin = process.env.JUNO_TEST_ORIGIN;
 if (!origin) {
@@ -24,9 +27,31 @@ const COMEDY = 35;
 /** A real TMDB movie, for my data on a search result. */
 const INCEPTION = 27205;
 
+/**
+ * How far a rating may be from its place or limit. TMDB sorts and filters with
+ * an index that is updated after the ratings themselves, so a few thousandths
+ * may not match (seen on 9 Dec 2026: 8.5, then 8.504, with `sort=top`).
+ */
+const RATING_LAG = 0.05;
+
+/** How many requests are sent at the same moment in the parallel checks. */
+const CROWD = 10;
+
+/** The fields of a movie card in the contract (`MovieSummary`), in alphabetical order. */
+const MOVIE_FIELDS = [
+  "genreIds",
+  "myRating",
+  "myStatus",
+  "posterPath",
+  "releaseDate",
+  "title",
+  "tmdbId",
+  "voteAverage",
+];
+
 const nonce = `${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
-const username = `c${nonce}_a`;
-const email = `${username}@example.com`;
+const usernames = ["a", "b"].map((suffix) => `c${nonce}_${suffix}`);
+const emails = usernames.map((username) => `${username}@example.com`);
 const password = `CatalogSmoke-${randomBytes(12).toString("hex")}`;
 const today = new Date().toISOString().slice(0, 10);
 let checks = 0;
@@ -40,6 +65,11 @@ function section(title) {
 function pass(message) {
   checks += 1;
   console.log(`  ${styleText("green", "✓")} ${message}`);
+}
+
+/** Prints a note that is not a check. */
+function info(message) {
+  console.log(`  ${styleText("dim", message)}`);
 }
 
 /** A value on one line, for error messages. */
@@ -63,6 +93,17 @@ function expectStatus(result, expected, label) {
 }
 
 /**
+ * Checks that a value equals what is expected and counts it.
+ * @param actual - The value found.
+ * @param expected - The value expected (compared deeply).
+ * @param label - What is checked, for the output.
+ */
+function expectEqual(actual, expected, label) {
+  assert.deepEqual(actual, expected, label);
+  pass(`${label} = ${styleText("bold", show(expected))}`);
+}
+
+/**
  * Checks a 400 answer and the field names in its errors.
  * @param result - What {@link request} returned.
  * @param fields - The keys expected in `errors`.
@@ -75,12 +116,15 @@ function expectInvalid(result, fields, label) {
 }
 
 /**
- * Checks that every movie of a page has a property, and that the page is not empty.
- * @param page - A `Paginated<MovieSummary>`.
+ * Checks that a request answered 200, that its page is not empty, and that
+ * every movie has a property.
+ * @param result - What {@link request} returned for a `Paginated<MovieSummary>`.
  * @param property - What each movie must satisfy.
  * @param label - The property, for the output.
  */
-function expectEveryMovie(page, property, label) {
+function expectEveryMovie(result, property, label) {
+  assert.equal(result.status, 200, `${label}: got ${result.status} ${show(result.data)}`);
+  const page = result.data;
   assert.ok(page.results.length > 0, `${label}: the page is empty`);
   const failing = page.results.filter((movie) => !property(movie));
   assert.deepEqual(failing, [], `${label}: these movies do not match`);
@@ -88,10 +132,23 @@ function expectEveryMovie(page, property, label) {
 }
 
 /**
+ * Checks that the movies of a page go from the highest to the lowest value.
+ * @param values - One number per movie, in the page's order.
+ * @param label - The order, for the output.
+ * @param tolerance - How much a value may be above the one before it.
+ */
+function expectDescending(values, label, tolerance = 0) {
+  assert.ok(values.length > 1, `${label}: not enough movies to see an order`);
+  const firstWrong = values.findIndex((value, index) => index > 0 && value > values[index - 1] + tolerance);
+  assert.equal(firstWrong, -1, `${label}: out of order in ${show(values)}`);
+  pass(`${label} (${values.length} movies)`);
+}
+
+/**
  * Sends a request to the stack.
  * @param path - The path with its query string, e.g. "/api/catalog/explore?genre=35".
  * @param options - `user` (sends its session cookie), `method` and `body` (sent as JSON).
- * @returns The status and the parsed body (or its text).
+ * @returns The status, the parsed body (or its text) and the headers.
  */
 async function request(path, { user, method = "GET", body } = {}) {
   const headers = {};
@@ -115,15 +172,16 @@ async function request(path, { user, method = "GET", body } = {}) {
 }
 
 /**
- * Registers the temporary user through the real sign-up (hashed password).
+ * Registers one temporary user through the real sign-up (hashed password).
+ * @param index - 0 for A, 1 for B.
  * @returns The user's session cookie.
  */
-async function register() {
+async function register(index) {
   const result = await request("/api/register", {
     method: "POST",
-    body: { username, email, password },
+    body: { username: usernames[index], email: emails[index], password },
   });
-  assert.equal(result.status, 201, `register ${username}: ${show(result.data)}`);
+  assert.equal(result.status, 201, `register ${usernames[index]}: ${show(result.data)}`);
   const cookie = result.headers
     .getSetCookie()
     .map((value) => value.split(";", 1)[0])
@@ -133,7 +191,7 @@ async function register() {
 }
 
 /**
- * Removes the temporary user; their lists and ratings go with them (Cascade).
+ * Removes the temporary users; their lists and ratings go with them (Cascade).
  * Runs before the test too, because a run stopped with Ctrl-C skips the cleanup.
  * The credentials come from the postgres container, never from this script.
  */
@@ -149,10 +207,29 @@ function cleanup() {
       "-c",
       'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
     ],
-    { input: `DELETE FROM "user" WHERE email = '${email}';`, encoding: "utf8" },
+    { input: `DELETE FROM "user" WHERE email IN (${emails.map((email) => `'${email}'`).join(", ")});`, encoding: "utf8" },
   );
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`psql failed: ${result.stderr}`);
+}
+
+/**
+ * The number of requests sent to TMDB so far: the sum of `tmdb_requests_total`
+ * over every status, read from web's metrics inside the stack.
+ * @returns The total; it grows only when the client really calls TMDB.
+ */
+function tmdbCalls() {
+  const result = spawnSync(
+    "docker",
+    ["compose", "exec", "-T", "nginx", "curl", "-s", "http://web:3000/api/metrics"],
+    { encoding: "utf8" },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`metrics failed: ${result.stderr}`);
+  return result.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("tmdb_requests_total{"))
+    .reduce((sum, line) => sum + Number(line.split(" ").at(-1)), 0);
 }
 
 /** The ids of a page's movies. */
@@ -169,7 +246,7 @@ async function checkNoSession() {
 }
 
 /**
- * The genre list: TMDB's movie genres, with Comedy.
+ * The genre list: TMDB's movie genres, with Comedy, and only our two fields.
  * @param user - The logged-in user.
  */
 async function checkGenres(user) {
@@ -178,6 +255,8 @@ async function checkGenres(user) {
   expectStatus(genres, 200, "GET /api/catalog/genres");
   assert.ok(genres.data.some((genre) => genre.id === COMEDY && genre.name === "Comedy"), "no Comedy");
   pass(`${genres.data.length} genres, Comedy is ${COMEDY}`);
+  assert.ok(genres.data.every((genre) => Object.keys(genre).sort().join() === "id,name"), show(genres.data));
+  pass("each genre has only id and name");
 }
 
 /**
@@ -193,26 +272,43 @@ async function checkExplore(user) {
   expectStatus(first, 200, "no parameters (popular, page 1)");
   assert.ok(first.data.results.length <= 20 && first.data.totalPages <= 500, show(first.data));
   pass("20 movies per page at most, 500 pages at most");
-
-  const second = await explore("?page=2");
-  assert.deepEqual(idsOf(first.data).filter((id) => idsOf(second.data).includes(id)), []);
-  pass("pages 1 and 2 share no movie");
-
-  expectEveryMovie((await explore(`?genre=${COMEDY}`)).data, (movie) => movie.genreIds.includes(COMEDY), `genre=${COMEDY}: every movie has genre ${COMEDY}`);
-  expectEveryMovie((await explore("?minRating=8")).data, (movie) => movie.voteAverage >= 8, "minRating=8: every TMDB rating is 8 or more");
-  expectEveryMovie((await explore("?sort=recent")).data, (movie) => movie.releaseDate !== null && movie.releaseDate <= today, "sort=recent: no movie released after today");
-
-  const combined = await explore(`?genre=${COMEDY}&year=2019&minRating=7&sort=top&page=1`);
-  expectStatus(combined, 200, "genre + year + minRating + sort + page in one request");
+  expectEqual(first.headers.get("cache-control"), "no-store", "Cache-Control (the page has my data)");
   expectEveryMovie(
-    combined.data,
-    (movie) => movie.genreIds.includes(COMEDY) && movie.releaseDate?.startsWith("2019") && movie.voteAverage >= 7,
-    "every movie is a 2019 comedy rated 7 or more",
+    first,
+    (movie) => Object.keys(movie).sort().join() === MOVIE_FIELDS.join(),
+    "every movie has exactly the contract's fields",
   );
+
+  // `top` rather than `popular`: the popularity changes during the day, and a
+  // movie could move from page 1 to page 2 between the two requests.
+  const top = await explore("?sort=top");
+  const topPage2 = await explore("?sort=top&page=2");
+  expectStatus(topPage2, 200, "sort=top, page 2");
+  expectEqual(topPage2.data.page, 2, "its page number");
+  expectEqual(idsOf(top.data).filter((id) => idsOf(topPage2.data).includes(id)), [], "movies on both pages 1 and 2");
+
+  const recent = await explore("?sort=recent");
+  expectEveryMovie(recent, (movie) => movie.releaseDate !== null && movie.releaseDate <= today, "sort=recent: no movie released after today");
+  expectDescending(recent.data.results.map((movie) => Date.parse(movie.releaseDate)), "sort=recent: newest first");
+  expectDescending(top.data.results.map((movie) => movie.voteAverage), "sort=top: highest rating first", RATING_LAG);
+
+  expectEveryMovie(await explore(`?genre=${COMEDY}`), (movie) => movie.genreIds.includes(COMEDY), `genre=${COMEDY}: every movie has genre ${COMEDY}`);
+  expectEveryMovie(await explore("?year=1994"), (movie) => movie.releaseDate?.startsWith("1994"), "year=1994: every movie is from 1994");
+  expectEveryMovie(await explore("?minRating=8"), (movie) => movie.voteAverage >= 8 - RATING_LAG, "minRating=8: every TMDB rating is 8 or more");
+  expectEveryMovie(
+    await explore(`?genre=${COMEDY}&year=2019&minRating=7&sort=top&page=1`),
+    (movie) => movie.genreIds.includes(COMEDY) && movie.releaseDate?.startsWith("2019") && movie.voteAverage >= 7 - RATING_LAG,
+    "genre + year + minRating + sort + page in one request: every movie is a 2019 comedy rated 7 or more",
+  );
+
+  const nothing = await explore("?minRating=10&sort=top");
+  expectStatus(nothing, 200, "filters that match no movie");
+  expectEqual(nothing.data.results, [], "its movies");
 
   expectInvalid(await explore("?sort=oldest&minRating=11&page=501"), ["minRating", "page", "sort"], "sort=oldest, minRating=11, page=501");
   expectInvalid(await explore("?year=1800"), ["year"], "year=1800");
   expectInvalid(await explore("?genre=abc"), ["genre"], "genre=abc");
+  expectInvalid(await explore("?genre=&sort="), ["genre", "sort"], "empty genre and sort");
   const unknown = await explore("?genre=999999");
   expectInvalid(unknown, ["genre"], "genre=999999 (not a TMDB genre)");
   assert.equal(unknown.data.errors.genre, "Unknown genre");
@@ -235,6 +331,21 @@ async function checkSearch(user) {
   assert.deepEqual(idsOf(page1.data).filter((id) => idsOf(page2.data).includes(id)), []);
   pass("pages 1 and 2 share no movie");
 
+  const filtered = await search("?q=batman&genre=abc&sort=oldest");
+  expectStatus(filtered, 200, "filters are not read by a search, even invalid ones");
+  expectEqual(idsOf(filtered.data), idsOf(page1.data), "the same movies as without them");
+
+  const none = await search(`?q=${nonce}`);
+  expectStatus(none, 200, "a text no movie has");
+  expectEqual([none.data.results, none.data.totalResults], [[], 0], "its movies and total");
+
+  // Text that could break a URL, a query or a parser on the way to TMDB.
+  for (const text of ["amélie", "千と千尋", "🎬", "50%", "a&page=9", "' OR 1=1 --", "\u0000"]) {
+    const odd = await search(`?q=${encodeURIComponent(text)}`);
+    assert.ok([200, 400].includes(odd.status), `q=${show(text)}: got ${odd.status} ${show(odd.data)}`);
+    pass(`q=${show(text)} → ${styleText("bold", String(odd.status))}, never a 5xx`);
+  }
+
   expectInvalid(await search(""), ["q"], "no q");
   expectInvalid(await search("?q=%20%20%20"), ["q"], "q with only spaces");
   expectInvalid(await search(`?q=${"a".repeat(101)}`), ["q"], "q of 101 characters");
@@ -242,37 +353,99 @@ async function checkSearch(user) {
 }
 
 /**
- * My list and my rating on a search result: Inception, watched and rated 4.
- * @param user - The logged-in user.
+ * My list and my rating on the results: A watches and rates Inception. Both
+ * users get the same cached TMDB page, and only A sees A's data on it.
+ * @param a - The user who watches and rates.
+ * @param b - The user who did nothing.
  */
-async function checkMyData(user) {
+async function checkMyData(a, b) {
   section("My data on the results");
-  await request("/api/me/lists/watched/movies", { user, method: "POST", body: { tmdbId: INCEPTION } });
-  await request(`/api/me/movies/${INCEPTION}/rating`, { user, method: "PUT", body: { value: 4 } });
+  const searchInception = (user) => request("/api/catalog/search?q=inception", { user });
+  const inceptionIn = (result) => {
+    const movie = result.data.results.find((candidate) => candidate.tmdbId === INCEPTION);
+    assert.ok(movie, "Inception is not in the results");
+    return [movie.myStatus, movie.myRating];
+  };
 
-  const found = await request("/api/catalog/search?q=inception", { user });
-  expectStatus(found, 200, "q=inception");
-  const mine = found.data.results.find((movie) => movie.tmdbId === INCEPTION);
-  assert.ok(mine, "Inception is not in the results");
-  assert.deepEqual([mine.myStatus, mine.myRating], ["watched", 4]);
-  pass("Inception shows myStatus watched and myRating 4");
-  const others = found.data.results.filter((movie) => movie.tmdbId !== INCEPTION);
-  assert.ok(others.every((movie) => movie.myStatus === null && movie.myRating === null));
+  const before = await searchInception(a);
+  expectStatus(before, 200, "q=inception, before any list");
+  expectEqual(inceptionIn(before), [null, null], "A's myStatus and myRating");
+
+  const added = await request("/api/me/lists/watched/movies", { user: a, method: "POST", body: { tmdbId: INCEPTION } });
+  expectStatus(added, 201, "A adds Inception to watched");
+  const rated = await request(`/api/me/movies/${INCEPTION}/rating`, { user: a, method: "PUT", body: { value: 4 } });
+  expectStatus(rated, 200, "A rates it 4");
+
+  const after = await searchInception(a);
+  expectEqual(inceptionIn(after), ["watched", 4], "A's myStatus and myRating, at once (the cache has no personal data)");
+  const others = after.data.results.filter((movie) => movie.tmdbId !== INCEPTION);
+  assert.ok(others.every((movie) => movie.myStatus === null && movie.myRating === null), show(others));
   pass(`the other ${others.length} results have no list and no rating`);
+  expectEqual(inceptionIn(await searchInception(b)), [null, null], "B's myStatus and myRating on the same cached page");
+
+  // Explore too: Inception is among the best rated movies of 2010.
+  const explored = await request("/api/catalog/explore?year=2010&sort=top", { user: a });
+  expectStatus(explored, 200, "explore year=2010, sort=top");
+  expectEqual(inceptionIn(explored), ["watched", 4], "A's myStatus and myRating on Explore");
 }
 
-/** Runs every check in order, with a fresh user. */
+/**
+ * The cache, through the TMDB metrics: a page asked again, also by another
+ * user, does not reach TMDB.
+ * @param a - The user who asks first.
+ * @param b - The user who asks for the same page.
+ */
+async function checkCache(a, b) {
+  section("Cache (TMDB metrics)");
+  const path = `/api/catalog/explore?genre=${COMEDY}&year=2001&sort=top`;
+  await request("/api/catalog/genres", { user: a });
+  expectStatus(await request(path, { user: a }), 200, "a page, asked by A");
+  const before = tmdbCalls();
+  expectStatus(await request(path, { user: b }), 200, "the same page, asked by B");
+  await request("/api/catalog/genres", { user: b });
+  expectEqual(tmdbCalls() - before, 0, "TMDB calls for the same page and the genres asked again");
+}
+
+/**
+ * Requests at the same moment: one page asked by many at once, then many pages
+ * at once. Every answer is a success.
+ * @param a - One of the users who ask.
+ * @param b - The other one.
+ */
+async function checkConcurrency(a, b) {
+  section("Requests at the same moment");
+  const explore = (query, index) => request(`/api/catalog/explore?${query}`, { user: index % 2 === 0 ? a : b });
+  const allOk = Array(CROWD).fill(200);
+
+  // A page nobody asked for yet, or one that left the cache: a random year.
+  const year = 1950 + (randomBytes(1)[0] % 70);
+  const before = tmdbCalls();
+  const same = await Promise.all(Array.from({ length: CROWD }, (_, index) => explore(`year=${year}`, index)));
+  expectEqual(same.map((result) => result.status), allOk, `${CROWD} requests for the same page`);
+  const lists = new Set(same.map((result) => idsOf(result.data).join()));
+  expectEqual(lists.size, 1, "different answers among them");
+  info(`${tmdbCalls() - before} TMDB calls for these ${CROWD} requests`);
+
+  const pages = await Promise.all(Array.from({ length: CROWD }, (_, index) => explore(`year=${year}&page=${index + 1}`, index)));
+  expectEqual(pages.map((result) => result.status), allOk, `${CROWD} different pages`);
+  expectEqual(pages.map((result) => result.data.page), Array.from({ length: CROWD }, (_, index) => index + 1), "each answer has its own page");
+}
+
+/** Runs every check in order, with two fresh users. */
 async function run() {
   section("Setup");
   cleanup();
-  const user = await register();
-  pass("one temporary user");
+  const a = await register(0);
+  const b = await register(1);
+  pass("two temporary users");
 
   await checkNoSession();
-  await checkGenres(user);
-  await checkExplore(user);
-  await checkSearch(user);
-  await checkMyData(user);
+  await checkGenres(a);
+  await checkExplore(a);
+  await checkSearch(a);
+  await checkMyData(a, b);
+  await checkCache(a, b);
+  await checkConcurrency(a, b);
 }
 
 let testError;
