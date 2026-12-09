@@ -2,6 +2,7 @@ import "server-only";
 import type { Genre, Paginated } from "@juno/shared";
 import { cacheLife } from "next/cache";
 import type { DiscoverFilters } from "./discover-params";
+import { settleTmdb, unwrapTmdb, type TmdbOutcome } from "./errors";
 import { tmdbDiscoverMovies, tmdbGetGenres, tmdbGetMovie, tmdbSearchMovies } from "./movies";
 import type { CatalogMovie, CatalogMovieDetails } from "./normalize";
 
@@ -18,21 +19,35 @@ import type { CatalogMovie, CatalogMovieDetails } from "./normalize";
 // expires after 1 hour; `hours` after 1 hour / 1 day; `days` after 1 day / 1 week.
 // After the refresh time, the old result is still served while a new one is
 // fetched in the background (stale-while-revalidate).
-// To check during implementation: a TMDB error must not stay in the cache.
+// Errors: a TmdbError thrown inside `"use cache"` reaches the caller as a
+// plain Error, so the routes' `instanceof TmdbError` failed and every TMDB
+// error answered 500. Each `*Outcome` function below returns the error as
+// data instead (settleTmdb), cached for `seconds` only so a short TMDB failure
+// does not stay; each exported function throws it again (unwrapTmdb).
 
 /**
  * {@link tmdbSearchMovies}, cached for minutes: results change constantly.
  * @param query - The text, already validated.
  * @param page - The page, from 1 to 500.
  * @returns One page of movie cards.
+ * @throws {@link TmdbError} when TMDB fails.
  */
 export async function cachedSearchMovies(
   query: string,
   page: number,
 ): Promise<Paginated<CatalogMovie>> {
+  return unwrapTmdb(await searchMoviesOutcome(query, page));
+}
+
+async function searchMoviesOutcome(
+  query: string,
+  page: number,
+): Promise<TmdbOutcome<Paginated<CatalogMovie>>> {
   "use cache";
-  cacheLife("minutes");
-  return tmdbSearchMovies(query, page);
+  const outcome = await settleTmdb(tmdbSearchMovies(query, page));
+  if (outcome.ok) cacheLife("minutes");
+  else cacheLife("seconds");
+  return outcome;
 }
 
 /**
@@ -40,33 +55,57 @@ export async function cachedSearchMovies(
  * @param filters - The Explore filters, already validated.
  * @param page - The page, from 1 to 500.
  * @returns One page of movie cards.
+ * @throws {@link TmdbError} when TMDB fails.
  */
 export async function cachedDiscoverMovies(
   filters: DiscoverFilters,
   page: number,
 ): Promise<Paginated<CatalogMovie>> {
+  return unwrapTmdb(await discoverMoviesOutcome(filters, page));
+}
+
+async function discoverMoviesOutcome(
+  filters: DiscoverFilters,
+  page: number,
+): Promise<TmdbOutcome<Paginated<CatalogMovie>>> {
   "use cache";
-  cacheLife("minutes");
-  return tmdbDiscoverMovies(filters, page);
+  const outcome = await settleTmdb(tmdbDiscoverMovies(filters, page));
+  if (outcome.ok) cacheLife("minutes");
+  else cacheLife("seconds");
+  return outcome;
 }
 
 /**
  * {@link tmdbGetGenres}, cached for days: the list almost never changes.
  * @returns TMDB's movie genres.
+ * @throws {@link TmdbError} when TMDB fails.
  */
 export async function cachedGetGenres(): Promise<Genre[]> {
+  return unwrapTmdb(await genresOutcome());
+}
+
+async function genresOutcome(): Promise<TmdbOutcome<Genre[]>> {
   "use cache";
-  cacheLife("days");
-  return tmdbGetGenres();
+  const outcome = await settleTmdb(tmdbGetGenres());
+  if (outcome.ok) cacheLife("days");
+  else cacheLife("seconds");
+  return outcome;
 }
 
 /**
  * {@link tmdbGetMovie}, cached for hours: movie details change rarely.
  * @param tmdbId - TMDB's movie id, already validated.
  * @returns The movie page data from TMDB.
+ * @throws {@link TmdbError} when TMDB fails (`not_found` for an unknown id).
  */
 export async function cachedGetMovie(tmdbId: number): Promise<CatalogMovieDetails> {
+  return unwrapTmdb(await movieOutcome(tmdbId));
+}
+
+async function movieOutcome(tmdbId: number): Promise<TmdbOutcome<CatalogMovieDetails>> {
   "use cache";
-  cacheLife("hours");
-  return tmdbGetMovie(tmdbId);
+  const outcome = await settleTmdb(tmdbGetMovie(tmdbId));
+  if (outcome.ok) cacheLife("hours");
+  else cacheLife("seconds");
+  return outcome;
 }

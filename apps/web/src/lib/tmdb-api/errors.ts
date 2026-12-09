@@ -30,6 +30,49 @@ export class TmdbError extends Error {
 }
 
 /**
+ * A {@link TmdbError} as plain data. A `"use cache"` function cannot pass a
+ * class instance to its caller: a thrown TmdbError arrives as a plain Error,
+ * and `instanceof TmdbError` fails in the route.
+ */
+export type TmdbFailure = {
+  kind: TmdbErrorKind;
+  path: string;
+  status: number | null;
+};
+
+/** The result of a TMDB call as plain data: the value, or the failure. */
+export type TmdbOutcome<T> = { ok: true; value: T } | { ok: false; failure: TmdbFailure };
+
+/**
+ * Runs a TMDB call and turns a {@link TmdbError} into data, so the result can
+ * leave a `"use cache"` function.
+ * @param call - The TMDB call, already started.
+ * @returns The value, or the failure.
+ * @throws Any error that is not a TmdbError (a bug), unchanged.
+ */
+export async function settleTmdb<T>(call: Promise<T>): Promise<TmdbOutcome<T>> {
+  try {
+    return { ok: true, value: await call };
+  } catch (error) {
+    if (!(error instanceof TmdbError)) throw error;
+    return { ok: false, failure: { kind: error.kind, path: error.path, status: error.status } };
+  }
+}
+
+/**
+ * The opposite of {@link settleTmdb}, outside the cache: gives back the value,
+ * or throws a real TmdbError, so the routes can use `instanceof`.
+ * @param outcome - What a cached TMDB function returned.
+ * @returns The value of a successful call.
+ * @throws {@link TmdbError} with the failure's kind, path and status.
+ */
+export function unwrapTmdb<T>(outcome: TmdbOutcome<T>): T {
+  if (outcome.ok) return outcome.value;
+  const { kind, path, status } = outcome.failure;
+  throw new TmdbError(kind, path, status);
+}
+
+/**
  * Maps TMDB's HTTP status to our kind of error.
  * @param status - TMDB's HTTP status code.
  * @returns `not_found` for 404, `busy` for 429, `unavailable` for anything

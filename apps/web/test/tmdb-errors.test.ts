@@ -2,7 +2,7 @@
 // Run with `npm test -w @juno/web`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TmdbError, errorKindFromStatus } from "../src/lib/tmdb-api/errors";
+import { TmdbError, errorKindFromStatus, settleTmdb, unwrapTmdb } from "../src/lib/tmdb-api/errors";
 
 test("404 means the movie does not exist", () => {
   assert.equal(errorKindFromStatus(404), "not_found");
@@ -36,4 +36,36 @@ test("TmdbError without an answer says so in its message", () => {
   const error = new TmdbError("unavailable", "/search/movie", null);
   assert.equal(error.status, null);
   assert.equal(error.message, "TMDB no answer on /search/movie");
+});
+
+test("a cloned TmdbError loses its class, the reason for settleTmdb", () => {
+  const clone = structuredClone(new TmdbError("not_found", "/movie/999999999", 404));
+  assert.equal(clone instanceof TmdbError, false);
+});
+
+test("settleTmdb gives back the value of a successful call", async () => {
+  assert.deepEqual(await settleTmdb(Promise.resolve({ id: 27205 })), { ok: true, value: { id: 27205 } });
+});
+
+test("a TmdbError survives the cache as data and comes back as a real TmdbError", async () => {
+  const failing = Promise.reject(new TmdbError("busy", "/movie/27205", 429));
+  const outcome = structuredClone(await settleTmdb(failing));
+
+  assert.throws(
+    () => unwrapTmdb(outcome),
+    (error) =>
+      error instanceof TmdbError &&
+      error.kind === "busy" &&
+      error.path === "/movie/27205" &&
+      error.status === 429,
+  );
+});
+
+test("settleTmdb does not hide a bug: other errors are thrown unchanged", async () => {
+  const bug = new TypeError("cannot read properties of undefined");
+  await assert.rejects(settleTmdb(Promise.reject(bug)), (error) => error === bug);
+});
+
+test("unwrapTmdb gives back the value of a successful outcome", () => {
+  assert.equal(unwrapTmdb({ ok: true, value: "Inception" }), "Inception");
 });
