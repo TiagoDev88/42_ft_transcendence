@@ -53,7 +53,7 @@ From the initial design: "Tonight's pick" is removed (recommendations are not pl
 | Owner | What changes for them |
 |---|---|
 | **Gabriela** (schema, TMDB) | No seasons/episodes tables. Each list entry stores status; "watched" stores **date and time**. Keep **runtime and genres** per movie (stats bonus). Bonus: `yearlyGoal` field on the user (#62). TMDB only movie endpoints. |
-| **Tiago** (auth, public API) | Public API endpoints about movies only. Agree validation library for shared schemas (D-6). Avatar size and type limits. |
+| **Tiago** (auth, public API) | Public API endpoints about movies only. Agree validation library for shared schemas (D-6). Avatar size and type limits: agreed, JPG, PNG or WebP, at most 2 MB (`docs/api/profile_routes.md`, #163, #42). |
 | **Edgar** (real time, social) | Activity events: one `activity:new` event with `kind` = `list`, `watched` or `rating` (contract proposed in PR #153). Message length limit. Notifications bonus: the subject asks for **all** creation, update and deletion actions, not only friend requests and messages: list every create/update/delete in JUNO and give each a notification. |
 | **Gabriel** (infra, analytics) | Stats: movies per week, hours from runtimes, genres, rating distribution, + streak and yearly goal (bonus). Status page: TMDB as "movie data source". |
 

@@ -116,6 +116,10 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run make env}
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?run make env}
       TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
+      # Uploaded avatars (#42). Required in production: without it uploads answer 500.
+      AVATAR_DIR: /app/uploads/avatars
+    volumes:
+      - avatars:/app/uploads/avatars
     depends_on:
       postgres:
         condition: service_healthy
@@ -264,3 +268,4 @@ volumes:
   pgdata: {}
   certs: {}
   prometheus-data: {}
+  avatars: {}
