@@ -333,6 +333,7 @@ async function checkNoSession() {
   const routes = [
     ["GET", `/api/catalog/movies/${INCEPTION}`],
     ["GET", "/api/me/lists"],
+    ["GET", "/api/me/lists/watched"],
     ["POST", "/api/me/lists/watched/movies", { tmdbId: M1 }],
     ["DELETE", `/api/me/lists/watched/movies/${M1}`],
     ["PUT", `/api/me/movies/${M1}/rating`, { value: 4 }],
@@ -475,6 +476,33 @@ async function checkOverview(b) {
 }
 
 /**
+ * One list, paginated: every movie on page 1 (13 fit in 20), newest first; a
+ * page past the end is empty, not an error; a wrong status and page give 400.
+ * @param b - The owner of the 13 seeded movies.
+ */
+async function checkListPage(b) {
+  section("List page");
+  const first = await request("/api/me/lists/to_be_watched", { user: b });
+  expectStatus(first, 200, "GET /api/me/lists/to_be_watched");
+  expectEqual(
+    { page: first.data.page, totalPages: first.data.totalPages, totalResults: first.data.totalResults },
+    { page: 1, totalPages: 1, totalResults: 13 },
+    "page 1 by default",
+  );
+  expectEqual(first.data.results.map((movie) => movie.tmdbId), OVERVIEW_IDS, "the 13 movies, newest first");
+
+  const pastEnd = await request("/api/me/lists/to_be_watched?page=2", { user: b });
+  expectStatus(pastEnd, 200, "a page past the end");
+  expectEqual(pastEnd.data.results, [], "its movies");
+
+  expectInvalid(
+    await request("/api/me/lists/favorites?page=0", { user: b }),
+    ["status", "page"],
+    "unknown list and page 0",
+  );
+}
+
+/**
  * Rating only after watching, and the rating removed with the movie or when
  * it goes back to to_be_watched (rule B).
  * @param a - The user who rates.
@@ -594,6 +622,7 @@ async function run() {
   await checkCache(a);
   await checkLists(a);
   await checkOverview(b);
+  await checkListPage(b);
   await checkRatings(a);
   await checkEvents(a, listener);
   await checkConcurrency(a);
