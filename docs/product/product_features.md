@@ -93,7 +93,7 @@ For users who want to use their JUNO data from their own tools.
 - Get a personal **API key**, give it a name, see it **only once** when it is created, and revoke it (it stops working right away).
 - Use the API to **read** my lists, **add** a movie to a list, **update** a rating and **remove** a movie from a list.
 - Read the **API documentation**.
-- Requests are limited per key, and going over the limit returns a clear error.
+- Requests are limited per user (all of their keys together), and going over the limit returns a clear error.
 
 Endpoints, as decided in `docs/auth/decisions.md` (D-3). Movies are identified by their TMDB id and lists by their status (`to_be_watched`, `watching`, `watched`, `dropped`), so internal ids never leave the backend.
 

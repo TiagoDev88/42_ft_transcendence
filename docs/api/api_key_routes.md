@@ -42,7 +42,7 @@ Same body as every route (D-2): `{ "errors": { "<field>": "<message>" } }`, with
 - The key is `juno_` followed by 32 random bytes in base64url, e.g. `juno_8f3kQ2...` (48 characters in total). It is made with `crypto.randomBytes`, never `Math.random()`.
 - **Only its SHA-256 hash is stored** (`ApiKey.keyHash`, unique). The full key is in one response only: the one that creates it. It cannot be shown again; a user who loses it revokes it and creates a new one.
 - **`prefix`** is the first 9 characters (`juno_8f3k`). It is stored so the page can show which key is which, and it is too short to guess the key.
-- **At most 5 keys per user.** The rate limit is counted per key (60 requests per minute, D-3), so without a cap a user could create keys to get around it.
+- **At most 5 keys per user**, to keep the list tidy and make old keys easy to clean up. The rate limit is per user (60 requests per minute over all their keys, D-3), so more keys would not give more requests.
 - **Revoking deletes the row** (D-3). The key stops working on the next request.
 
 ---
@@ -129,10 +129,10 @@ curl --cacert juno.pem -H "x-api-key: juno_8f3k…" https://localhost:8443/api/l
 - **Only the key counts.** A session cookie sent with the request is ignored: without a valid key the answer is 401, even for a logged-in user.
 - **How it is checked.** The key is hashed with SHA-256 (`hashApiKey`, the same function that stored it) and the hash is looked up in `ApiKey.keyHash`. The key itself is never stored or logged.
 - **The request belongs to the key's owner.** The route handler gets `{ userId, apiKeyId }` and reads or changes only that user's data (D-3).
-- **`lastUsedAt` is set to now** on every request with a valid key. It is what `GET /api/me/api-keys` shows.
+- **`lastUsedAt` is set to now** on every request with a valid key that is not over the rate limit. It is what `GET /api/me/api-keys` shows.
 - **A revoked key answers 401** on the next request: its row is gone.
 - **Every response has `Cache-Control: no-store`**, errors included: it depends on whose key it is.
-- **Rate limit:** 60 requests per minute per key, then 429 (D-3, #46).
+- **Rate limit:** 60 requests per minute per user, then 429 (D-3, #46). All of the user's keys share the same 60: two keys used at the same time get 60 together, not 60 each. The minute starts with the user's first request; refused requests do not count. Every answer to a valid key (the route's own answer, 2xx or 4xx, and the 429) carries `X-RateLimit-Limit` (60), `X-RateLimit-Remaining` (requests left this minute) and `X-RateLimit-Reset` (Unix time, in seconds, when the minute ends).
 
 ### Errors
 
@@ -142,6 +142,7 @@ Same body as every route (D-2).
 |---|---|---|
 | **401** | No `x-api-key` header, or it is empty | `{ "errors": { "_": "Send your API key in the x-api-key header" } }` |
 | **401** | The key does not exist (wrong, or revoked) | `{ "errors": { "_": "Invalid API key" } }` |
+| **429** | The key's owner made 60 requests this minute, with this key or any other of their keys. The route does not run and `lastUsedAt` is not updated. Header `Retry-After`: seconds until the minute ends (at least 1), plus the `X-RateLimit-*` headers above | `{ "errors": { "_": "Too many requests: the limit is 60 per minute. Try again in 23 seconds." } }` (the number is the same as `Retry-After`; "1 second" when it is 1) |
 
 A wrong key and a revoked key give the same answer, so a caller cannot tell whether a key ever existed.
 
