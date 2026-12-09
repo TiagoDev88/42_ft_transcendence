@@ -265,7 +265,7 @@ Change my password from Edit profile (asked by Bruna in #165 and #163; the Terms
 - **Wrong current password:** 400 under the field, `{ "errors": { "currentPassword": "Current password is incorrect" } }`. Not 401: on this route 401 still means "no session", so the frontend can send the user to `/login` without confusing the two.
 - **My other sessions are logged out** (other browsers and devices); the session I am using stays, so I am not sent to the login page. Sockets already open elsewhere stay until they reconnect (D-4).
 - The new password is hashed the same way as at sign up (D-1). Nothing else of the account changes.
-- OAuth users (bonus, #124) have no password: the section is hidden for them and the route answers 400 with `"_"`. Decided with the OAuth task, not in the MVP.
+- OAuth users (bonus, #124) have no password: the section is hidden for them and the route answers 400 with `{ "errors": { "_": "This account signs in with 42 and has no password" } }` (#126).
 
 ---
 
