@@ -148,8 +148,10 @@ Não há duas tabelas de utilizadores: o `User` **é** a tabela do Better Auth, 
 | `receiverId` | FK → `User.id` | Quem recebe (`uuid`) |
 | `content` | | Texto |
 | `createdAt` | | Para ordenar a conversa |
+| `readAt` | | Quando o destinatário leu a mensagem; vazio (`null`) enquanto não a lê. Acrescentado pelo Edgar no #183 (#60) |
 
 - Não há UK, porque podem existir mil mensagens entre as mesmas duas pessoas.
+- **Mensagens por ler:** são as que têm `readAt` vazio e em que eu sou o `receiverId`. Abrir a conversa preenche o `readAt` dessas mensagens.
 - **Índices** (`senderId`, `receiverId`, `createdAt`) e (`receiverId`, `senderId`, `createdAt`): uma conversa tem dois sentidos, um índice para cada.
 - **Módulos:** User interaction **(MVP)**, no chat. A entrega instantânea é feita pelo WebSockets **(MVP)**.
 - A regra "só amigos podem conversar" fica no backend.
@@ -170,7 +172,7 @@ O módulo **Public API** (Tiago, 2 pts) deixa um utilizador usar os seus dados d
 - **Revogar uma chave = apagar a linha.** No pedido seguinte, o hash não é encontrado e a resposta é 401. É mais simples do que uma coluna `revokedAt`, que obrigaria cada pedido a verificar "existe **e** não está revogada?".
 - A chave completa só é mostrada **uma vez**, quando é criada.
 - **Índice** (`userId`): "as minhas chaves". O `keyHash` é UK, o que também indexa a verificação de cada pedido.
-- O rate limit (60 pedidos por minuto por chave) **não** fica aqui: é um contador em memória (#35).
+- O rate limit (60 pedidos por minuto por utilizador, somando todas as chaves dele) **não** fica aqui: é um contador em memória (#35).
 - **Módulo:** Public API **(MVP)**. Quando o script pede "as minhas listas", o Tiago chama os **teus services** (`tracking`, `ratings`), os mesmos que o site usa.
 
 ---

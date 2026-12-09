@@ -19,6 +19,9 @@ export * from "./http.js";
 export * from "./lists.js";
 export * from "./movies.js";
 
+// Public API contract (#47): docs/api/public_api_routes.md
+export * from "./public-api.js";
+
 /** Path where Socket.io is served, behind nginx, on the same origin as the web app. */
 export const SOCKET_PATH = "/socket.io/";
 
