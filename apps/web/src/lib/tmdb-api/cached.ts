@@ -1,6 +1,6 @@
 import "server-only";
 import type { Genre, Paginated } from "@juno/shared";
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import type { DiscoverFilters } from "./discover-params";
 import { settleTmdb, unwrapTmdb, type TmdbOutcome } from "./errors";
 import { tmdbDiscoverMovies, tmdbGetGenres, tmdbGetMovie, tmdbSearchMovies } from "./movies";
@@ -22,8 +22,14 @@ import type { CatalogMovie, CatalogMovieDetails } from "./normalize";
 // Errors: a TmdbError thrown inside `"use cache"` reaches the caller as a
 // plain Error, so the routes' `instanceof TmdbError` failed and every TMDB
 // error answered 500. Each `*Outcome` function below returns the error as
-// data instead (settleTmdb), cached for `seconds` only so a short TMDB failure
-// does not stay; each exported function throws it again (unwrapTmdb).
+// data instead (settleTmdb). A TMDB error must not stay in the cache: the
+// failure is tagged, and the exported function expires that tag at once
+// (`expire: 0`), so the next request asks TMDB again. Then it throws the
+// error again (unwrapTmdb). revalidateTag only works in Route Handlers and
+// Server Functions, so these functions must not be called while rendering a page.
+
+/** The tag of every cached TMDB failure. */
+const FAILURE_TAG = "tmdb-failure";
 
 /**
  * {@link tmdbSearchMovies}, cached for minutes: results change constantly.
@@ -36,7 +42,7 @@ export async function cachedSearchMovies(
   query: string,
   page: number,
 ): Promise<Paginated<CatalogMovie>> {
-  return unwrapTmdb(await searchMoviesOutcome(query, page));
+  return expireFailureAndUnwrap(await searchMoviesOutcome(query, page));
 }
 
 async function searchMoviesOutcome(
@@ -46,7 +52,7 @@ async function searchMoviesOutcome(
   "use cache";
   const outcome = await settleTmdb(tmdbSearchMovies(query, page));
   if (outcome.ok) cacheLife("minutes");
-  else cacheLife("seconds");
+  else tagFailure();
   return outcome;
 }
 
@@ -61,7 +67,7 @@ export async function cachedDiscoverMovies(
   filters: DiscoverFilters,
   page: number,
 ): Promise<Paginated<CatalogMovie>> {
-  return unwrapTmdb(await discoverMoviesOutcome(filters, page));
+  return expireFailureAndUnwrap(await discoverMoviesOutcome(filters, page));
 }
 
 async function discoverMoviesOutcome(
@@ -71,7 +77,7 @@ async function discoverMoviesOutcome(
   "use cache";
   const outcome = await settleTmdb(tmdbDiscoverMovies(filters, page));
   if (outcome.ok) cacheLife("minutes");
-  else cacheLife("seconds");
+  else tagFailure();
   return outcome;
 }
 
@@ -81,14 +87,14 @@ async function discoverMoviesOutcome(
  * @throws {@link TmdbError} when TMDB fails.
  */
 export async function cachedGetGenres(): Promise<Genre[]> {
-  return unwrapTmdb(await genresOutcome());
+  return expireFailureAndUnwrap(await genresOutcome());
 }
 
 async function genresOutcome(): Promise<TmdbOutcome<Genre[]>> {
   "use cache";
   const outcome = await settleTmdb(tmdbGetGenres());
   if (outcome.ok) cacheLife("days");
-  else cacheLife("seconds");
+  else tagFailure();
   return outcome;
 }
 
@@ -99,13 +105,25 @@ async function genresOutcome(): Promise<TmdbOutcome<Genre[]>> {
  * @throws {@link TmdbError} when TMDB fails (`not_found` for an unknown id).
  */
 export async function cachedGetMovie(tmdbId: number): Promise<CatalogMovieDetails> {
-  return unwrapTmdb(await movieOutcome(tmdbId));
+  return expireFailureAndUnwrap(await movieOutcome(tmdbId));
 }
 
 async function movieOutcome(tmdbId: number): Promise<TmdbOutcome<CatalogMovieDetails>> {
   "use cache";
   const outcome = await settleTmdb(tmdbGetMovie(tmdbId));
   if (outcome.ok) cacheLife("hours");
-  else cacheLife("seconds");
+  else tagFailure();
   return outcome;
+}
+
+/** Inside `"use cache"`: the shortest lifetime and the failure tag. */
+function tagFailure(): void {
+  cacheLife("seconds");
+  cacheTag(FAILURE_TAG);
+}
+
+/** Outside the cache: a failure expires at once, then is thrown as a TmdbError. */
+function expireFailureAndUnwrap<T>(outcome: TmdbOutcome<T>): T {
+  if (!outcome.ok) revalidateTag(FAILURE_TAG, { expire: 0 });
+  return unwrapTmdb(outcome);
 }
