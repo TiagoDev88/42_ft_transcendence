@@ -1,8 +1,9 @@
 #!/bin/sh
 # Acceptance test for the Better Auth allowlist (#216) against a running JUNO stack.
 # Calls every path Better Auth has, with GET and POST, and checks that only the
-# allowlist (POST /api/auth/sign-out, and for OAuth #126 POST /api/auth/sign-in/social
-# and GET /api/auth/callback/intra42) reaches Better Auth; everything else is 404.
+# allowlist (POST /api/auth/sign-out, and for OAuth #126/#128 POST /api/auth/sign-in/social,
+# GET /api/auth/callback/intra42 and POST /api/auth/link-social) reaches Better Auth;
+# everything else is 404.
 # Then tries other spellings of the paths (//, %2F, trailing /, case, ..) and
 # checks that logout still works for a real user.
 set -eu
@@ -102,11 +103,11 @@ grep -qx '/sign-out' "$tmp/paths" || fail "/sign-out not in the path list"
 while read -r path; do
 	expect_404 GET "/api/auth$path"
 	case "$path" in
-		/sign-out|/sign-in/social) ;; # allowlisted for POST: checked below
+		/sign-out|/sign-in/social|/link-social) ;; # allowlisted for POST: checked below
 		*) expect_404 POST "/api/auth$path" ;;
 	esac
 done < "$tmp/paths"
-ok "$count paths: GET and POST answer 404, except POST /sign-out and POST /sign-in/social"
+ok "$count paths: GET and POST answer 404, except POST /sign-out, /sign-in/social and /link-social"
 
 # 2. The allowlisted route itself reaches Better Auth (no session: still 200).
 status="$(http -X POST -H 'Content-Type: application/json' -d '{}' "$origin/api/auth/sign-out")"
@@ -220,5 +221,26 @@ status="$(http -c "$tmp/jar" -X POST "$origin/api/login" -H 'Content-Type: appli
 status="$(http -b "$tmp/jar" "$origin/api/users/$user")"
 [ "$status" = 200 ] || fail "session after login answered $status"
 ok "login through /api/login still works"
+
+# 7. Link 42 to my account (#128). Needs a session; Better Auth checks the Origin.
+link() {
+	status="$(http "$@" -X POST -H 'Content-Type: application/json' 		-d '{"provider":"intra42","callbackURL":"/settings/profile","errorCallbackURL":"/settings/profile"}' 		"$origin/api/auth/link-social")"
+}
+link
+[ "$status" = 401 ] || fail "link-social without a session answered $status"
+status="$(curl -sS --cacert "$tmp/ca.pem" -o "$tmp/body" -w '%{http_code}' -b "$tmp/jar" 	-H 'Origin: https://evil.example' -H 'Content-Type: application/json' -X POST 	-d '{"provider":"intra42","callbackURL":"/"}' "$origin/api/auth/link-social")"
+[ "$status" = 403 ] || fail "link-social from another site answered $status"
+status="$(http -b "$tmp/jar" -X POST -H 'Content-Type: application/json' 	-d '{"provider":"intra42","callbackURL":"https://evil.example/"}' "$origin/api/auth/link-social")"
+[ "$status" = 403 ] || fail "link-social with a foreign callbackURL answered $status"
+link -b "$tmp/jar"
+if [ "$status" = 200 ]; then
+	grep -q '"url":"https://api.intra.42.fr/oauth/authorize?' "$tmp/body" 		|| fail "link-social did not return the 42 authorize URL: $(head -c 200 "$tmp/body")"
+	grep -q "redirect_uri=$(printf '%s' "$origin/api/auth/callback/intra42" | sed -e 's/:/%3A/g' -e 's#/#%2F#g')&" "$tmp/body" 		|| fail "link-social redirect_uri is not the intra42 callback"
+	ok "link-social: 401 without a session, 403 from another site or to another site, 200 with the 42 URL"
+elif [ "$status" = 404 ] && grep -q PROVIDER_NOT_FOUND "$tmp/body"; then
+	ok "link-social: 401 without a session, 403 from another site or to another site (42 not set up)"
+else
+	fail "link-social with a session answered $status: $(head -c 200 "$tmp/body")"
+fi
 
 echo "$name: all checks passed"

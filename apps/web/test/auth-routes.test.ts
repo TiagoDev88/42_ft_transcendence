@@ -77,11 +77,19 @@ test("OAuth (#126): POST /sign-in/social and GET /callback/intra42 only", () => 
     "/api/auth/sign-in/social/",
     "/api/auth/sign-in/Social",
     "/api/auth/sign-in/oauth2",
-    "/api/auth/link-social",
+    "/api/auth/link-social/",
+    "/api/auth/Link-Social",
+    "/api/auth/unlink-account",
+    "/api/auth/list-accounts",
   ]) {
     assert.equal(allowed("GET", path), false, `GET ${path}`);
     assert.equal(allowed("POST", path), false, `POST ${path}`);
   }
+});
+
+test("linking (#128): POST /link-social only", () => {
+  assert.equal(allowed("POST", "/api/auth/link-social"), true);
+  assert.equal(allowed("GET", "/api/auth/link-social"), false);
 });
 
 test("other spellings of /sign-out are refused", () => {

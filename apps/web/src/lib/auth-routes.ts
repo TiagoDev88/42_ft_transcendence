@@ -18,6 +18,9 @@ const ALLOWED_AUTH_ROUTES: readonly AllowedRoute[] = [
   // (response_mode=query), so POST /callback (form_post) stays closed.
   { method: "POST", path: "/sign-in/social" },
   { method: "GET", path: "/callback/intra42" },
+  // Link 42 to my account from Edit profile (#128, D-5): needs a session, and
+  // goes through Better Auth's Origin check. 42 comes back to the same callback.
+  { method: "POST", path: "/link-social" },
 ];
 
 // True when the request may reach Better Auth.
