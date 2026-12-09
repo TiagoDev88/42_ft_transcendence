@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AllLists, ListItem, ListStatus, Paginated } from "@juno/shared";
+import type { AllLists, ListItem, ListStatus, MovieDetails, Paginated } from "@juno/shared";
 import { withApiKey, type ApiKeyStore } from "../src/lib/api/api-key-auth";
 import { hashApiKey } from "../src/lib/api/api-keys";
 import {
   allListsHandler,
   listHandler,
+  movieHandler,
   type PublicApiData,
 } from "../src/lib/api/public-api";
+import { DatabaseBusyError } from "../src/lib/services/retry";
+import { TmdbError } from "../src/lib/tmdb-api/errors";
 
 // The GET routes of the Public API (#47), wired as in the route files:
 // withApiKey(handler). Fakes stand in for the database; the real queries
@@ -30,6 +33,29 @@ const store: ApiKeyStore = {
 
 const EMPTY: AllLists = { lists: { to_be_watched: [], watching: [], watched: [], dropped: [] } };
 
+// What the movie page service (#217) answers: TMDB data plus the user's own
+// status and rating. The fake builds them from the userId it receives, so a
+// test can see whose status and rating came back.
+function movieFor(userId: string, tmdbId: number): MovieDetails {
+  return {
+    tmdbId,
+    title: "Inception",
+    originalTitle: "Inception",
+    posterPath: null,
+    backdropPath: null,
+    releaseDate: "2010-07-15",
+    voteAverage: 8.4,
+    overview: null,
+    runtimeMinutes: 148,
+    genres: [{ id: 878, name: "Science Fiction" }],
+    directors: ["Christopher Nolan"],
+    cast: [],
+    junoRating: { average: 3, count: 2 },
+    myStatus: userId === USER_A ? "watching" : "watched",
+    myRating: userId === USER_A ? 4 : 2,
+  };
+}
+
 // Fake data that remembers every call: which user and which arguments.
 function fakeData(overrides: Partial<PublicApiData> = {}) {
   const calls: { fn: string; args: unknown[] }[] = [];
@@ -42,6 +68,10 @@ function fakeData(overrides: Partial<PublicApiData> = {}) {
       calls.push({ fn: "getListPage", args });
       return { page: args[2], totalPages: 0, totalResults: 0, results: [] };
     },
+    async getMovieDetails(...args) {
+      calls.push({ fn: "getMovieDetails", args });
+      return movieFor(args[0], args[1]);
+    },
     ...overrides,
   };
   return { data, calls };
@@ -52,6 +82,7 @@ function get(path: string, headers: Record<string, string> = {}): Request {
 }
 
 const listCtx = (status: string) => ({ params: Promise.resolve({ status }) });
+const movieCtx = (tmdbId: string) => ({ params: Promise.resolve({ tmdbId }) });
 
 // ---------------------------------------------------------------------------
 // The key decides whose data (IDOR)
@@ -77,6 +108,21 @@ test("GET /api/lists/{status}: a user id in the query string is ignored", async 
   assert.deepEqual(calls, [{ fn: "getListPage", args: [USER_A, "watched", 1] }]);
 });
 
+for (const [key, user] of [[KEY_A, USER_A], [KEY_B, USER_B]] as const) {
+  test(`GET /api/movies/{tmdbId}: myStatus and myRating are the key owner's (${user === USER_A ? "A" : "B"})`, async () => {
+    const { data, calls } = fakeData();
+    const other = user === USER_A ? USER_B : USER_A;
+    const res = await withApiKey(movieHandler(data), store)(
+      get(`/api/movies/27205?userId=${other}`, { "x-api-key": key, cookie: "__Secure-better-auth.session_token=other" }),
+      movieCtx("27205"),
+    );
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), movieFor(user, 27205));
+    assert.deepEqual(calls, [{ fn: "getMovieDetails", args: [user, 27205] }]);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // No key, wrong or revoked key, session cookie only: 401, no data read
 // ---------------------------------------------------------------------------
@@ -84,6 +130,7 @@ test("GET /api/lists/{status}: a user id in the query string is ignored", async 
 const routes = [
   { name: "GET /api/lists", run: (d: PublicApiData, h: Record<string, string>) => withApiKey(allListsHandler(d), store)(get("/api/lists", h), {}) },
   { name: "GET /api/lists/{status}", run: (d: PublicApiData, h: Record<string, string>) => withApiKey(listHandler(d), store)(get("/api/lists/watched", h), listCtx("watched")) },
+  { name: "GET /api/movies/{tmdbId}", run: (d: PublicApiData, h: Record<string, string>) => withApiKey(movieHandler(d), store)(get("/api/movies/27205", h), movieCtx("27205")) },
 ];
 
 for (const route of routes) {
@@ -114,7 +161,7 @@ for (const route of routes) {
     const boom = async () => {
       throw new Error("connection to 10.0.0.5:5432 refused");
     };
-    const { data } = fakeData({ getAllLists: boom, getListPage: boom });
+    const { data } = fakeData({ getAllLists: boom, getListPage: boom, getMovieDetails: boom });
     const original = console.error;
     console.error = () => {}; // the route logs it; keep the test output clean
     try {
@@ -125,6 +172,19 @@ for (const route of routes) {
     } finally {
       console.error = original;
     }
+  });
+
+  test(`${route.name}: a busy database answers 503, not 500`, async (t) => {
+    t.mock.method(console, "warn", () => {}); // serverErrorResponse logs it as a warning
+    const busy = async () => {
+      throw new DatabaseBusyError({ code: "P2034" });
+    };
+    const { data } = fakeData({ getAllLists: busy, getListPage: busy, getMovieDetails: busy });
+    const res = await route.run(data, { "x-api-key": KEY_A });
+
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { errors: { "_": "Too many requests, try again later" } });
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
   });
 }
 
@@ -182,3 +242,46 @@ test("GET /api/lists/{status}: a wrong status and page give both errors", async 
   assert.equal(res.status, 400);
   assert.deepEqual(Object.keys((await res.json()).errors).sort(), ["page", "status"]);
 });
+
+// ---------------------------------------------------------------------------
+// GET /api/movies/{tmdbId}: tmdbId and TMDB errors
+// ---------------------------------------------------------------------------
+
+for (const tmdbId of ["abc", "0", "-5", "1.5", "027205", "99999999999", "2147483648", " 1", "1e3", ""]) {
+  test(`GET /api/movies/${JSON.stringify(tmdbId)}: 400 before any TMDB call`, async () => {
+    const { data, calls } = fakeData();
+    const res = await withApiKey(movieHandler(data), store)(get("/api/movies/x", { "x-api-key": KEY_A }), movieCtx(tmdbId));
+
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { errors: { tmdbId: "Invalid TMDB id" } });
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(calls, []);
+  });
+}
+
+test("GET /api/movies/2147483647: the largest int32 is a valid id", async () => {
+  const { data, calls } = fakeData();
+  const res = await withApiKey(movieHandler(data), store)(get("/api/movies/2147483647", { "x-api-key": KEY_A }), movieCtx("2147483647"));
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls, [{ fn: "getMovieDetails", args: [USER_A, 2147483647] }]);
+});
+
+for (const [kind, tmdbStatus, status, body] of [
+  ["not_found", 404, 404, { tmdbId: "Movie not found" }],
+  ["unavailable", null, 502, { "_": "Catalog unavailable, try again" }],
+  ["busy", 429, 503, { "_": "Too many requests, try again later" }],
+] as const) {
+  test(`GET /api/movies/{tmdbId}: TMDB ${kind} answers ${status}, as on the website`, async () => {
+    const { data } = fakeData({
+      async getMovieDetails() {
+        throw new TmdbError(kind, "/movie/27205", tmdbStatus);
+      },
+    });
+    const res = await withApiKey(movieHandler(data), store)(get("/api/movies/27205", { "x-api-key": KEY_A }), movieCtx("27205"));
+
+    assert.equal(res.status, status);
+    assert.deepEqual(await res.json(), { errors: body });
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+  });
+}
