@@ -12,7 +12,7 @@ HTTPS_PORT   ?= 8443
 PUBLIC_ORIGIN ?= https://localhost:$(HTTPS_PORT)
 
 .DEFAULT_GOAL := all
-.PHONY: all up down dev dev-down logs ps env config smoke clean re help check-docker
+.PHONY: all up down dev dev-down logs ps env config smoke smoke-api clean re help check-docker
 
 all: up ## Build and start the stack (default)
 
@@ -47,6 +47,11 @@ config: check-docker env ## Validate docker-compose files and variables
 
 smoke: ## Run the end-to-end smoke test against the running stack
 	@sh scripts/smoke/e2e.sh
+
+smoke-api: ## Run the API acceptance tests against the running stack
+	@for t in friends-api messages-api users-api delete-account api-keys-cap; do \
+		echo "== $$t"; sh scripts/smoke/$$t.sh || exit 1; \
+	done
 
 clean: ## Stop and DELETE this project's volumes (database, certificate, metrics)
 	$(COMPOSE_DEV) down --volumes --remove-orphans
