@@ -47,7 +47,7 @@ Session lifetime: 7 days, renewed while the user keeps using the site. These are
 - Our own routes (`/api/register`, `/api/login`, `/api/me/...`) call `auth.api.*` on the server. That does not go through HTTP, so the allowlist does not affect them. The server reads the session with `auth.api.getSession` too.
 - The check compares the exact path that Better Auth's router reads (`new URL(request.url).pathname`) and the method. Other spellings (`%2F`, another case, an encoded letter) are not equal, so they get 404. Next.js answers `//` and a trailing `/` with a 308 to the clean path before our code runs; that new request is checked like any other.
 - `disabledPaths` in `lib/auth.ts` stays as a second layer.
-- The OAuth bonus (#127, D-5) adds `/sign-in/social` and `/callback/:id` to the allowlist when it is done.
+- The OAuth bonus (D-5) adds `POST /sign-in/social` and `GET`/`POST /callback/:id` to the allowlist with the first provider (#125 or #126), not before.
 - Test: `scripts/smoke/better-auth-routes.sh` calls every Better Auth path with GET and POST.
 
 ---
@@ -181,6 +181,8 @@ Security:
 **Decision.** "Sign in with Google" and/or "Sign in with 42" through Better Auth: Google as a built-in provider, 42 through generic OAuth. An OAuth login is just another row in `Account`, so the schema does not change. If the email already has a JUNO account, the OAuth account is linked to it.
 
 **Consequences.**
-- New variables (client id and secret for each provider) are added through a PR to `.env.example` (ADR-0005).
+- New variables (client id and secret for each provider) are added through a PR to `.env.example` (ADR-0005): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FT_CLIENT_ID`, `FT_CLIENT_SECRET` (#127). They are optional, so the app starts without them, and only the `web` container may receive them (Gabriel adds them to its `environment:` block in `docker-compose.yml`).
+- Callback path: `/api/auth/callback/<provider>`, for Google and for generic OAuth alike (Better Auth 1.7.29: the generic OAuth plugin reuses the core `/sign-in/social` and `/callback/:id` endpoints).
+- Better Auth's HTTP routes are closed by default (D-1). The provider tasks (#125, #126) open exactly `POST /api/auth/sign-in/social` and `GET`/`POST /api/auth/callback/:id`, and update D-1 in the same PR.
 - Callback URLs depend on `PUBLIC_ORIGIN`: changing the port changes them (ADR-0006).
 - The browser needs internet to reach Google or 42 at the evaluation.

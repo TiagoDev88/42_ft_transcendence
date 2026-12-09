@@ -11,8 +11,8 @@ type AllowedRoute = { method: string; path: string };
 const ALLOWED_AUTH_ROUTES: readonly AllowedRoute[] = [
   // Logout: signOut() in lib/api/auth.ts. Deletes the session and its cookie.
   { method: "POST", path: "/sign-out" },
-  // The OAuth bonus (#127) adds its routes here (/sign-in/social and
-  // /callback/:id) when it is done, not before.
+  // The OAuth bonus (D-5) adds its routes here (/sign-in/social and
+  // /callback/:id) with the first provider (#125 or #126), not before.
 ];
 
 // True when the request may reach Better Auth.
