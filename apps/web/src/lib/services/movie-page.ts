@@ -41,7 +41,7 @@ export async function getMovieDetails(userId: string, tmdbId: number): Promise<M
       _avg: { value: true },
       _count: { _all: true },
     }),
-    refreshInBackground(movie),
+    refreshWithoutFailing(movie),
   ]);
 
   return {
@@ -57,7 +57,7 @@ export async function getMovieDetails(userId: string, tmdbId: number): Promise<M
  * has everything the page shows, so a failed refresh is only logged and tried
  * again the next time the page is opened.
  */
-async function refreshInBackground(movie: CatalogMovieDetails): Promise<void> {
+async function refreshWithoutFailing(movie: CatalogMovieDetails): Promise<void> {
   try {
     await refreshLocalTitleIfStale(movie);
   } catch (error) {
