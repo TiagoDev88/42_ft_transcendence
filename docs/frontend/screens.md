@@ -116,7 +116,7 @@ Empty (new user): hero and rows replaced by one EmptyState "Start your library" 
 ### API keys `/settings/api-keys` · #44, #49
 - Tab next to Edit profile. Manage personal keys for the Public API (auth D-3) and link to the API documentation (Swagger, `/api/docs`).
 - Routes and data: `docs/api/api_key_routes.md` (#44).
-- Intro text: "Use an API key to access your lists from scripts or other apps. Send it in the `x-api-key` header. Limit: 60 requests per minute per key." + link "Read the API docs" → `/api/docs`.
+- Intro text: "Use an API key to access your lists from scripts or other apps. Send it in the `x-api-key` header. Limit: 60 requests per minute, shared by all your keys." + link "Read the API docs" → `/api/docs`.
 - **Create a key:** Input "Key name" (required, 1 to 40 characters, e.g. "My script") + Button "Create key".
   - On success, a Modal shows the full key (`juno_...`) **once**, with a "Copy" button and the text "Copy it now. You won't be able to see it again." The Modal closes only with "I've copied it" (not by clicking outside or pressing Esc), so the key is not lost by accident.
   - The full key is never shown again: not on reload and not in the list.

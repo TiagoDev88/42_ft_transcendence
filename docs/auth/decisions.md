@@ -77,7 +77,7 @@ export const signUpSchema = z.object({
 ---
 
 ## D-3 · Public API: API keys and rate limiting
-**Status:** Accepted · **Date:** 2026-11-23 · **Updated:** 2026-11-30 (endpoints and list rules agreed with Bruna in #154 and with Gabriela in #161); 2026-12-01 (content of `GET /api/lists`, asked by Gabriela in #163); 2026-12-07 (key limit, name and format, #44) · **Issues:** #35, #15, #44
+**Status:** Accepted · **Date:** 2026-11-23 · **Updated:** 2026-11-30 (endpoints and list rules agreed with Bruna in #154 and with Gabriela in #161); 2026-12-01 (content of `GET /api/lists`, asked by Gabriela in #163); 2026-12-07 (key limit, name and format, #44; rate limit per user instead of per key, Gabriel's suggestion in the #192 review) · **Issues:** #35, #15, #44, #46
 
 **Context.** The Public API module (#15) requires a secured API key, rate limiting, documentation and at least five endpoints covering GET, POST, PUT and DELETE.
 
@@ -87,13 +87,13 @@ export const signUpSchema = z.object({
 - The user generates a key on the **API keys** page (`/settings/api-keys`, next to Edit profile). It is shown **only once** (e.g. `juno_8f3k...`).
 - Only a **hash** of the key is stored (`ApiKey.keyHash`, unique), plus a `prefix` to recognise it in the UI. If the database leaks, the keys are useless.
 - The key is `juno_` plus 32 random bytes (`crypto.randomBytes`) in base64url. The hash is SHA-256: the key is random and long, so a slow hash with salt (as for passwords) is not needed, and the same key always gives the same hash, which lets a request find its key with one lookup.
-- Each key has a **name** (1 to 40 characters) to tell it apart. **At most 5 keys per user:** the rate limit is counted per key, so without a cap a user could create keys to get around it. Creating a 6th key answers **409**.
+- Each key has a **name** (1 to 40 characters) to tell it apart. **At most 5 keys per user**, to keep the list tidy and make old keys easy to clean up (the rate limit is per user, so more keys would not give more requests). Creating a 6th key answers **409**.
 - Revoking a key deletes its row. Another user's key answers **404**, the same as a key that does not exist.
 - The website manages keys through `/api/me/api-keys` with the session (contract: `docs/api/api_key_routes.md`).
 - Requests send the key in the `x-api-key` header. Missing or wrong key: **401**. A key only gives access to its owner's data.
 
 *Rate limiting.*
-- **60 requests per minute per key.** Over the limit: **429** with a clear message and a `Retry-After` header.
+- **60 requests per minute per user**, counted over all of the user's keys together: with 5 keys a user still has 60 per minute, not 300. Over the limit: **429** with a clear message and a `Retry-After` header.
 - The counter lives in memory: there is a single `web` server, so this is simple and enough. A restart resets the counters.
 
 *Endpoints.* Movies are identified by their TMDB id and lists by their status, so internal ids never leave the backend.
@@ -108,7 +108,7 @@ export const signUpSchema = z.object({
 | DELETE | `/api/lists/{status}/movies/{tmdbId}` | Remove a movie from a list |
 | DELETE | `/api/movies/{tmdbId}/rating` | Remove my rating |
 
-*`GET /api/lists` gives the whole lists.* The website's `GET /api/me/lists` returns `ListsOverview` (the latest 12 movies of each list plus the counts), because it feeds one screen. A script calling the Public API wants all its data, so `GET /api/lists` returns **every movie of each list**, grouped by status, with the same `ListItem` shape as the website. The list service has a second function for it (Gabriela, #163).
+*`GET /api/lists` gives the whole lists.* The website's `GET /api/me/lists` returns `ListsOverview` (the latest 12 movies of each list plus the counts), because it feeds one screen. A script calling the Public API wants all its data, so `GET /api/lists` returns **every movie of each list**, grouped by status, with the same `ListItem` shape as the website. The list code has a second function for it, `getAllLists` (#47, next to the page query of #43). Per-route contract of the Public API: `docs/api/public_api_routes.md`.
 
 *List and rating rules.* The same as on the website (`docs/api/web_routes.md`, #161), because both use the same services:
 - **A movie is in one list at most.** Adding it to a list when it is already in another one **moves** it: **201** if it was in none of my lists, **200** if it moved or was already in this list. No 409, so moving a movie takes one request.
@@ -128,10 +128,11 @@ curl --cacert juno.pem -H "x-api-key: $JUNO_API_KEY" https://localhost:8443/api/
 **Alternatives.**
 - **Better Auth's API key plugin:** less code, but the plugin would do the core of a 2-point module that we must explain at the evaluation. The code is small (generate, hash, check, count), so we write it ourselves.
 - **Counter in Postgres:** survives restarts, but adds a database write on every request. Not needed with a single server.
+- **Limit per key:** each key would get its own 60, so a user with 5 keys could make 300 requests per minute. Counting per user keeps the limit at 60 whatever the number of keys.
 
 **Consequences.**
 - The website and the Public API share the same services (`tracking`, `ratings`): the session and the API key middleware both end with a `userId`.
-- nginx overwrites `X-Forwarded-For` (ADR-0004), so clients cannot spoof their IP. Our limit is per key anyway.
+- nginx overwrites `X-Forwarded-For` (ADR-0004), so clients cannot spoof their IP. Our limit is per user anyway.
 
 ---
 

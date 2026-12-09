@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { hashApiKey } from "./api-keys";
+import { checkRateLimit, rateLimitResponse, setRateLimitHeaders } from "./rate-limit";
 
 // Wraps a Public API route handler (#45, auth D-3). The caller sends its key in
 // the `x-api-key` header; without a valid key it answers 401 and the handler
@@ -44,7 +45,10 @@ function unauthorized(message: string): Response {
   return Response.json({ errors: { "_": message } }, { status: 401 });
 }
 
-/** The owner of the key in the request, or a 401 response. */
+/**
+ * The owner of the key in the request, or a 401 response. It only reads:
+ * withApiKey saves `lastUsedAt` later, once the rate limit lets the request in.
+ */
 export async function authenticateApiKey(
   req: Request,
   store: ApiKeyStore = databaseStore,
@@ -61,7 +65,6 @@ export async function authenticateApiKey(
     return unauthorized("Invalid API key");
   }
 
-  await store.markUsed(row.id, new Date());
   return { userId: row.userId, apiKeyId: row.id };
 }
 
@@ -81,8 +84,18 @@ export function withApiKey<C>(handler: ApiKeyHandler<C>, store: ApiKeyStore = da
     if (result instanceof Response) {
       response = result;
     } else {
-      // Rate limit (#46) goes here: the key is known, the handler has not run yet.
-      response = await handler(req, result, ctx);
+      // Rate limit (#46): the key is known, the handler has not run yet.
+      // Counted per user, over all of their keys (D-3). Over 60 requests this
+      // minute: 429, the handler never runs and lastUsedAt is not saved (a
+      // refused request did not use the key).
+      const limit = checkRateLimit(result.userId);
+      if (limit.ok) {
+        await store.markUsed(result.apiKeyId, new Date());
+        response = await handler(req, result, ctx);
+        setRateLimitHeaders(response.headers, limit);
+      } else {
+        response = rateLimitResponse(limit);
+      }
     }
 
     response.headers.set("Cache-Control", "no-store");
