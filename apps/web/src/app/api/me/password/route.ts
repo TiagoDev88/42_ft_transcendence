@@ -37,6 +37,13 @@ export const PUT = withUser(async (request) => {
         { status: 400 },
       );
     }
+    // A user who signs in only with 42 (#126) has no password to change.
+    if (isAPIError(error) && error.body?.code === "CREDENTIAL_ACCOUNT_NOT_FOUND") {
+      return Response.json(
+        { errors: { "_": "This account signs in with 42 and has no password" } },
+        { status: 400 },
+      );
+    }
     console.error("Change password failed:", error);
     return Response.json({ errors: { "_": "Something went wrong" } }, { status: 500 });
   }
