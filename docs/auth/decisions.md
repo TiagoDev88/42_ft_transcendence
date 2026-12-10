@@ -185,6 +185,8 @@ Security:
 
 **Linking (updated 2026-12-09).** An OAuth login is **never** linked to an existing account just because the email is the same (`accountLinking.disableImplicitLinking`). JUNO does not verify emails, so someone could sign up with another person's email and a password of their own, and later get into that person's account when they sign in with 42 or Google. Instead, a logged-in user links 42 or Google from settings (#128): they proved with the password that the account is theirs. A login with an email that already has an account ends on `/login?error=account_not_linked`.
 
+Known consequence of decision B: someone who registers first with a 42 student's email blocks that student's 42 login (it always ends on `account_not_linked`). The student then registers with another email and links 42 from settings (#128): the 42 account is not linked to anyone, and explicit linking allows a different email. JUNO cannot give them back the email, because it does not verify emails.
+
 How a user links 42 (#128): logged in, from Edit profile, `POST /api/auth/link-social` with `{ "provider": "intra42", "callbackURL": "/settings/profile", "errorCallbackURL": "/settings/profile" }`, then the 42 login. The user proved both accounts are theirs (the JUNO session and the 42 login), so for this explicit link:
 - `trustedProviders: ["intra42"]`: 42 does not say whether the email is verified, and Better Auth refuses to link an unverified email from an untrusted provider.
 - `allowDifferentEmails: true`: most users sign up with a personal email, not the 42 one.
