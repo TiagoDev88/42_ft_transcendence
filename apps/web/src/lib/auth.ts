@@ -76,9 +76,9 @@ export const auth = betterAuth({
   // person's email and then get into their account. Login with an email that
   // already exists ends on /login?error=account_not_linked.
   //
-  // Linking is explicit (#128): a logged-in user calls POST /api/auth/link-social
-  // from Edit profile and logs in on the 42 intra. They proved both accounts are
-  // theirs (the JUNO session and the 42 login), so:
+  // Linking is explicit (#128): a logged-in user calls our POST /api/me/link-42
+  // from Edit profile, which checks the password and then starts the 42 login.
+  // They proved both accounts are theirs (the password and the 42 login), so:
   // - trustedProviders: 42 does not say whether the email is verified, and
   //   Better Auth refuses to link an unverified email from an untrusted provider.
   // - allowDifferentEmails: most users sign up with a personal email, not the

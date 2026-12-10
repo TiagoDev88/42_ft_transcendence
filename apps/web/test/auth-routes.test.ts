@@ -87,8 +87,8 @@ test("OAuth (#126): POST /sign-in/social and GET /callback/intra42 only", () => 
   }
 });
 
-test("linking (#128): POST /link-social only", () => {
-  assert.equal(allowed("POST", "/api/auth/link-social"), true);
+test("linking (#128) goes through /api/me/link-42: /link-social stays closed", () => {
+  assert.equal(allowed("POST", "/api/auth/link-social"), false);
   assert.equal(allowed("GET", "/api/auth/link-social"), false);
 });
 

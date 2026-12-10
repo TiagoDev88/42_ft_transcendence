@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 // - password: false for a user who only signs in with 42, so the page hides
 //   "Change password" (PUT /api/me/password answers 400 for them).
 // - intra42: true when a 42 account is linked; otherwise the page shows
-//   "Link 42" (POST /api/auth/link-social), but only when intra42Available.
+//   "Link 42" (POST /api/me/link-42), but only when intra42Available.
 export type LoginMethods = {
   password: boolean;
   intra42: boolean;
