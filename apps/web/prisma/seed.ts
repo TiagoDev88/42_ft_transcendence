@@ -1,10 +1,12 @@
 // The seed (#140): fills the database with the demo data of seed-data.ts.
-// Run it with `prisma db seed`, inside the `web` container of `make dev`
-// (docs/database/prisma_guide.md, section 7): it needs the database and TMDB.
-// Safe to run again: the demo users are deleted (their lists, ratings,
-// friendships and messages go with them) and created from zero. Other users
-// stay. TMDB and the check for taken usernames come before the delete, so when
-// one of them fails the old demo data is still there.
+// It needs the database and TMDB, and runs only with SEED_DEMO_DATA=true.
+// Two ways to run it (docs/database/prisma_guide.md, section 7):
+// - `prisma db seed`, by hand: the demo users are deleted (their lists, ratings,
+//   friendships and messages go with them) and created from zero.
+// - with `--if-missing`, on every `make`: it does nothing when a demo user
+//   exists, so what people did with the demo users is kept.
+// Other users always stay. TMDB and the check for taken usernames come before
+// the delete, so when one of them fails the old demo data is still there.
 // Lists, ratings and messages are written with Prisma, not with the services:
 // the services date everything "now" and send live events. The rules of the
 // services are checked on the data by test/seed-data.test.ts.
@@ -33,12 +35,19 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 /** Time between two messages of a conversation. */
 const MESSAGE_GAP_MS = 2 * MINUTE_MS;
 
+/** Creates the demo users only when none exists, instead of recreating them. */
+const IF_MISSING_FLAG = "--if-missing";
+
 type Catalog = { genres: Genre[]; movies: Map<MovieKey, CatalogMovieDetails> };
 type TitleIds = Map<MovieKey, number>;
 type UserIds = Map<DemoUsername, string>;
 
 async function main(): Promise<void> {
-  refuseProduction();
+  requireOptIn();
+  if (process.argv.includes(IF_MISSING_FLAG) && (await anyDemoUserExists())) {
+    console.log("Seed skipped: the demo users already exist.");
+    return;
+  }
   await refuseTakenUsernames();
   const catalog = await fetchCatalog();
   const titleIds = await storeCatalog(catalog);
@@ -51,11 +60,19 @@ async function main(): Promise<void> {
   console.log(`Seed done: ${DEMO_USERS.length} demo users, ${titleIds.size} movies, ${catalog.genres.length} genres.`);
 }
 
-/** The password of the demo users is in the repository: they must never exist in production. */
-function refuseProduction(): void {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("The seed does not run in production. Use the web container of `make dev`.");
+/** The password of the demo users is in the repository: they exist only where someone asked for them. */
+function requireOptIn(): void {
+  if (process.env.SEED_DEMO_DATA !== "true") {
+    throw new Error("The seed runs only with SEED_DEMO_DATA=true.");
   }
+}
+
+/** One is enough: if someone deleted Ana, the other demo users are still in use. */
+async function anyDemoUserExists(): Promise<boolean> {
+  const count = await prisma.user.count({
+    where: { email: { in: DEMO_USERS.map((user) => user.email) } },
+  });
+  return count > 0;
 }
 
 /** Stops when another account uses a demo username: sign up would fail after the delete. */
