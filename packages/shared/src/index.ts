@@ -7,6 +7,7 @@ import type { ChatMessage } from "./chat.js";
 import type { FriendProfile } from "./friends.js";
 
 export * from "./auth.js";
+export * from "./activity.js";
 export * from "./chat.js";
 export * from "./errors.js";
 export * from "./friends.js";
@@ -61,6 +62,10 @@ export type Activity = ActivityBase &
     | { kind: "watched"; status: "watched" }
     | { kind: "rating"; rating: 1 | 2 | 3 | 4 | 5 }
   );
+
+export type ActivityFeedResponse = {
+  activities: Activity[];
+};
 
 export type FriendRequest = {
   requestId: number;
