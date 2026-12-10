@@ -45,8 +45,8 @@ test("routes the app does not use are refused", () => {
     "/change-email",
     "/request-password-reset",
     "/reset-password",
-    "/sign-in/social",
     "/callback/github",
+    "/callback/google",
     "/sign-up/email",
     "/sign-in/email",
     "/sign-in/username",
@@ -56,6 +56,31 @@ test("routes the app does not use are refused", () => {
   ]) {
     assert.equal(allowed("GET", `/api/auth${path}`), false, `GET ${path}`);
     assert.equal(allowed("POST", `/api/auth${path}`), false, `POST ${path}`);
+  }
+});
+
+test("OAuth (#126): POST /sign-in/social and GET /callback/intra42 only", () => {
+  assert.equal(allowed("POST", "/api/auth/sign-in/social"), true);
+  assert.equal(allowed("GET", "/api/auth/callback/intra42?code=x&state=y"), true);
+  assert.equal(allowed("GET", "/api/auth/sign-in/social"), false);
+  // form_post callback: 42 does not use it, so it stays closed.
+  assert.equal(allowed("POST", "/api/auth/callback/intra42"), false);
+  for (const path of [
+    "/api/auth/callback/",
+    "/api/auth/callback/intra42/",
+    "/api/auth/callback/42",
+    "/api/auth/callback/Intra42",
+    "/api/auth/callback/intra42/x",
+    "/api/auth/callback/intra420",
+    "/api/auth/callback/%69ntra42",
+    "/api/auth/callback//intra42",
+    "/api/auth/sign-in/social/",
+    "/api/auth/sign-in/Social",
+    "/api/auth/sign-in/oauth2",
+    "/api/auth/link-social",
+  ]) {
+    assert.equal(allowed("GET", path), false, `GET ${path}`);
+    assert.equal(allowed("POST", path), false, `POST ${path}`);
   }
 });
 

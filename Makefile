@@ -49,7 +49,7 @@ smoke: ## Run the end-to-end smoke test against the running stack
 	@sh scripts/smoke/e2e.sh
 
 smoke-api: ## Run the API acceptance tests against the running stack
-	@for t in friends-api messages-api users-api delete-account api-keys-cap avatar; do \
+		@for t in friends-api messages-api users-api delete-account api-keys-cap avatar public-api public-api-rate-limit better-auth-routes oauth-users; do \
 		echo "== $$t"; sh scripts/smoke/$$t.sh || exit 1; \
 	done
 
