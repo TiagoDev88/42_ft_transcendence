@@ -125,9 +125,11 @@ sign_in_social() {
 # The route reaches Better Auth: our 404 has no body, Better Auth's has JSON.
 sign_in_social '{"provider":"intra42","callbackURL":"/"}'
 if [ "$status" = 200 ]; then
-	grep -q '"url":"https://api.intra.42.fr/oauth/authorize?' "$tmp/body" 		|| fail "sign-in/social did not return the 42 authorize URL: $(head -c 200 "$tmp/body")"
+	grep -q '"url":"https://api.intra.42.fr/oauth/authorize?' "$tmp/body" \
+		|| fail "sign-in/social did not return the 42 authorize URL: $(head -c 200 "$tmp/body")"
 	expected_redirect="$(printf '%s' "$origin/api/auth/callback/intra42" | sed -e 's/:/%3A/g' -e 's#/#%2F#g')"
-	grep -q "redirect_uri=$expected_redirect&" "$tmp/body" 		|| fail "redirect_uri is not $origin/api/auth/callback/intra42: $(head -c 300 "$tmp/body")"
+	grep -q "redirect_uri=$expected_redirect&" "$tmp/body" \
+		|| fail "redirect_uri is not $origin/api/auth/callback/intra42: $(head -c 300 "$tmp/body")"
 	grep -q 'code_challenge_method=S256' "$tmp/body" || fail "no PKCE in the 42 authorize URL"
 	ok "POST /api/auth/sign-in/social returns the 42 URL (callback $origin/api/auth/callback/intra42, PKCE)"
 elif [ "$status" = 404 ] && grep -q PROVIDER_NOT_FOUND "$tmp/body"; then
@@ -220,5 +222,41 @@ status="$(http -c "$tmp/jar" -X POST "$origin/api/login" -H 'Content-Type: appli
 status="$(http -b "$tmp/jar" "$origin/api/users/$user")"
 [ "$status" = 200 ] || fail "session after login answered $status"
 ok "login through /api/login still works"
+
+# 7. Link 42 to my account (#128): our POST /api/me/link-42 asks for the password
+#    first. Better Auth's own /link-social stays closed (it only checks the session,
+#    so a stolen cookie could link someone else's 42 account).
+expect_404 POST /api/auth/link-social
+link42() {
+	status="$(http -X POST "$@" "$origin/api/me/link-42")"
+}
+link42 -H 'Content-Type: application/json' -d "{\"currentPassword\":\"$password\"}"
+[ "$status" = 401 ] || fail "link-42 without a session answered $status"
+link42 -b "$tmp/jar" -H 'Content-Type: application/json' -d "{\"currentPassword\":\"$password\"}"
+if [ "$status" = 404 ] && grep -q 'not set up' "$tmp/body"; then
+	ok "link-42: 401 without a session, 404 when 42 is not set up; /link-social is 404"
+else
+	# Every try counts against the limit of 5 per minute, the one above included.
+	[ "$status" = 200 ] || fail "link-42 with the right password answered $status: $(head -c 200 "$tmp/body")"
+	grep -q '"url":"https://api.intra.42.fr/oauth/authorize?' "$tmp/body" \
+		|| fail "link-42 did not return the 42 authorize URL: $(head -c 200 "$tmp/body")"
+	grep -q "redirect_uri=$(printf '%s' "$origin/api/auth/callback/intra42" | sed -e 's/:/%3A/g' -e 's#/#%2F#g')&" "$tmp/body" \
+		|| fail "link-42 redirect_uri is not the intra42 callback"
+	grep -qi '^set-cookie: [^=]*state=' "$tmp/headers" \
+		|| fail "link-42 did not send the OAuth state cookie"
+	link42 -b "$tmp/jar" -H 'Content-Type: text/plain' -d "{\"currentPassword\":\"$password\"}"
+	[ "$status" = 415 ] || fail "link-42 with text/plain answered $status"
+	link42 -b "$tmp/jar" -H 'Content-Type: application/json' -d '{"currentPassword":"wrong-password"}'
+	[ "$status" = 400 ] && grep -q '"currentPassword"' "$tmp/body" \
+		|| fail "link-42 with a wrong password answered $status: $(head -c 200 "$tmp/body")"
+	link42 -b "$tmp/jar" -H 'Content-Type: application/json' -d '{"currentPassword":"wrong-password"}'
+	[ "$status" = 400 ] || fail "link-42 4th try answered $status"
+	link42 -b "$tmp/jar" -H 'Content-Type: application/json' -d '{"currentPassword":"wrong-password"}'
+	[ "$status" = 400 ] || fail "link-42 5th try answered $status"
+	link42 -b "$tmp/jar" -H 'Content-Type: application/json' -d "{\"currentPassword\":\"$password\"}"
+	[ "$status" = 429 ] && grep -qi '^retry-after:' "$tmp/headers" \
+		|| fail "link-42 6th try in a minute answered $status, expected 429"
+	ok "link-42: 401 without a session, 200 with the 42 URL and state cookie, 415, 400 wrong password, 429 after 5 tries; /link-social is 404"
+fi
 
 echo "$name: all checks passed"

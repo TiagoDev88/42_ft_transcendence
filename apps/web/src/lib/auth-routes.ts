@@ -18,6 +18,8 @@ const ALLOWED_AUTH_ROUTES: readonly AllowedRoute[] = [
   // (response_mode=query), so POST /callback (form_post) stays closed.
   { method: "POST", path: "/sign-in/social" },
   { method: "GET", path: "/callback/intra42" },
+  // Linking 42 (#128) goes through our POST /api/me/link-42, which asks for the
+  // password first. /link-social stays closed: it only checks the session.
 ];
 
 // True when the request may reach Better Auth.

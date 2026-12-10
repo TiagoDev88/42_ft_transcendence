@@ -49,7 +49,7 @@ Session lifetime: 7 days, renewed while the user keeps using the site. These are
 - Our own routes (`/api/register`, `/api/login`, `/api/me/...`) call `auth.api.*` on the server. That does not go through HTTP, so the allowlist does not affect them. The server reads the session with `auth.api.getSession` too.
 - The check compares the exact path that Better Auth's router reads (`new URL(request.url).pathname`) and the method. Other spellings (`%2F`, another case, an encoded letter) are not equal, so they get 404. Next.js answers `//` and a trailing `/` with a 308 to the clean path before our code runs; that new request is checked like any other.
 - `disabledPaths` in `lib/auth.ts` stays as a second layer.
-- OAuth (D-5) opens only the two routes above. Google (#125) adds `GET /callback/google`; explicit linking (#128) adds `POST /link-social`.
+- OAuth (D-5) opens only the routes above. Google (#125), if it is done, adds `GET /callback/google`. `/link-social`, `/unlink-account` and `/list-accounts` stay closed: linking 42 goes through our `POST /api/me/link-42` (#128), which asks for the password first.
 - Test: `scripts/smoke/better-auth-routes.sh` calls every Better Auth path with GET and POST.
 
 ---
@@ -183,6 +183,17 @@ Security:
 **Decision.** "Sign in with Google" and/or "Sign in with 42" through Better Auth: Google as a built-in provider, 42 through generic OAuth. An OAuth login is just another row in `Account`, so the schema does not change.
 
 **Linking (updated 2026-12-09).** An OAuth login is **never** linked to an existing account just because the email is the same (`accountLinking.disableImplicitLinking`). JUNO does not verify emails, so someone could sign up with another person's email and a password of their own, and later get into that person's account when they sign in with 42 or Google. Instead, a logged-in user links 42 or Google from settings (#128): they proved with the password that the account is theirs. A login with an email that already has an account ends on `/login?error=account_not_linked`.
+
+Known consequence of decision B: someone who registers first with a 42 student's email blocks that student's 42 login (it always ends on `account_not_linked`). The student then registers with another email and links 42 from settings (#128): the 42 account is not linked to anyone, and explicit linking allows a different email. JUNO cannot give them back the email, because it does not verify emails.
+
+How a user links 42 (#128): logged in, from Edit profile, `POST /api/me/link-42` with `{ "currentPassword": "..." }` (contract: `docs/api/profile_routes.md`, "Link 42"), then the 42 login. The route checks the password first, because Better Auth's own `/link-social` only checks the session: with a stolen session cookie, someone could link their own 42 account and keep a way in after the victim changes the password (#227 review). It allows 5 tries per minute per user (`auth.api.*` skips Better Auth's rate limit), and the callbacks are fixed on the server. The user proved both accounts are theirs (the password and the 42 login), so for this explicit link:
+- `trustedProviders: ["intra42"]`: 42 does not say whether the email is verified, and Better Auth refuses to link an unverified email from an untrusted provider.
+- `allowDifferentEmails: true`: most users sign up with a personal email, not the 42 one.
+- Both apply only to explicit linking: implicit linking stays off.
+- A 42 account already linked to another JUNO user is refused (`?error=account_already_linked_to_different_user`).
+- After linking, the user can log in with the password or with 42: same user. Nothing else of the user changes (name, username and image stay).
+- `getLoginMethods(userId)` (`lib/api/login-methods.ts`) tells Edit profile whether the user has a password and a linked 42 account, and whether 42 is set up on this server.
+- No unlink for now (not asked in #128).
 
 Alternatives for linking: automatic linking (option A: the attack above works) and email verification (option C: needs an email service, new screens and infra, and the subject does not ask for it).
 

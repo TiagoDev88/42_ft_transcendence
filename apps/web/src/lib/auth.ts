@@ -10,8 +10,9 @@ import { isValidUsername, oauthDisplayName, pickFreeUsername, usernameBase } fro
 // Without them the app starts normally and the provider "intra42" does not exist.
 const ftClientId = process.env.FT_CLIENT_ID;
 const ftClientSecret = process.env.FT_CLIENT_SECRET;
+export const intra42Enabled = Boolean(ftClientId && ftClientSecret);
 const fortyTwo =
-  ftClientId && ftClientSecret
+  intra42Enabled && ftClientId && ftClientSecret
     ? [
         genericOAuth({
           config: [
@@ -69,15 +70,25 @@ export const auth = betterAuth({
     "/update-user",
   ],
 
-  // Account linking (#128, decision B agreed by the team on 2026-12-09): an
+  // Account linking (auth D-5, decision B agreed by the team on 2026-12-09): an
   // OAuth login never joins an existing account just because the email is the
   // same. Our emails are not verified, so someone could sign up with another
-  // person's email and then get into their account. Linking will be explicit,
-  // from settings, while logged in. Login with an email that already exists
-  // ends on /login?error=account_not_linked.
+  // person's email and then get into their account. Login with an email that
+  // already exists ends on /login?error=account_not_linked.
+  //
+  // Linking is explicit (#128): a logged-in user calls our POST /api/me/link-42
+  // from Edit profile, which checks the password and then starts the 42 login.
+  // They proved both accounts are theirs (the password and the 42 login), so:
+  // - trustedProviders: 42 does not say whether the email is verified, and
+  //   Better Auth refuses to link an unverified email from an untrusted provider.
+  // - allowDifferentEmails: most users sign up with a personal email, not the
+  //   42 one. Both options only apply to explicit linking, because implicit
+  //   linking is off (disableImplicitLinking).
   account: {
     accountLinking: {
       disableImplicitLinking: true,
+      trustedProviders: ["intra42"],
+      allowDifferentEmails: true,
     },
     // Better Auth saves the 42 access and refresh tokens in Account. We never
     // use them, but they would let anyone who reads the database call the 42
