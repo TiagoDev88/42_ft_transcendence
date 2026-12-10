@@ -327,6 +327,52 @@ Remove my rating of a movie. The product allows it (`product_features.md`, #93).
 
 ---
 
+## Activity feed
+
+### `GET /api/activity`
+
+The latest list and rating activity from my accepted friends, newest first.
+
+- **Type:** route handler
+- **Name / path:** `GET /api/activity?since=&limit=`
+- **Input:** optional `since` (ISO 8601 timestamp, inclusive) and `limit` (default 20, maximum 50)
+- **Output (success):** 200 · `{ "activities": Activity[] }`
+- **Errors:** 400 (`since`, `limit`) · 401
+- **Shared type:** `Activity`
+
+Each item uses the `activity:new` event shape from `docs/realtime/events.md`.
+The feed reads the latest saved version of each `Tracking` and `TitleRating`
+row; it is not an event log. Tracking uses `updatedAt` as the action time,
+ratings use their `updatedAt`, and IDs include the row ID and timestamp so
+clients can deduplicate history against live events. A removed list item and a
+removed rating no longer appear in this history.
+
+```json
+{
+  "activities": [
+    {
+      "id": "tracking:42:2026-11-25T20:00:00.000Z",
+      "actor": {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "username": "maya",
+        "name": "Maya",
+        "image": null
+      },
+      "kind": "list",
+      "movie": {
+        "tmdbId": 27205,
+        "title": "Inception",
+        "posterPath": null
+      },
+      "status": "watching",
+      "createdAt": "2026-11-25T20:00:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
 ## Live updates
 
 Adding or moving a movie and rating it are sent to the user's friends as `activity:new` events after the change is saved (`docs/realtime/events.md`). Removals produce no event. If the realtime service is down, the change is still saved (ADR-0003).
