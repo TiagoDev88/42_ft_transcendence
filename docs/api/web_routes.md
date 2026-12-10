@@ -60,7 +60,7 @@ Every error has the same body, `ApiErrors`:
 
 Errors never expose how the server works inside: no TMDB URL, token, stack trace or database message.
 
-**Busy database (503).** Changes to lists and ratings are saved in a strict transaction, so two changes at the same moment never leave wrong data. When two of them may have crossed, the database cancels one, and the server tries it again by itself, up to 5 times with a short random wait. If every attempt is cancelled, the answer is 503 and **nothing was saved**: the client can send the same request again.
+**Busy database (503).** Changes to lists and ratings are saved in a strict transaction, so two changes at the same moment never leave wrong data. When two of them may have crossed, the database cancels one, and the server tries it again by itself, up to 8 times with a short random wait. If every attempt is cancelled, the answer is 503 and **nothing was saved**: the client can send the same request again.
 
 **One exception to "lists work when TMDB is down":** adding a movie to a list **for the first time** needs TMDB, to create our local copy of the movie. If TMDB is down at that moment, the route answers **502**. Movies already stored work as usual.
 

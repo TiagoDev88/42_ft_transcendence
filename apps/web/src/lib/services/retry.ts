@@ -14,8 +14,11 @@
 // answer 503 (DatabaseBusyError), never 500.
 // Pure: no database, no `server-only`, so the unit tests import it.
 
-/** How many times a transaction is tried in total. */
-export const MAX_ATTEMPTS = 5;
+/**
+ * How many times a transaction is tried in total. With 5, a few of 30 changes
+ * to the same list entry at the same moment still gave up; with 8, none did.
+ */
+export const MAX_ATTEMPTS = 8;
 
 /** The longest wait before the 2nd attempt, in milliseconds; it doubles at each attempt. */
 export const BASE_DELAY_MS = 20;
@@ -61,7 +64,7 @@ export async function withRetry<T>(attempt: () => Promise<T>, wait: Wait = sleep
 
 /**
  * The wait after a cancelled try: a random time from 0 up to a limit that
- * doubles at each try (20, 40, 80, 160 ms), so 300 ms at most in total.
+ * doubles at each try (20, 40, 80... 1280 ms), so about 2.5 s at most in total.
  * @param tries - How many tries were already cancelled, from 1.
  * @param random - A number from 0 (included) to 1 (excluded); the tests pass a fixed one.
  * @returns Whole milliseconds.

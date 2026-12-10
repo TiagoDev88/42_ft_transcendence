@@ -12,16 +12,26 @@ HTTPS_PORT   ?= 8443
 PUBLIC_ORIGIN ?= https://localhost:$(HTTPS_PORT)
 
 .DEFAULT_GOAL := all
-.PHONY: all up down dev dev-down logs ps env config smoke smoke-api clean re help check-docker
+.PHONY: all up seed down dev dev-down logs ps env config smoke smoke-api clean re help check-docker
 
 all: up ## Build and start the stack (default)
 
 up: check-docker env ## Build and start in evaluation mode, wait until healthy
 	$(COMPOSE) up --build --detach --wait
+	@$(MAKE) --no-print-directory seed
 	@echo ""
 	@echo "JUNO is up: $(PUBLIC_ORIGIN)"
 	@echo "Grafana:    $(PUBLIC_ORIGIN)/grafana/ (user $(or $(GRAFANA_ADMIN_USER),admin), password: GRAFANA_ADMIN_PASSWORD in .env)"
 	@echo "(self-signed certificate: accept the browser warning once; see docs/infra/README.md)"
+
+# The recipe reads .env itself: on a first `make`, .env does not exist yet when
+# make reads this file. The app works without the demo data, so a failure (no
+# TMDB token, TMDB down) is only a warning.
+seed: ## Create the demo users if none exists (needs SEED_DEMO_DATA=true in .env)
+	@if grep -qx 'SEED_DEMO_DATA=true' .env; then \
+		$(COMPOSE) run --rm --build seed \
+			|| echo "warning: no demo data was created, the app works without it. Fix the error above and run 'make seed'." >&2; \
+	fi
 
 down: env ## Stop and remove containers (data is kept)
 	$(COMPOSE) down --remove-orphans
