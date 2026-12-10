@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { inspect, styleText } from "node:util";
@@ -30,9 +30,11 @@ if (!origin) {
   throw new Error("JUNO_TEST_ORIGIN is required; run scripts/smoke/lists-api.sh");
 }
 
-/** A real TMDB movie, and an id TMDB does not have. */
+/** A real TMDB movie. */
 const INCEPTION = 27205;
-const MISSING_ON_TMDB = 999999999;
+
+/** A movie TMDB does not have. The id is new in each run, so its cached 404 never comes from an earlier run. */
+const MISSING_ON_TMDB = randomInt(900_000_000, 1_000_000_000);
 
 /** Fake stored movies for the lists, ratings and events. */
 const [M1, M2, M3, M_CONCURRENT] = [2100000201, 2100000202, 2100000203, 2100000204];
@@ -403,7 +405,7 @@ async function checkMoviePage(a) {
 /**
  * The cache, through the TMDB metrics: a movie asked twice reaches TMDB at
  * most once; a missing movie is cached too, and still answers 404.
- * `checkMoviePage` already asked for both movies. When their cached copy was
+ * `checkMoviePage` already asked for both movies. When the cached Inception was
  * old (from an earlier run), Next.js answered with it and refreshed it in the
  * background: we wait for that late TMDB call, so it is not counted here.
  * @param a - The user who asks.
