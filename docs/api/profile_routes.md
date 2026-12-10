@@ -269,6 +269,29 @@ Change my password from Edit profile (asked by Bruna in #165 and #163; the Terms
 
 ---
 
+## Link 42
+
+### `POST /api/me/link-42`
+
+Link my 42 account to my JUNO account from Edit profile (bonus, #128, auth D-5). After that I can log in with my password or with 42, and it is the same user.
+
+- **Type:** route handler. It checks the password with Better Auth's `verifyPassword`, then starts the 42 login with `linkSocialAccount`
+- **Name / path:** `POST /api/me/link-42`
+- **Input:** `{ "currentPassword": "..." }` (same rule as in Change password)
+- **Output (success):** 200, `{ "url": "https://api.intra.42.fr/oauth/authorize?..." }`. The page sends the browser to `url`; after the 42 login, 42 comes back to `GET /api/auth/callback/intra42`, and Better Auth sends the browser to `/settings/profile`
+- **Errors:** 400 (invalid field, wrong password, or invalid JSON), 401 (no session), 404 (`"_": "Sign in with 42 is not set up on this server"`), 415 (not `application/json`), 429 (more than 5 tries in a minute, with `Retry-After`), 500
+- **Better Auth's own `/api/auth/link-social` is closed** (404): it only checks the session, so a stolen session cookie could link someone else's 42 account (#227 review).
+- **Ready on:** #128 (OAuth bonus)
+
+- **Wrong password:** 400 under the field, `{ "errors": { "currentPassword": "Current password is incorrect" } }`, like Change password. A user who only signs in with 42 has no password and gets the same answer; they already have 42 linked, so the page does not show the button.
+- **When to show "Link 42":** `getLoginMethods(userId)` (`lib/api/login-methods.ts`): `password` is `true`, `intra42` is `false` and `intra42Available` is `true`.
+- **When the link fails,** the browser ends on `/settings/profile?error=...`. Map the code to a fixed message, never show it raw:
+  - `account_already_linked_to_different_user`: this 42 account is linked to another JUNO user.
+  - anything else: "Could not link 42, try again".
+- Nothing else of the user changes (name, username, image). No unlink for now.
+
+---
+
 ## Delete account
 
 ### `DELETE /api/me`
