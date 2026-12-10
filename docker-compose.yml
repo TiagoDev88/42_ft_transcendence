@@ -116,6 +116,9 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run make env}
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?run make env}
       TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
+      # Sign in with 42 (#126): optional, empty until the 42 app is set up.
+      FT_CLIENT_ID: ${FT_CLIENT_ID:-}
+      FT_CLIENT_SECRET: ${FT_CLIENT_SECRET:-}
       # Uploaded avatars (#42). Required in production: without it uploads answer 500.
       AVATAR_DIR: /app/uploads/avatars
     volumes:
