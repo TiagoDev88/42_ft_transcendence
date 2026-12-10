@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+
+const requireFromRealtime = createRequire(
+  new URL("../../apps/realtime/package.json", import.meta.url),
+);
+const { io: createSocketClient } = requireFromRealtime("socket.io-client");
 
 const origin = process.env.JUNO_TEST_ORIGIN;
 if (!origin) {
@@ -12,6 +18,7 @@ const prefix = `f${nonce}`;
 const password = `FriendsSmoke-${randomBytes(12).toString("hex")}`;
 const usernames = ["a", "b", "c"].map((suffix) => `${prefix}_${suffix}`);
 const emails = usernames.map((username) => `${username}@example.com`);
+const clients = [];
 
 function pass(message) {
   console.log(`  ok    ${message}`);
@@ -58,6 +65,62 @@ async function register(index) {
     .join("; ");
   assert.ok(cookie, `registration for ${username} did not return a session cookie`);
   return { username, cookie };
+}
+
+async function connectSocket(user) {
+  const socket = createSocketClient(origin, {
+    path: "/socket.io/",
+    forceNew: true,
+    reconnection: false,
+    transports: ["websocket"],
+    extraHeaders: {
+      Cookie: user.cookie,
+      Origin: origin,
+    },
+  });
+  const client = {
+    socket,
+    friendRequests: [],
+    friendAcceptances: [],
+    presenceUpdates: [],
+  };
+  socket.on("friend:request", (event) => client.friendRequests.push(event));
+  socket.on("friend:accepted", (event) => client.friendAcceptances.push(event));
+  socket.on("presence:update", (event) => client.presenceUpdates.push(event));
+  clients.push(client);
+
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Timed out waiting for session:ready")), 10_000);
+    socket.once("session:ready", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    socket.once("connect_error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+
+  return client;
+}
+
+function waitForSocketEvent(client, eventName, events, predicate) {
+  const existing = events.find(predicate);
+  if (existing) return Promise.resolve(existing);
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      client.socket.off(eventName, onEvent);
+      reject(new Error(`Timed out waiting for ${eventName}`));
+    }, 5_000);
+    const onEvent = (event) => {
+      if (!predicate(event)) return;
+      clearTimeout(timer);
+      client.socket.off(eventName, onEvent);
+      resolve(event);
+    };
+    client.socket.on(eventName, onEvent);
+  });
 }
 
 async function listFriends(user) {
@@ -218,17 +281,71 @@ async function runAcceptanceFlow() {
   expectStatus(result, 204, "clean up C's pending request");
   pass("another user cannot accept a request addressed to B (403)");
 
+  const [aSocket, bSocket, cSocket] = await Promise.all([
+    connectSocket(a),
+    connectSocket(b),
+    connectSocket(c),
+  ]);
   result = await request("/api/friends/requests", {
     user: b,
     method: "POST",
     body: { username: a.username },
   });
   expectStatus(result, 201, "create request for explicit accept");
-  result = await request(`/api/friends/requests/${result.data.requestId}/accept`, {
+  const requestId = result.data.requestId;
+  const incomingRequest = await waitForSocketEvent(
+    aSocket,
+    "friend:request",
+    aSocket.friendRequests,
+    (event) => event.requestId === requestId,
+  );
+  assert.equal(incomingRequest.from.username, b.username);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(aSocket.friendRequests.length, 1);
+  assert.equal(bSocket.friendRequests.length, 0);
+  assert.equal(cSocket.friendRequests.length, 0);
+  pass("friend request is delivered only to its addressee");
+
+  result = await request(`/api/friends/requests/${requestId}/accept`, {
     user: a,
     method: "POST",
   });
   expectStatus(result, 200, "accept request");
+  const [acceptedByA, acceptedByB] = await Promise.all([
+    waitForSocketEvent(
+      aSocket,
+      "friend:accepted",
+      aSocket.friendAcceptances,
+      (event) => event.friend.username === b.username,
+    ),
+    waitForSocketEvent(
+      bSocket,
+      "friend:accepted",
+      bSocket.friendAcceptances,
+      (event) => event.friend.username === a.username,
+    ),
+  ]);
+  assert.equal(acceptedByA.friend.id, result.data.friend.id);
+  assert.equal(acceptedByB.friend.username, a.username);
+  await Promise.all([
+    waitForSocketEvent(
+      aSocket,
+      "presence:update",
+      aSocket.presenceUpdates,
+      (event) => event.userId === result.data.friend.id && event.online,
+    ),
+    waitForSocketEvent(
+      bSocket,
+      "presence:update",
+      bSocket.presenceUpdates,
+      (event) => event.userId === acceptedByB.friend.id && event.online,
+    ),
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(aSocket.friendAcceptances.length, 1);
+  assert.equal(bSocket.friendAcceptances.length, 1);
+  assert.equal(cSocket.friendAcceptances.length, 0);
+  pass("friend acceptance and presence are delivered to both users, not C");
   assert.equal((await listFriends(a)).friends.length, 1);
   assert.equal((await listFriends(b)).friends.length, 1);
   pass("recipient can accept a request");
@@ -251,6 +368,9 @@ try {
 } catch (error) {
   testError = error;
 } finally {
+  for (const client of clients) {
+    client.socket.disconnect();
+  }
   try {
     cleanupUsers();
   } catch (error) {
