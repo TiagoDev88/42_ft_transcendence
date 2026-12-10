@@ -55,10 +55,12 @@ Every error has the same body, `ApiErrors`:
 | **404** | The movie does not exist on TMDB; the movie is not in this list; there is no rating to remove | `{ "errors": { "tmdbId": "Movie not found" } }` |
 | **409** | Rating a movie I have not watched (see "My ratings") | `{ "errors": { "tmdbId": "Rate a movie after watching it" } }` |
 | **502** | TMDB failed, or our TMDB token is invalid | `{ "errors": { "_": "Catalog unavailable, try again" } }` |
-| **503** | Too many requests to TMDB | `{ "errors": { "_": "Too many requests, try again later" } }` |
+| **503** | Too many requests to TMDB; or the database is too busy to save a list or rating change right now (see below) | `{ "errors": { "_": "Too many requests, try again later" } }` |
 | **500** | A bug on our side | `{ "errors": { "_": "Something went wrong" } }` |
 
 Errors never expose how the server works inside: no TMDB URL, token, stack trace or database message.
+
+**Busy database (503).** Changes to lists and ratings are saved in a strict transaction, so two changes at the same moment never leave wrong data. When two of them may have crossed, the database cancels one, and the server tries it again by itself, up to 5 times with a short random wait. If every attempt is cancelled, the answer is 503 and **nothing was saved**: the client can send the same request again.
 
 **One exception to "lists work when TMDB is down":** adding a movie to a list **for the first time** needs TMDB, to create our local copy of the movie. If TMDB is down at that moment, the route answers **502**. Movies already stored work as usual.
 
@@ -262,7 +264,7 @@ Put a movie in a list. A movie is in one list at most: if it is in another list,
 - **Name / path:** `POST /api/me/lists/{status}/movies`
 - **Input:** `status` in the path · body `AddToListRequest`: `{ "tmdbId": 27205 }`
 - **Output (success):** **201** when the movie was in none of my lists · **200** when it was moved from another list, or was already in this one (nothing changes) · `ListItem`
-- **Errors:** 400 (`status`, `tmdbId`) · 401 · 404 (`tmdbId`: "Movie not found") · 502 · 503 (first time a movie is stored, see "Errors")
+- **Errors:** 400 (`status`, `tmdbId`) · 401 · 404 (`tmdbId`: "Movie not found") · 502 · 503 (TMDB, the first time a movie is stored; or a busy database, see "Errors")
 - **Shared type:** `AddToListRequest`, `ListItem`
 - **Ready on:** Sprint 3 (#158)
 
@@ -280,7 +282,7 @@ Remove a movie from a list. My rating of the movie, if any, is removed too (see 
 - **Name / path:** `DELETE /api/me/lists/{status}/movies/{tmdbId}`
 - **Input:** `status` and `tmdbId` in the path
 - **Output (success):** 204, no body
-- **Errors:** 400 (`status`, `tmdbId`) · 401 · 404 (`tmdbId`: "Movie not in this list"; nothing is removed when the movie is in another list)
+- **Errors:** 400 (`status`, `tmdbId`) · 401 · 404 (`tmdbId`: "Movie not in this list"; nothing is removed when the movie is in another list) · 503 (busy database, see "Errors")
 - **Shared type:** none
 - **Ready on:** Sprint 3 (#158)
 
@@ -303,7 +305,7 @@ Set or change my rating of a movie I have watched. The movie is already stored l
 - **Name / path:** `PUT /api/me/movies/{tmdbId}/rating`
 - **Input:** `tmdbId` in the path · body `RateMovieRequest`: `{ "value": 4 }`, a whole number from 1 to 5
 - **Output (success):** 200 · `MyRating`
-- **Errors:** 400 (`tmdbId`, `value`) · 401 · 409 (`tmdbId`: "Rate a movie after watching it": the movie is in none of my lists, or in `to_be_watched`)
+- **Errors:** 400 (`tmdbId`, `value`) · 401 · 409 (`tmdbId`: "Rate a movie after watching it": the movie is in none of my lists, or in `to_be_watched`) · 503 (busy database, see "Errors")
 - **Shared type:** `RateMovieRequest`, `MyRating`
 - **Ready on:** Sprint 3 (#158)
 
@@ -322,6 +324,52 @@ Remove my rating of a movie. The product allows it (`product_features.md`, #93).
 - **Errors:** 400 (`tmdbId`) · 401 · 404 (`tmdbId`: "No rating to remove")
 - **Shared type:** none
 - **Ready on:** Sprint 3 (#158)
+
+---
+
+## Activity feed
+
+### `GET /api/activity`
+
+The latest list and rating activity from my accepted friends, newest first.
+
+- **Type:** route handler
+- **Name / path:** `GET /api/activity?since=&limit=`
+- **Input:** optional `since` (ISO 8601 timestamp, inclusive) and `limit` (default 20, maximum 50)
+- **Output (success):** 200 · `{ "activities": Activity[] }`
+- **Errors:** 400 (`since`, `limit`) · 401
+- **Shared type:** `Activity`
+
+Each item uses the `activity:new` event shape from `docs/realtime/events.md`.
+The feed reads the latest saved version of each `Tracking` and `TitleRating`
+row; it is not an event log. Tracking uses `updatedAt` as the action time,
+ratings use their `updatedAt`, and IDs include the row ID and timestamp so
+clients can deduplicate history against live events. A removed list item and a
+removed rating no longer appear in this history.
+
+```json
+{
+  "activities": [
+    {
+      "id": "tracking:42:2026-11-25T20:00:00.000Z",
+      "actor": {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "username": "maya",
+        "name": "Maya",
+        "image": null
+      },
+      "kind": "list",
+      "movie": {
+        "tmdbId": 27205,
+        "title": "Inception",
+        "posterPath": null
+      },
+      "status": "watching",
+      "createdAt": "2026-11-25T20:00:00.000Z"
+    }
+  ]
+}
+```
 
 ---
 
@@ -351,6 +399,7 @@ Most of this contract follows decisions already documented:
 | JUNO users' average rating | Team decision at the idea stage (not yet in the product document; the Product Owner records the product rules there) |
 | ISO dates, `title`, events after a change | `docs/realtime/events.md` (#153), ADR-0003 |
 | Every route needs a session | #13, frontend decision D-11 (protected pages) |
+| 503 instead of 500 when a list or rating change is cancelled at every attempt | Tiago, review of #217 (parallel requests) |
 
 ## Decided in this contract
 
