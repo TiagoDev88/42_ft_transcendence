@@ -45,14 +45,12 @@ export function listWhere(
   status: ListStatus,
   { q, genre }: ListSearch = {},
 ): Prisma.TrackingWhereInput {
-  return {
-    userId,
-    status,
-    title: {
-      ...(q !== undefined && { title: { contains: escapePattern(q), mode: "insensitive" } }),
-      ...(genre !== undefined && { genres: { some: { genre: { tmdbId: genre } } } }),
-    },
+  const title: Prisma.TitleWhereInput = {
+    ...(q !== undefined && { title: { contains: escapePattern(q), mode: "insensitive" } }),
+    ...(genre !== undefined && { genres: { some: { genre: { tmdbId: genre } } } }),
   };
+  const hasSearch = Object.keys(title).length > 0;
+  return { userId, status, ...(hasSearch && { title }) };
 }
 
 /**

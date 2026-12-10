@@ -108,7 +108,7 @@ Browse the catalog with filters, sorting and pagination (the Advanced search mod
 
 - **Type:** route handler
 - **Name / path:** `GET /api/catalog/explore?genre=&year=&minRating=&sort=&page=`
-- **Input:** `genre` (a TMDB genre id from `GET /api/catalog/genres`) · `year` (1900 to the current year) · `minRating` (TMDB's rating, a number from 0 to 10) · `sort` (`recent`, `popular`, `top`; default `popular`) · `page` (1 to 500, default 1)
+- **Input:** `genre` (a TMDB genre id from `GET /api/catalog/genres`) · `year` (1900 to the current year) · `minRating` (TMDB's rating, a number from 0 to 10, with up to two decimals) · `sort` (`recent`, `popular`, `top`; default `popular`) · `page` (1 to 500, default 1)
 - **Output (success):** 200 · `Paginated<MovieSummary>`, same shape as `search`
 - **Errors:** 400 (`genre`, `year`, `minRating`, `sort`, `page`) · 401 · 502 · 503
 - **Shared type:** `Paginated<MovieSummary>`, `CatalogSort`
