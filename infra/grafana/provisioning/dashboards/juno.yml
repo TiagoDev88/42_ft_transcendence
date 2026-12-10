@@ -1,0 +1,18 @@
+# Grafana dashboard provider (#66): every JSON file in /etc/grafana/dashboards
+# (infra/grafana/dashboards/ in the repo) is loaded into the "JUNO" folder.
+apiVersion: 1
+
+providers:
+  - name: juno
+    orgId: 1
+    folder: JUNO
+    folderUid: juno
+    type: file
+    disableDeletion: true
+    # The repo is the source of truth. Saving in the UI is refused; to change
+    # a dashboard: edit it, Export > Export as JSON, replace the file in
+    # infra/grafana/dashboards/, run `make` (docs/infra/README.md, section 3).
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false
