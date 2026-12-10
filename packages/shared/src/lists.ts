@@ -1,6 +1,7 @@
 // My lists and my ratings. Data comes from our database only, never from TMDB.
 // Contract: docs/api/web_routes.md (#160).
 import * as z from "zod";
+import { genreIdSchema, searchTextSchema } from "./catalog.js";
 
 /** The `status` of a `Tracking` row. Validates the `{status}` in list URLs. */
 export const listStatusSchema = z.enum(
@@ -32,6 +33,21 @@ export const listSortSchema = z.enum(["updated", "name", "release"], {
 });
 
 export type ListSort = z.infer<typeof listSortSchema>;
+
+/**
+ * `GET /api/me/lists/{status}?q=&genre=&sort=&page=` (#219): every parameter
+ * is optional and they combine. `q` and `genre` follow the catalog's rules.
+ * A genre that does not exist is not an error: no movie of the list has it.
+ */
+export const listQuerySchema = z.object({
+  q: searchTextSchema.optional(),
+  genre: genreIdSchema.optional(),
+  sort: listSortSchema.default("updated"),
+  page: listPageSchema.default(1),
+});
+
+/** The checked parameters of one of my lists. */
+export type ListQuery = z.infer<typeof listQuerySchema>;
 
 export type ListItem = {
   tmdbId: number;

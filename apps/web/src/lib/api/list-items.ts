@@ -2,6 +2,7 @@ import "server-only";
 import type { AllLists, ListItem, ListStatus, Paginated, RatingValue } from "@juno/shared";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { listOrder, listWhere, type ListSearch } from "./list-search";
 
 // The columns a list page needs. Shared with GET /api/me/lists/{status} (#158).
 export const LIST_ITEM_SELECT = {
@@ -58,24 +59,28 @@ async function withOwnerRatings(userId: string, rows: ListItemRow[]): Promise<Li
 }
 
 /**
- * One page of one user's list, 20 per page. Used by another user's profile
+ * One page of one user's list, 20 per page. Used by my own lists
+ * (GET /api/me/lists/{status}, #206), another user's profile
  * (GET /api/users/{username}/lists/{status}, #43) and the Public API
  * (GET /api/lists/{status}, #47). The caller decides whose list: `userId`
  * never comes from the request.
+ * @param search - Text, genre and order (#219); left out, the whole list, last
+ * change first. The totals count only the movies that match.
  */
 export async function getListPage(
   userId: string,
   status: ListStatus,
   page: number,
+  search: ListSearch = {},
 ): Promise<Paginated<ListItem>> {
   // How many movies in total, and this page's movies, in parallel.
-  const where = { userId, status };
+  const where = listWhere(userId, status, search);
   const [total, rows] = await Promise.all([
     prisma.tracking.count({ where }),
     prisma.tracking.findMany({
       where,
       select: LIST_ITEM_SELECT,
-      orderBy: LIST_ORDER,
+      orderBy: listOrder(search.sort),
       skip: (page - 1) * LIST_PAGE_SIZE,
       take: LIST_PAGE_SIZE,
     }),

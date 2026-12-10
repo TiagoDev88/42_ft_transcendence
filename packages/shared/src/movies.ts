@@ -8,9 +8,6 @@ export type Genre = {
   name: string;
 };
 
-/** Sort orders of the Explore page. */
-export type CatalogSort = "recent" | "popular" | "top";
-
 /** A movie card in Search and Explore results. */
 export type MovieSummary = {
   tmdbId: number;
