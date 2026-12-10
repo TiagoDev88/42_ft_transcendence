@@ -29,6 +29,8 @@ services:
     command: ["sh", "-c", "npm run build -w @juno/shared && npm run dev -w @juno/web -- --hostname 0.0.0.0"]
     environment:
       NODE_ENV: development
+      # Lets `prisma db seed` run by hand (#140).
+      SEED_DEMO_DATA: "true"
       # Set to true if file changes are not detected (Docker Desktop on macOS/Windows).
       WATCHPACK_POLLING: ${WATCHPACK_POLLING:-false}
     volumes:
