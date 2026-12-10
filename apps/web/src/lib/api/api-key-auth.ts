@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { hashApiKey } from "./api-keys";
-import { checkRateLimit, rateLimitResponse, setRateLimitHeaders } from "./rate-limit";
+import { checkRateLimit, rateLimitResponse, setRateLimitHeaders, type RateLimitResult } from "./rate-limit";
 
 // Wraps a Public API route handler (#45, auth D-3). The caller sends its key in
 // the `x-api-key` header; without a valid key it answers 401 and the handler
@@ -75,8 +75,15 @@ export async function authenticateApiKey(
  *
  * Every response, errors included, gets `Cache-Control: no-store`: it depends
  * on whose key it is. The session cookie is ignored here; only the key counts.
+ *
+ * `rateLimit` is the app's shared limiter; a test can pass its own, so the
+ * requests of one test file do not use up another test's 60 per minute.
  */
-export function withApiKey<C>(handler: ApiKeyHandler<C>, store: ApiKeyStore = databaseStore) {
+export function withApiKey<C>(
+  handler: ApiKeyHandler<C>,
+  store: ApiKeyStore = databaseStore,
+  rateLimit: (userId: string) => RateLimitResult = checkRateLimit,
+) {
   return async (req: Request, ctx: C): Promise<Response> => {
     const result = await authenticateApiKey(req, store);
 
@@ -88,7 +95,7 @@ export function withApiKey<C>(handler: ApiKeyHandler<C>, store: ApiKeyStore = da
       // Counted per user, over all of their keys (D-3). Over 60 requests this
       // minute: 429, the handler never runs and lastUsedAt is not saved (a
       // refused request did not use the key).
-      const limit = checkRateLimit(result.userId);
+      const limit = rateLimit(result.userId);
       if (limit.ok) {
         await store.markUsed(result.apiKeyId, new Date());
         response = await handler(req, result, ctx);

@@ -5,7 +5,10 @@ import { inspect, styleText } from "node:util";
 
 // Acceptance test for the Public API GET routes (#47):
 //   GET /api/lists, GET /api/lists/{status} and GET /api/movies/{tmdbId}
-// with two real users and real API keys.
+// and the writes (#48): POST and DELETE /api/lists/{status}/movies and PUT and
+// DELETE /api/movies/{tmdbId}/rating, with real users and real API keys.
+// The writes use two more users (C and D), so their requests do not count
+// against A's 60 per minute, and fake stored movies, so no TMDB token is needed.
 // GET /api/movies/{tmdbId} asks TMDB. Without TMDB_READ_ACCESS_TOKEN in the web
 // container (the usual case on our machines) the check is the 502 "Catalog
 // unavailable"; with a token, it checks a real movie (200) instead. Contract: docs/api/public_api_routes.md.
@@ -20,7 +23,7 @@ if (!origin) {
 const nonce = `${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 const prefix = `p${nonce}`;
 const password = `PublicApiSmoke-${randomBytes(12).toString("hex")}`;
-const usernames = ["a", "b"].map((suffix) => `${prefix}_${suffix}`);
+const usernames = ["a", "b", "c", "d"].map((suffix) => `${prefix}_${suffix}`);
 const emails = usernames.map((username) => `${username}@example.com`);
 
 // Fake movies and genre, with ids far from real TMDB ids (and from the ones of
@@ -29,6 +32,9 @@ const emails = usernames.map((username) => `${username}@example.com`);
 const tmdbIds = [2100000201, 2100000202, 2100000203];
 const pageTmdbIds = Array.from({ length: 22 }, (_, i) => 2100000301 + i);
 const genreTmdbId = 2100000299;
+// Stored movies for the writes (#48): POST finds them in our database, so it
+// never asks TMDB.
+const writeTmdbIds = Array.from({ length: 5 }, (_, i) => 2100000501 + i);
 
 let checks = 0;
 
@@ -165,7 +171,7 @@ function psql(sql) {
 // cascades to their keys, trackings and ratings.
 function cleanup() {
   const quotedEmails = emails.map((email) => `'${email}'`).join(", ");
-  const fakeTitles = `SELECT id FROM title WHERE "tmdbId" IN (${[...tmdbIds, ...pageTmdbIds].join(", ")})`;
+  const fakeTitles = `SELECT id FROM title WHERE "tmdbId" IN (${[...tmdbIds, ...pageTmdbIds, ...writeTmdbIds].join(", ")})`;
   psql(`
     DELETE FROM "user" WHERE email IN (${quotedEmails});
     DELETE FROM tracking WHERE "titleId" IN (${fakeTitles});
@@ -226,6 +232,17 @@ function seedLongList(owner) {
 }
 
 const titlesOf = (items) => items.map((item) => item.tmdbId);
+
+function seedWriteMovies() {
+  psql(`INSERT INTO title ("tmdbId", title) VALUES ${writeTmdbIds.map((id, i) => `(${id}, 'Smoke write ${i + 1}')`).join(", ")};`);
+}
+
+// Counts each answer code: { 201: 1, 200: 4 }.
+function countStatuses(results) {
+  const counts = {};
+  for (const { status } of results) counts[status] = (counts[status] ?? 0) + 1;
+  return counts;
+}
 
 // --- The tests --------------------------------------------------------------
 
@@ -373,6 +390,119 @@ async function runAcceptanceFlow() {
   expectEqual(result.data, { errors: { _: "Invalid API key" } }, "same body as a wrong key");
   result = await request("/api/lists", { key: keyA.key });
   expectStatus(result, 200, "A's other key still works");
+
+  await runWrites();
+}
+
+/** The writes (#48), with users C and D. */
+async function runWrites() {
+  const [w1, w2, w3, w4, w5] = writeTmdbIds;
+  section("6. Writes: setup, users C and D with a key each, 5 stored movies");
+  const c = await register(2);
+  const d = await register(3);
+  const keyC = await createKey(c, "smoke C");
+  const keyD = await createKey(d, "smoke D");
+  seedWriteMovies();
+
+  const add = (key, status, tmdbId) => request(`/api/lists/${status}/movies`, { key, method: "POST", body: { tmdbId } });
+  const rate = (key, tmdbId, value) => request(`/api/movies/${tmdbId}/rating`, { key, method: "PUT", body: { value } });
+  const unrate = (key, tmdbId) => request(`/api/movies/${tmdbId}/rating`, { key, method: "DELETE" });
+  const remove = (key, status, tmdbId) => request(`/api/lists/${status}/movies/${tmdbId}`, { key, method: "DELETE" });
+  const listOf = async (key, status) => (await request(`/api/lists/${status}`, { key })).data.results;
+
+  section("6.1 Without a key nothing is written, even with a session cookie");
+  let result = await request(`/api/lists/watched/movies`, { cookie: c.cookie, method: "POST", body: { tmdbId: w1 } });
+  expectStatus(result, 401, "POST with C's session cookie only");
+  result = await request(`/api/movies/${w1}/rating`, { cookie: c.cookie, method: "PUT", body: { value: 4 } });
+  expectStatus(result, 401, "PUT rating with C's session cookie only");
+  result = await request(`/api/lists/watched/movies`, { method: "POST", body: { tmdbId: w1 } });
+  expectStatus(result, 401, "POST without a key");
+  expectEqual(await listOf(keyC.key, "watched"), [], "C's watched list is still empty");
+
+  section("6.2 Bad requests: 415, 400, nothing written");
+  const form = await fetch(new URL("/api/lists/watched/movies", origin), {
+    method: "POST",
+    headers: { "x-api-key": keyC.key, "content-type": "application/x-www-form-urlencoded" },
+    body: `tmdbId=${w1}`,
+  });
+  expectEqual(form.status, 415, "POST as a form (not JSON)");
+  for (const [label, body] of [["tmdbId as text", { tmdbId: String(w1) }], ["tmdbId above int32", { tmdbId: 99999999999 }]]) {
+    result = await request("/api/lists/watched/movies", { key: keyC.key, method: "POST", body });
+    expectStatus(result, 400, `POST with ${label}`);
+  }
+  expectEqual(result.data, { errors: { tmdbId: "Invalid TMDB id" } }, "body");
+  result = await request(`/api/lists/favourites/movies`, { key: keyC.key, method: "POST", body: { tmdbId: w1 } });
+  expectStatus(result, 400, "POST to an unknown list");
+  result = await rate(keyC.key, w1, 6);
+  expectStatus(result, 400, "PUT rating 6");
+  expectEqual(await listOf(keyC.key, "watched"), [], "still nothing written");
+
+  section("6.3 The flow: add, move, rate, to_be_watched removes the rating, remove");
+  result = await add(keyC.key, "to_be_watched", w1);
+  expectStatus(result, 201, "POST to_be_watched (new to C's lists)");
+  expectEqual([result.data.tmdbId, result.data.status, result.data.myRating], [w1, "to_be_watched", null], "the ListItem");
+  expectNoStore(result, "POST 201");
+  result = await add(keyC.key, "to_be_watched", w1);
+  expectStatus(result, 200, "POST the same again (nothing changes)");
+  result = await rate(keyC.key, w1, 4);
+  expectStatus(result, 409, "PUT rating of a movie C has not watched");
+  expectEqual(result.data, { errors: { tmdbId: "Rate a movie after watching it" } }, "body");
+  result = await add(keyC.key, "watched", w1);
+  expectStatus(result, 200, "POST watched (moved, no 409)");
+  expectEqual(result.data.status, "watched", "now in watched");
+  expectEqual(titlesOf(await listOf(keyC.key, "to_be_watched")), [], "and no longer in to_be_watched");
+  result = await rate(keyC.key, w1, 4);
+  expectStatus(result, 200, "PUT rating 4");
+  expectEqual(result.data, { tmdbId: w1, value: 4 }, "MyRating");
+  result = await rate(keyC.key, w1, 5);
+  expectStatus(result, 200, "PUT rating 5 (change)");
+  expectEqual((await listOf(keyC.key, "watched"))[0].myRating, 5, "the list shows 5");
+  result = await add(keyC.key, "to_be_watched", w1);
+  expectStatus(result, 200, "POST to_be_watched (moved back)");
+  expectEqual(result.data.myRating, null, "the rating is removed with it");
+  result = await unrate(keyC.key, w1);
+  expectStatus(result, 404, "DELETE rating: there is none now");
+  expectEqual(result.data, { errors: { tmdbId: "No rating to remove" } }, "body");
+  await add(keyC.key, "watched", w1);
+  result = await rate(keyC.key, w1, 3);
+  expectStatus(result, 200, "watched again, PUT rating 3");
+  result = await remove(keyC.key, "dropped", w1);
+  expectStatus(result, 404, "DELETE through the wrong list (dropped)");
+  expectEqual(result.data, { errors: { tmdbId: "Movie not in this list" } }, "body");
+  expectEqual((await listOf(keyC.key, "watched")).map((m) => [m.tmdbId, m.myRating]), [[w1, 3]], "nothing removed: still watched, still 3 stars");
+
+  section("6.4 D's key cannot touch C's movie or rating");
+  result = await remove(keyD.key, "watched", w1);
+  expectStatus(result, 404, "D: DELETE C's movie from watched");
+  result = await unrate(keyD.key, w1);
+  expectStatus(result, 404, "D: DELETE C's rating");
+  result = await rate(keyD.key, w1, 1);
+  expectStatus(result, 409, "D: PUT a rating (D has not watched it)");
+  result = await request(`/api/lists/watched/movies?userId=x`, { key: keyD.key, method: "POST", body: { tmdbId: w1, userId: c.username } });
+  expectStatus(result, 201, "D: POST with C's name in the body adds to D's own list");
+  expectEqual((await listOf(keyC.key, "watched")).map((m) => [m.tmdbId, m.myRating]), [[w1, 3]], "C's list and rating are unchanged");
+  expectEqual(titlesOf(await listOf(keyD.key, "watched")), [w1], "D has the movie in D's own list");
+
+  section("6.5 Remove: 204, and the rating goes with it");
+  result = await remove(keyC.key, "watched", w1);
+  expectStatus(result, 204, "DELETE from watched");
+  expectEqual(result.data, null, "no body");
+  expectNoStore(result, "DELETE 204");
+  expectEqual(await listOf(keyC.key, "watched"), [], "C's watched list is empty");
+  result = await unrate(keyC.key, w1);
+  expectStatus(result, 404, "DELETE rating: removed with the movie");
+  result = await remove(keyC.key, "watched", w1);
+  expectStatus(result, 404, "DELETE again: already gone");
+
+  section("6.6 Parallel requests: no 500");
+  let results = await Promise.all(Array.from({ length: 5 }, () => add(keyC.key, "watched", w2)));
+  const counts = countStatuses(results);
+  expectEqual(counts, { 200: 4, 201: 1 }, "5 identical POSTs at once: one 201, four 200");
+  results = await Promise.all([w3, w4, w5].map((id) => add(keyC.key, "watched", id)));
+  expectEqual(countStatuses(results), { 201: 3 }, "3 different movies at once: three 201");
+  expectEqual(titlesOf(await listOf(keyC.key, "watched")).sort(), [w2, w3, w4, w5], "each movie once in C's watched list");
+  results = await Promise.all([w2, w3, w4, w5].map((id) => rate(keyC.key, id, 4)));
+  expectEqual(countStatuses(results), { 200: 4 }, "4 ratings at once: four 200");
 }
 
 let failed = false;

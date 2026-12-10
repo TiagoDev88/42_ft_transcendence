@@ -2,17 +2,19 @@
 
 This is the contract for the **Public API** (module #15): the routes a user calls from their own tools (a script, `curl`, another app) with an **API key** instead of the website's session. Decisions: `docs/auth/decisions.md`, D-3 (#35). How to get, send and revoke a key: `docs/api/api_key_routes.md`.
 
-This file covers the GET routes (#47). The POST, PUT and DELETE routes come with #48, and the OpenAPI file and Swagger page (#49) are built from this contract.
+This file covers the 3 GET routes (#47) and the 4 write routes (#48). The OpenAPI file and Swagger page (#49) are built from this contract.
 
 The values in the examples are illustrative.
 
 ## Conventions
 
-- **Every route needs an API key** in the `x-api-key` header. Without a valid key the answer is **401** and nothing is read. A session cookie is ignored: only the key counts.
-- **The data is always the key owner's.** No user id ever appears in a URL, a query string or a body: a key only reads its own owner's lists and ratings.
+- **Every route needs an API key** in the `x-api-key` header. Without a valid key the answer is **401** and nothing is read or written. A session cookie is ignored: only the key counts.
+- **The data is always the key owner's.** No user id ever appears in a URL, a query string or a body: a key only reads and changes its own owner's lists and ratings. A `userId` (or anything else) sent in a body is ignored.
 - **Movies are identified by their TMDB id; lists by their status** (`to_be_watched`, `watching`, `watched`, `dropped`). Our internal ids never leave the backend.
 - **Same services, names and shapes as the website** (`docs/api/web_routes.md`, D-3): camelCase, every field always present (`null` when there is no value), dates in ISO 8601, images as paths (`posterPath`), not URLs. The website and the Public API differ only in how the user is identified: session or key.
 - **Lists come from our database only**, so they keep working when TMDB is down. **Movie details come from TMDB** through the website's movie service (`getMovieDetails`, #217), as on the movie page.
+- **Writes send JSON** (`Content-Type: application/json`): anything else answers **415**, and a body that is not JSON answers **400**, as on the website.
+- **Friends see the writes** in their live feed: adding or moving a movie and rating it send `activity:new` to the user's friends, as on the website (same services; `docs/realtime/events.md`). Removals send nothing.
 - **Every response has `Cache-Control: no-store`**, errors included: it depends on whose key it is.
 - **Rate limit** (D-3, #46): it lives inside `withApiKey`, so every route here gets it with no code of its own. 60 requests per minute per user, shared by all their keys. Over the limit the answer is **429** with a `Retry-After` header; the details and the `X-RateLimit-*` headers are in `api_key_routes.md`.
 
@@ -26,15 +28,17 @@ Same body as every route (D-2): `{ "errors": { "<field>": "<message>" } }`, with
 
 | Code | When | Example body |
 |---|---|---|
-| **400** | Invalid `status`, `page` or `tmdbId` | `{ "errors": { "status": "Unknown list" } }` |
+| **400** | Invalid `status`, `page`, `tmdbId` or `value`, or a body that is not JSON | `{ "errors": { "status": "Unknown list" } }` |
 | **401** | No key, or a wrong or revoked key | `{ "errors": { "_": "Invalid API key" } }` |
-| **404** | The movie does not exist on TMDB | `{ "errors": { "tmdbId": "Movie not found" } }` |
+| **404** | The movie does not exist on TMDB; or it is not in that list (remove); or there is no rating to remove | `{ "errors": { "tmdbId": "Movie not found" } }` |
+| **409** | Rating a movie that is in `to_be_watched` or in none of my lists | `{ "errors": { "tmdbId": "Rate a movie after watching it" } }` |
+| **415** | A write without `Content-Type: application/json` | `{ "errors": { "_": "Unsupported media type" } }` |
 | **429** | More than 60 requests this minute (#46) | see `api_key_routes.md` |
-| **502** | TMDB failed (movie details only) | `{ "errors": { "_": "Catalog unavailable, try again" } }` |
-| **503** | Too many requests to TMDB (movie details only) | `{ "errors": { "_": "Too many requests, try again later" } }` |
+| **502** | TMDB failed (movie details, or adding a movie we do not store yet) | `{ "errors": { "_": "Catalog unavailable, try again" } }` |
+| **503** | Too many requests to TMDB (as for 502), or the database stayed busy (writes) | `{ "errors": { "_": "Too many requests, try again later" } }` |
 | **500** | A bug on our side | `{ "errors": { "_": "Something went wrong" } }` |
 
-Errors never expose how the server works inside: no TMDB URL or token, database message, stack trace or key. 404, 502 and 503 are the website's TMDB errors (`web_routes.md`, *Errors*), built by the same `tmdbErrorResponse`. Any other failure answers 500 through the same `serverErrorResponse` as the website routes (which answers 503 to a busy database: none of these read routes runs a transaction, the write routes of #48 do).
+Errors never expose how the server works inside: no TMDB URL or token, database message, stack trace or key. 404, 502 and 503 are the website's TMDB errors (`web_routes.md`, *Errors*), built by the same `tmdbErrorResponse`. Any other failure answers 500 through the same `serverErrorResponse` as the website routes (which answers 503 to a busy database: the reads run no transaction, the writes do, and retry before giving up).
 
 ## Field rules
 
@@ -43,6 +47,8 @@ Errors never expose how the server works inside: no TMDB URL or token, database 
 | `status` (path) | One of `to_be_watched`, `watching`, `watched`, `dropped` (exact, lowercase) | `"Unknown list"` |
 | `page` (query) | A whole number from 1 to 1000; default 1 | `"Must be a whole number from 1"` |
 | `tmdbId` (path) | A whole number from 1 to 2147483647 (the database's `Int`), digits only | `"Invalid TMDB id"` |
+| `tmdbId` (body of `POST /api/lists/{status}/movies`) | A JSON **number** from 1 to 2147483647 (`27205`, not `"27205"`), as on the website | `"Invalid TMDB id"` |
+| `value` (body of `PUT .../rating`) | A whole number from 1 to 5 | `"Must be a whole number from 1 to 5"` |
 
 A `tmdbId` that is too big answers **400**, not 500: it is checked before any query or TMDB call.
 
@@ -140,6 +146,63 @@ A movie, with my status and my rating: the same data as the website's movie page
 
 The example and the meaning of each field (`junoRating`, `myStatus`, `directors`, `cast`...) are in `web_routes.md`, `GET /api/catalog/movies/{tmdbId}`.
 
+## `POST /api/lists/{status}/movies`
+
+Put a movie in one of my lists. A movie is in one list at most: if it is in another list, it is **moved** (no 409).
+
+- **Type:** route handler
+- **Name / path:** `POST /api/lists/{status}/movies`
+- **Input:** `status` in the path · body `AddToListRequest`: `{ "tmdbId": 27205 }`
+- **Output (success):** **201** when the movie was in none of my lists · **200** when it was moved from another list, or was already in this one (nothing changes) · `ListItem`
+- **Errors:** 400 (`status`, `tmdbId`) · 401 · 404 (`tmdbId`: "Movie not found") · 415 · 429 · 502 · 503 (TMDB, only the first time a movie is stored; or a busy database)
+- **Shared type:** `AddToListRequest`, `ListItem`
+- **Ready on:** Sprint 3 (#48)
+
+Same rules as the website's `POST /api/me/lists/{status}/movies` (`web_routes.md`): moving to `watched` sets `watchedAt`; moving to `to_be_watched` also removes my rating. Adding or moving sends `activity:new` to my friends.
+
+```bash
+curl --cacert juno.pem -X POST -H "x-api-key: $JUNO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"tmdbId": 27205}' https://localhost:8443/api/lists/watched/movies
+```
+
+## `DELETE /api/lists/{status}/movies/{tmdbId}`
+
+Remove a movie from one of my lists, and my rating of it.
+
+- **Type:** route handler
+- **Name / path:** `DELETE /api/lists/{status}/movies/{tmdbId}`
+- **Input:** `status` and `tmdbId` in the path
+- **Output (success):** **204**, no body
+- **Errors:** 400 (`status`, `tmdbId`) · 401 · 404 (`tmdbId`: "Movie not in this list") · 429 · 503 (busy database)
+- **Ready on:** Sprint 3 (#48)
+
+Through the wrong list (the movie is in `watching`, the path says `watched`) the answer is 404 and **nothing is removed**. Another user's movie is never found: 404. Our database only, so it works when TMDB is down. No live feed event.
+
+## `PUT /api/movies/{tmdbId}/rating`
+
+Set or change my rating of a movie.
+
+- **Type:** route handler
+- **Name / path:** `PUT /api/movies/{tmdbId}/rating`
+- **Input:** `tmdbId` in the path · body `RateMovieRequest`: `{ "value": 4 }`
+- **Output (success):** 200 · `MyRating`: `{ "tmdbId": 27205, "value": 4 }`
+- **Errors:** 400 (`tmdbId`, `value`) · 401 · 409 (`tmdbId`: "Rate a movie after watching it") · 415 · 429 · 503 (busy database)
+- **Shared type:** `RateMovieRequest`, `MyRating`
+- **Ready on:** Sprint 3 (#48)
+
+Only a movie in my `watching`, `watched` or `dropped` list can be rated (D-3, "List and rating rules"); in `to_be_watched` or in none of my lists: 409. Sends `activity:new` to my friends.
+
+## `DELETE /api/movies/{tmdbId}/rating`
+
+Remove my rating of a movie. The movie stays in its list.
+
+- **Type:** route handler
+- **Name / path:** `DELETE /api/movies/{tmdbId}/rating`
+- **Input:** `tmdbId` in the path
+- **Output (success):** **204**, no body
+- **Errors:** 400 (`tmdbId`) · 401 · 404 (`tmdbId`: "No rating to remove") · 429 · 503 (busy database)
+- **Ready on:** Sprint 3 (#48)
+
 ---
 
 ## Shared types
@@ -151,6 +214,7 @@ Exported from `@juno/shared`:
 | `AllLists` | `public-api.ts` | `GET /api/lists` |
 | `ListItem`, `listStatusSchema`, `listPageSchema` | `lists.ts` | the list routes, as on the website |
 | `MovieDetails` | `movies.ts` | `GET /api/movies/{tmdbId}`, as on the website |
+| `AddToListRequest`, `RateMovieRequest`, `MyRating`, `ratingValueSchema` | `lists.ts` | the writes, as on the website |
 | `Paginated<T>`, `ApiErrors` | `http.ts` | every route |
 
 ## Where each rule comes from
@@ -163,10 +227,13 @@ Exported from `@juno/shared`:
 | `GET /api/lists` returns every movie, grouped by status | Bruna in #154 · D-3 (#163) |
 | Same `ListItem`, `MovieDetails`, pagination and TMDB errors as the website | `web_routes.md` (#161) |
 | `tmdbId` checked as int32, 400 before any query | #47, as `apiKeyIdSchema` in #44 |
+| Move between lists (no 409), wrong list 404, rate only after watching, `to_be_watched` removes the rating | D-3 "List and rating rules" · Tiago and Bruna in #154 |
+| `tmdbId` in a body is a JSON number, as on the website | Tiago, 2026-12-09 (#48) |
+| JSON-only writes (415) | `readJsonBody`, auth D-2 |
 | Error format | Auth D-2, #40 |
 
 ## Implementation
 
-- Routes: `apps/web/src/app/api/lists/route.ts` and `lists/[status]/route.ts`, and `movies/[tmdbId]/route.ts`, each one `withApiKey(handler)`.
-- Handlers: `apps/web/src/lib/api/public-api.ts`. Queries: `getAllLists` and `getListPage` in `list-items.ts` (`getListPage` is the same page query as another user's profile, #43); the movie comes from `getMovieDetails` in `lib/services/movie-page.ts` (#217).
-- Tests: `apps/web/test/public-api.test.ts` (no database) and `scripts/smoke/public-api.sh` (two real users against the running stack).
+- Routes: `apps/web/src/app/api/lists/route.ts` and `lists/[status]/route.ts`, `movies/[tmdbId]/route.ts`, `lists/[status]/movies/route.ts` (POST), `lists/[status]/movies/[tmdbId]/route.ts` (DELETE) and `movies/[tmdbId]/rating/route.ts` (PUT, DELETE), each one `withApiKey(handler)`.
+- Handlers: `apps/web/src/lib/api/public-api.ts`. Queries: `getAllLists` and `getListPage` in `list-items.ts` (`getListPage` is the same page query as another user's profile, #43); the movie comes from `getMovieDetails` in `lib/services/movie-page.ts` (#217); the writes call `addToList`, `removeFromList` (`lib/services/lists.ts`), `rateMovie` and `removeRating` (`lib/services/ratings.ts`), the website's services (#217).
+- Tests: `apps/web/test/public-api.test.ts` (no database) and `scripts/smoke/public-api.sh` (four real users against the running stack: reads with A and B, writes with C and D, parallel requests included).
