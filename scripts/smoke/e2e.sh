@@ -4,7 +4,8 @@
 #   HTTP->HTTPS redirect, TLS policy, database migrations applied, web health
 #   + DB readiness, blocked internal routes, wss:// with Origin check, network
 #   isolation, internal metrics endpoints, Prometheus scraping every target,
-#   the exporter's read-only database role, and data persistence across `docker compose down` / `up`.
+#   the exporter's read-only database role, Grafana (login, provisioning,
+#   security settings), and data persistence across `docker compose down` / `up`.
 #
 # Requires: docker compose and curl. No Node.js on the host.
 set -eu
@@ -230,6 +231,94 @@ if [ -z "$(docker port "$(docker compose ps -q postgres-exporter)")" ]; then
 else
 	fail "postgres-exporter has no published port" "port is published"
 fi
+
+echo "Grafana (#66, #68)"
+GRAFANA="$HTTPS/grafana"
+GRAFANA_USER="$(env_get GRAFANA_ADMIN_USER)"
+GRAFANA_USER="${GRAFANA_USER:-admin}"
+GRAFANA_PASSWORD="$(env_get GRAFANA_ADMIN_PASSWORD)"
+# Authenticated GET. The credentials reach curl on stdin (-K -), never as
+# arguments, so they do not show up in the process list (ps).
+grafana_api() { # path
+	printf 'user = "%s:%s"\n' "$GRAFANA_USER" "$GRAFANA_PASSWORD" |
+		curl -fsS --max-time 5 --cacert "$CA" -K - "$GRAFANA$1"
+}
+if [ -z "$(docker port "$(docker compose ps -q grafana)")" ]; then
+	pass "grafana has no published port"
+else
+	fail "grafana has no published port" "port is published"
+fi
+location="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --cacert "$CA" "$GRAFANA" || true)"
+case "$location" in
+	"301 ${PUBLIC_ORIGIN}/grafana/") pass "/grafana redirects to /grafana/" ;;
+	*) fail "/grafana redirects to /grafana/" "$location" ;;
+esac
+location="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --cacert "$CA" "$GRAFANA/" || true)"
+case "$location" in
+	"302 "*"/grafana/login") pass "Grafana without a session redirects to its login page" ;;
+	*) fail "Grafana without a session redirects to its login page" "$location" ;;
+esac
+expect_code "Grafana API refuses anonymous requests" 401 "$GRAFANA/api/search"
+# A user that does not exist: Grafana's brute-force protection counts failures
+# per login name, so failing as the real admin would lock it after a few runs.
+expect_code "Grafana refuses wrong credentials" 401 "$GRAFANA/api/search" -u smoke-nobody:wrong
+expect_code "Grafana's own /metrics blocked at the edge" 404 "$GRAFANA/metrics"
+body="$(curl -fsS --max-time 5 --cacert "$CA" "$GRAFANA/api/health" || true)"
+if printf '%s' "$body" | grep -q '"database": *"ok"' && ! printf '%s' "$body" | grep -q '"version"'; then
+	pass "Grafana /api/health ok, version hidden"
+else
+	fail "Grafana /api/health ok, version hidden" "${body:-no response}"
+fi
+# Log in through the form endpoint, as a browser does, and check the session
+# cookie. The JSON body goes to curl on stdin (--data-binary @-).
+headers="$(printf '{"user":"%s","password":"%s"}' "$GRAFANA_USER" "$GRAFANA_PASSWORD" |
+	curl -s -o /dev/null -D - --max-time 5 --cacert "$CA" -H 'Content-Type: application/json' \
+		-H "Origin: $PUBLIC_ORIGIN" --data-binary @- "$GRAFANA/login" | tr -d '\r' || true)"
+cookie="$(printf '%s\n' "$headers" | grep -i '^set-cookie: grafana_session=' || true)"
+if [ -z "$cookie" ]; then
+	fail "Grafana admin login (credentials from .env)" "no session cookie: $(printf '%s' "$headers" | head -n 1)"
+elif printf '%s' "$cookie" | grep -qi '; *secure' && printf '%s' "$cookie" | grep -qi '; *httponly' &&
+	printf '%s' "$cookie" | grep -qi '; *samesite=strict'; then
+	pass "Grafana admin login; session cookie Secure, HttpOnly, SameSite=Strict"
+else
+	fail "Grafana session cookie Secure, HttpOnly, SameSite=Strict" "$cookie"
+fi
+# Grafana -> Prometheus over the backend network, with the provisioned uid.
+if grafana_api /api/datasources/uid/prometheus/health 2>/dev/null | grep -q '"status": *"OK"'; then
+	pass "Grafana datasource 'prometheus' (fixed uid) can query Prometheus"
+else
+	fail "Grafana datasource 'prometheus' (fixed uid) can query Prometheus" "make logs s=grafana"
+fi
+# Every JSON file in the repo must be loaded, by its own uid. Read from the
+# files, so a new dashboard is checked without editing this test.
+search="$(grafana_api '/api/search?type=dash-db' 2>/dev/null || true)"
+for _dash in infra/grafana/dashboards/*.json; do
+	_uid="$(sed -n 's/^  "uid": "\(.*\)",$/\1/p' "$_dash")"
+	if [ -n "$_uid" ] && printf '%s' "$search" | grep -q "\"uid\": *\"$_uid\""; then
+		pass "dashboard $_uid provisioned from $_dash"
+	else
+		fail "dashboard provisioned from $_dash" "uid '${_uid:-missing}' not found in Grafana"
+	fi
+done
+# Effective settings, as Grafana sees them (admin API). Each section is a flat
+# JSON object of strings, so [^}]* stays inside one section.
+settings="$(grafana_api /api/admin/settings 2>/dev/null || true)"
+grafana_setting() { # section key
+	printf '%s' "$settings" | grep -o "\"$1\": *{[^}]*}" | grep -o "\"$2\": *\"[^\"]*\"" | sed 's/.*"\([^"]*\)"$/\1/'
+}
+expect_setting() { # section key value
+	_value="$(grafana_setting "$1" "$2")"
+	if [ "$_value" = "$3" ]; then
+		pass "Grafana [$1] $2 = $3"
+	else
+		fail "Grafana [$1] $2 = $3" "got '${_value:-not found}'"
+	fi
+}
+expect_setting users allow_sign_up false
+expect_setting auth.anonymous enabled false
+expect_setting public_dashboards enabled false
+expect_setting snapshots external_enabled false
+expect_setting metrics enabled false
 
 echo "Persistence"
 marker="smoke-$(date +%s)"
