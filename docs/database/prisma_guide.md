@@ -2,7 +2,7 @@
 
 How to use the database in JUNO: run Prisma commands, see the tables, apply new migrations and use the client in code. For the concepts (what an ORM, a migration or the client is), read [`setup_prisma_101.md`](setup_prisma_101.md). The design of the tables is in [`er_diagram_mvp.md`](er_diagram_mvp.md).
 
-This is a living document: it describes the project as it is now, and it is updated when the way we work changes (the seed, #140; Prisma Studio).
+This is a living document: it describes the project as it is now, and it is updated when the way we work changes (Prisma Studio).
 
 ## 1. Who changes what
 
@@ -106,7 +106,28 @@ Conventions of this schema:
 
 **Never edit a migration that is already on `main`.** Other databases have applied it. Change the schema and create a new migration. A migration that only exists on your branch can be deleted and created again (section 7).
 
-## 7. Start over (development only)
+## 7. Demo data and starting over (development only)
+
+### Add the demo data
+
+```bash
+juno-prisma db seed
+```
+
+Creates TMDB's 19 genres, 33 movies and four users with lists, ratings, friends and messages. It needs `make dev` and `TMDB_READ_ACCESS_TOKEN` in `.env`. The data is in `apps/web/prisma/seed-data.ts`.
+
+| User | Log in with | What to show |
+|---|---|---|
+| Ana | `ana@juno.example` | A list with two pages, an unread message, a friend request to answer |
+| Rui | `rui@juno.example` | Friend of Ana and Marta |
+| Marta | `marta@juno.example` | Friend of Ana and Rui |
+| Leo | `leo@juno.example` | A new user, waiting for Ana's answer |
+
+The password of all four is `DEMO_PASSWORD`, in the same file. It is public, so the seed refuses to run with `NODE_ENV=production`.
+
+**You can run it again at any time**, for example before a demo: it deletes these four users, with everything they did, and creates them again. Other accounts stay, but they lose their friendships and messages with the demo users.
+
+### Delete everything
 
 ```bash
 juno-prisma migrate reset --force
@@ -114,7 +135,7 @@ juno-prisma migrate reset --force
 
 Deletes **all** the data and tables, then applies every migration again from the first one. Useful to check that the migrations work from scratch, or after deleting a migration that was never pushed. Never on a database with real data.
 
-The seed (test users, movies, friendships) comes with #140.
+The database is then empty: since Prisma 7, `migrate reset` does not run the seed. Run `juno-prisma db seed` after it.
 
 ## 8. Common problems
 
