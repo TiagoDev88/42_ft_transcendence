@@ -2,6 +2,7 @@ import "server-only";
 import { listStatusSchema, type ListItem, type ListStatus, type ListsOverview } from "@juno/shared";
 import type { Prisma } from "@/generated/prisma/client";
 import { LIST_ITEM_SELECT, toListItem, type ListItemRow } from "@/lib/api/list-items";
+import { listOrder } from "@/lib/api/list-search";
 import { prisma } from "@/lib/prisma";
 import { cachedGetMovie } from "@/lib/tmdb-api/cached";
 import { notifyFriends } from "./activity";
@@ -21,21 +22,15 @@ import { withRetry } from "./retry";
 // TMDB is called only to store a movie the first time it enters a list.
 // After a saved add or move (not when nothing changed, not after a removal),
 // the user's friends get `activity:new` (#208), outside the transaction.
-// The overview repeats the list order and the ratings query of Tiago's
-// `getListPage` (lib/api/list-items.ts) on purpose, not to touch his file
-// while his PR is open: unifying them is listed as an improvement.
+// The overview repeats the ratings query of Tiago's `getListPage`
+// (lib/api/list-items.ts) on purpose, not to touch his file while his PR is
+// open: unifying them is listed as an improvement.
 
 /** The four lists, in the contract's order. */
 const LIST_STATUSES = listStatusSchema.options;
 
 /** How many movies of each list the overview shows (web_routes.md). */
 const OVERVIEW_SIZE = 12;
-
-/** Last change first; the id breaks ties, so the order never changes between reads. */
-const LIST_ORDER: Prisma.TrackingOrderByWithRelationInput[] = [
-  { updatedAt: "desc" },
-  { id: "desc" },
-];
 
 /** The list item columns plus the row id, which the live feed event needs (#208). */
 const TRACKING_SELECT = { ...LIST_ITEM_SELECT, id: true } as const;
@@ -73,7 +68,7 @@ export async function getListsOverview(userId: string): Promise<ListsOverview> {
         prisma.tracking.findMany({
           where: { userId, status },
           select: LIST_ITEM_SELECT,
-          orderBy: LIST_ORDER,
+          orderBy: listOrder(),
           take: OVERVIEW_SIZE,
         }),
       ),

@@ -428,6 +428,13 @@ async function checkSearch(user) {
   expectStatus(none, 200, "a text no movie has");
   expectEqual([none.data.results, none.data.totalResults], [[], 0], "its movies and total");
 
+  expectEqual(idsOf((await search("?q=BATMAN")).data), idsOf(page1.data), "BATMAN finds the same movies as batman");
+  // Lower case changes "İ" into two characters that TMDB does not match.
+  const turkish = await search(`?q=${encodeURIComponent("İstanbul")}`);
+  expectStatus(turkish, 200, "q=İstanbul");
+  assert.ok(turkish.data.totalResults > 0, "İstanbul found no movie");
+  pass("İstanbul finds movies");
+
   // Text that could break a URL, a query or a parser on the way to TMDB.
   for (const text of ["amélie", "千と千尋", "🎬", "50%", "a&page=9", "' OR 1=1 --"]) {
     const odd = await search(`?q=${encodeURIComponent(text)}`);
@@ -480,7 +487,7 @@ async function checkMyData(a, b) {
 
 /**
  * The cache, through the TMDB metrics: a page asked again, also by another
- * user, does not reach TMDB.
+ * user or in capitals, does not reach TMDB.
  * @param a - The user who asks first.
  * @param b - The user who asks for the same page.
  */
@@ -493,6 +500,13 @@ async function checkCache(a, b) {
   expectStatus(await request(path, { user: b }), 200, "the same page, asked by B");
   await request("/api/catalog/genres", { user: b });
   expectEqual(tmdbCalls() - before, 0, "TMDB calls for the same page and the genres asked again");
+
+  // The nonce makes the text new in each run, so it is never cached before.
+  const searchText = (text) => request(`/api/catalog/search?q=${encodeURIComponent(text)}`, { user: a });
+  await searchText(`dune ${nonce}`);
+  const afterSearch = tmdbCalls();
+  expectStatus(await searchText(`DUNE ${nonce.toUpperCase()}`), 200, "the same search in capitals");
+  expectEqual(tmdbCalls() - afterSearch, 0, "TMDB calls for the same search in capitals");
 }
 
 /**
