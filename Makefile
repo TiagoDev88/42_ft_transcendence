@@ -20,9 +20,10 @@ up: check-docker env ## Build and start in evaluation mode, wait until healthy
 	$(COMPOSE) up --build --detach --wait
 	@echo ""
 	@echo "JUNO is up: $(PUBLIC_ORIGIN)"
+	@echo "Grafana:    $(PUBLIC_ORIGIN)/grafana/ (user $(or $(GRAFANA_ADMIN_USER),admin), password: GRAFANA_ADMIN_PASSWORD in .env)"
 	@echo "(self-signed certificate: accept the browser warning once; see docs/infra/README.md)"
 
-down: ## Stop and remove containers (data is kept)
+down: env ## Stop and remove containers (data is kept)
 	$(COMPOSE) down --remove-orphans
 
 dev: check-docker env ## Start with hot reload (bind mounts, next dev, tsx watch)
@@ -30,15 +31,19 @@ dev: check-docker env ## Start with hot reload (bind mounts, next dev, tsx watch
 	@echo ""
 	@echo "JUNO (dev) is up: $(PUBLIC_ORIGIN) - logs: make logs"
 
-dev-down: ## Stop the dev stack
+dev-down: env ## Stop the dev stack
 	$(COMPOSE_DEV) down --remove-orphans
 
-logs: ## Follow logs (one service: make logs s=web)
+logs: env ## Follow logs (one service: make logs s=web)
 	$(COMPOSE) logs --follow --tail=100 $(s)
 
-ps: ## Show services and health
+ps: env ## Show services and health
 	$(COMPOSE) ps
 
+# Every target that runs `docker compose` depends on `env`: Compose reads the
+# whole docker-compose.yml even to stop or list containers, so a variable
+# added to .env.example (for example by a pull) must reach .env first, or a
+# required `${VAR:?}` stops even `make down`. `env` only appends missing keys.
 env: ## Create .env from .env.example (never overwrites; generates secrets)
 	@sh scripts/gen-env.sh
 
@@ -53,7 +58,7 @@ smoke-api: ## Run the API acceptance tests against the running stack
 		echo "== $$t"; sh scripts/smoke/$$t.sh || exit 1; \
 	done
 
-clean: ## Stop and DELETE this project's volumes (database, certificate, metrics)
+clean: env ## Stop and DELETE this project's volumes (database, certificate, metrics)
 	$(COMPOSE_DEV) down --volumes --remove-orphans
 
 re: clean all ## Full reset: clean, then start again
