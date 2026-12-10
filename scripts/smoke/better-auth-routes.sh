@@ -1,7 +1,8 @@
 #!/bin/sh
 # Acceptance test for the Better Auth allowlist (#216) against a running JUNO stack.
 # Calls every path Better Auth has, with GET and POST, and checks that only the
-# allowlist (POST /api/auth/sign-out) reaches Better Auth; everything else is 404.
+# allowlist (POST /api/auth/sign-out, and for OAuth #126 POST /api/auth/sign-in/social
+# and GET /api/auth/callback/intra42) reaches Better Auth; everything else is 404.
 # Then tries other spellings of the paths (//, %2F, trailing /, case, ..) and
 # checks that logout still works for a real user.
 set -eu
@@ -100,14 +101,53 @@ grep -qx '/sign-out' "$tmp/paths" || fail "/sign-out not in the path list"
 
 while read -r path; do
 	expect_404 GET "/api/auth$path"
-	[ "$path" = /sign-out ] || expect_404 POST "/api/auth$path"
+	case "$path" in
+		/sign-out|/sign-in/social) ;; # allowlisted for POST: checked below
+		*) expect_404 POST "/api/auth$path" ;;
+	esac
 done < "$tmp/paths"
-ok "$count paths: GET and POST answer 404, except POST /sign-out"
+ok "$count paths: GET and POST answer 404, except POST /sign-out and POST /sign-in/social"
 
 # 2. The allowlisted route itself reaches Better Auth (no session: still 200).
 status="$(http -X POST -H 'Content-Type: application/json' -d '{}' "$origin/api/auth/sign-out")"
 [ "$status" != 404 ] || fail "POST /api/auth/sign-out answered 404"
 ok "POST /api/auth/sign-out reaches Better Auth ($status)"
+
+# 2b. OAuth (#126). Better Auth limits /sign-in/* to 3 requests in 10 seconds
+#     per client: on a 429 (a rerun right after this one), wait and try again.
+sign_in_social() {
+	status="$(http -X POST -H 'Content-Type: application/json' -d "$1" "$origin/api/auth/sign-in/social")"
+	if [ "$status" = 429 ]; then
+		sleep 11
+		status="$(http -X POST -H 'Content-Type: application/json' -d "$1" "$origin/api/auth/sign-in/social")"
+	fi
+}
+# The route reaches Better Auth: our 404 has no body, Better Auth's has JSON.
+sign_in_social '{"provider":"intra42","callbackURL":"/"}'
+if [ "$status" = 200 ]; then
+	grep -q '"url":"https://api.intra.42.fr/oauth/authorize?' "$tmp/body" 		|| fail "sign-in/social did not return the 42 authorize URL: $(head -c 200 "$tmp/body")"
+	expected_redirect="$(printf '%s' "$origin/api/auth/callback/intra42" | sed -e 's/:/%3A/g' -e 's#/#%2F#g')"
+	grep -q "redirect_uri=$expected_redirect&" "$tmp/body" 		|| fail "redirect_uri is not $origin/api/auth/callback/intra42: $(head -c 300 "$tmp/body")"
+	grep -q 'code_challenge_method=S256' "$tmp/body" || fail "no PKCE in the 42 authorize URL"
+	ok "POST /api/auth/sign-in/social returns the 42 URL (callback $origin/api/auth/callback/intra42, PKCE)"
+elif [ "$status" = 404 ] && grep -q PROVIDER_NOT_FOUND "$tmp/body"; then
+	ok "POST /api/auth/sign-in/social reaches Better Auth (42 not set up: FT_CLIENT_ID/SECRET empty)"
+else
+	fail "POST /api/auth/sign-in/social answered $status: $(head -c 200 "$tmp/body")"
+fi
+# Open redirect: a callback on another site is refused by Better Auth.
+sign_in_social '{"provider":"intra42","callbackURL":"https://evil.example/"}'
+[ "$status" = 403 ] || fail "sign-in/social with a foreign callbackURL answered $status"
+ok "a callbackURL on another site gets 403"
+# A callback with a state this browser never started ends on our login page,
+# not on Better Auth's /api/auth/error (closed).
+status="$(http "$origin/api/auth/callback/intra42?code=x&state=forged")"
+location="$(sed -n 's/^[Ll]ocation: *//p' "$tmp/headers" | tr -d '')"
+[ "$status" = 302 ] || fail "GET /api/auth/callback/intra42 with a forged state answered $status"
+case "$location" in /login?error=*) ;; *) fail "callback error went to '$location', expected /login?error=..." ;; esac
+expect_404 POST /api/auth/callback/intra42
+expect_404 GET /api/auth/error
+ok "forged callback state goes to $location; POST /callback/intra42 and /error are 404"
 
 # 3. Other spellings cannot get around the check. For each path: a double "/",
 #    an encoded "/", a trailing "/", other case, an encoded first letter, and

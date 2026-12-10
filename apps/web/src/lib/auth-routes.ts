@@ -11,8 +11,13 @@ type AllowedRoute = { method: string; path: string };
 const ALLOWED_AUTH_ROUTES: readonly AllowedRoute[] = [
   // Logout: signOut() in lib/api/auth.ts. Deletes the session and its cookie.
   { method: "POST", path: "/sign-out" },
-  // The OAuth bonus (D-5) adds its routes here (/sign-in/social and
-  // /callback/:id) with the first provider (#125 or #126), not before.
+  // OAuth (#126, D-5): the login button asks Better Auth for the provider's
+  // URL (POST /sign-in/social, with Better Auth's own Origin check), and the
+  // provider sends the browser back to /callback/<id> with ?code=&state=.
+  // One exact path per provider, GET only: 42 answers with a redirect
+  // (response_mode=query), so POST /callback (form_post) stays closed.
+  { method: "POST", path: "/sign-in/social" },
+  { method: "GET", path: "/callback/intra42" },
 ];
 
 // True when the request may reach Better Auth.
