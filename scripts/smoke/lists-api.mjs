@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { inspect, styleText } from "node:util";
@@ -30,9 +30,11 @@ if (!origin) {
   throw new Error("JUNO_TEST_ORIGIN is required; run scripts/smoke/lists-api.sh");
 }
 
-/** A real TMDB movie, and an id TMDB does not have. */
+/** A real TMDB movie. */
 const INCEPTION = 27205;
-const MISSING_ON_TMDB = 999999999;
+
+/** A movie TMDB does not have. The id is new in each run, so its cached 404 never comes from an earlier run. */
+const MISSING_ON_TMDB = randomInt(900_000_000, 1_000_000_000);
 
 /** Fake stored movies for the lists, ratings and events. */
 const [M1, M2, M3, M_CONCURRENT] = [2100000201, 2100000202, 2100000203, 2100000204];
@@ -50,11 +52,20 @@ const ROUNDS = 5;
 /** One fake movie per parallel request, for the parallel checks. */
 const CROWD_IDS = Array.from({ length: CROWD }, (_, i) => 2100000401 + i);
 
+/**
+ * Real movies, one per user of the crowd, that share genres (action, adventure,
+ * science fiction, drama) and that TMDB lists in different orders.
+ */
+const REAL_IDS = [27205, 157336, 603, 438631, 693134, 76341, 329, 11, 872585, 155];
+
 /** Every fake id, for the cleanup. */
 const FAKE_IDS = [M1, M2, M3, M_CONCURRENT, NOT_STORED, ...OVERVIEW_IDS, ...CROWD_IDS];
 
 /** How long to wait for an event that must not arrive. */
 const QUIET_MS = 1_500;
+
+/** How long to wait for a TMDB call that Next.js makes in the background to refresh its cache. */
+const TMDB_REFRESH_MS = 2_000;
 
 const nonce = `${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 const password = `ListsSmoke-${randomBytes(12).toString("hex")}`;
@@ -394,10 +405,14 @@ async function checkMoviePage(a) {
 /**
  * The cache, through the TMDB metrics: a movie asked twice reaches TMDB at
  * most once; a missing movie is cached too, and still answers 404.
+ * `checkMoviePage` already asked for both movies. When the cached Inception was
+ * old (from an earlier run), Next.js answered with it and refreshed it in the
+ * background: we wait for that late TMDB call, so it is not counted here.
  * @param a - The user who asks.
  */
 async function checkCache(a) {
   section("Cache (TMDB metrics)");
+  await delay(TMDB_REFRESH_MS);
   await request(`/api/catalog/movies/${INCEPTION}`, { user: a });
   const afterFirst = tmdbCalls();
   await request(`/api/catalog/movies/${INCEPTION}`, { user: a });
@@ -703,6 +718,45 @@ function clearLists(users) {
   `);
 }
 
+/**
+ * Movies stored for the first time at the same moment: each user of the crowd
+ * adds a different one. Storing a movie locks its genres, so movies with
+ * genres in common could block each other (a deadlock, answered as a 500).
+ * The movie pages are opened first, so TMDB's answers come from the cache and
+ * the writes really happen together.
+ * @param crowd - {@link CROWD} users with empty lists.
+ */
+async function checkNewMovies(crowd) {
+  section("New movies at the same moment");
+  for (const tmdbId of REAL_IDS) {
+    const page = await request(`/api/catalog/movies/${tmdbId}`, { user: crowd[0] });
+    assert.equal(page.status, 200, `open movie ${tmdbId}: ${show(page.data)}`);
+  }
+  const counts = {};
+  for (let round = 0; round < ROUNDS; round += 1) {
+    clearLists(crowd);
+    removeUnusedMovies(REAL_IDS);
+    const results = await Promise.all(crowd.map((user, index) => addMovie(user, "watched", REAL_IDS[index])));
+    for (const { status } of results) counts[status] = (counts[status] ?? 0) + 1;
+  }
+  clearLists(crowd);
+  removeUnusedMovies(REAL_IDS);
+  expectEqual(counts, { 201: CROWD * ROUNDS }, `${CROWD} users add ${CROWD} different new movies at once, ${ROUNDS} rounds`);
+}
+
+/**
+ * Deletes the local copy of some movies, so that the next add stores them
+ * again. A movie in the list or the ratings of any user stays.
+ * @param tmdbIds - The movies.
+ */
+function removeUnusedMovies(tmdbIds) {
+  psql(`
+    DELETE FROM title t WHERE t."tmdbId" IN (${tmdbIds.join(", ")})
+    AND NOT EXISTS (SELECT 1 FROM tracking tr WHERE tr."titleId" = t.id)
+    AND NOT EXISTS (SELECT 1 FROM title_rating r WHERE r."titleId" = t.id);
+  `);
+}
+
 /** Prints the checks that cannot run here, and how to do them by hand. */
 function printManualChecks() {
   section("By hand (not automated)");
@@ -736,6 +790,7 @@ async function run() {
   await checkRatings(a);
   await checkEvents(a, listener);
   await checkConcurrency(a, crowd);
+  await checkNewMovies(crowd);
   printManualChecks();
 }
 
