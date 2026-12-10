@@ -12,7 +12,8 @@ import type { CatalogMovieDetails } from "@/lib/tmdb-api/normalize";
 // is never touched here.
 // Concurrency: two users adding the same movie at once is safe. Both upserts
 // match Prisma's conditions for a database upsert (INSERT ... ON CONFLICT),
-// and the genre links skip duplicates.
+// and the genre links skip duplicates. Two different movies that share genres
+// are safe because every transaction locks the genres in the same order.
 
 /** A stored copy older than this is refreshed when its movie page is opened. */
 export const REFRESH_AFTER_DAYS = 30;
@@ -71,14 +72,20 @@ function titleColumns(movie: CatalogMovieDetails) {
   };
 }
 
-/** Upserts the movie's genres by their TMDB id and replaces the title's links. */
+/**
+ * Upserts the movie's genres by their TMDB id and replaces the title's links.
+ * Each upsert locks its genre row until the transaction ends, so the genres
+ * are sorted: in TMDB's order, two movies could each wait for a genre that the
+ * other one holds, and Postgres would cancel one of them (a deadlock).
+ */
 async function replaceGenres(
   tx: Prisma.TransactionClient,
   titleId: number,
   genres: Genre[],
 ): Promise<void> {
+  const inLockOrder = [...genres].sort((a, b) => a.id - b.id);
   const rows = await Promise.all(
-    genres.map((genre) =>
+    inLockOrder.map((genre) =>
       tx.genre.upsert({
         where: { tmdbId: genre.id },
         create: { tmdbId: genre.id, name: genre.name },

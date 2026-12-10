@@ -210,7 +210,8 @@ async function localTitleId(tmdbId: number): Promise<number> {
   if (stored) {
     return stored.id;
   }
-  return upsertLocalTitle(await cachedGetMovie(tmdbId));
+  const movie = await cachedGetMovie(tmdbId);
+  return withRetry(() => upsertLocalTitle(movie));
 }
 
 /** My ratings of these rows' movies, in one query: titleId → value. */
