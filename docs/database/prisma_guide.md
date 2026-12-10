@@ -106,15 +106,18 @@ Conventions of this schema:
 
 **Never edit a migration that is already on `main`.** Other databases have applied it. Change the schema and create a new migration. A migration that only exists on your branch can be deleted and created again (section 7).
 
-## 7. Demo data and starting over (development only)
+## 7. Demo data and starting over
 
 ### Add the demo data
 
-```bash
-juno-prisma db seed
-```
+Creates TMDB's 19 genres, 33 movies and four users with lists, ratings, friends and messages. It needs `TMDB_READ_ACCESS_TOKEN` in `.env`.
 
-Creates TMDB's 19 genres, 33 movies and four users with lists, ratings, friends and messages. It needs `make dev` and `TMDB_READ_ACCESS_TOKEN` in `.env`. The data is in `apps/web/prisma/seed-data.ts`.
+| Mode | How | When the demo users already exist |
+|---|---|---|
+| `make` | Set `SEED_DEMO_DATA=true` in `.env`; the `seed` service then runs on every `make`, when the stack is healthy | Nothing changes, so what people did with these users is kept. One of the four is enough |
+| `make dev` | `juno-prisma db seed` | They are deleted, with everything they did, and created again |
+
+If the seed fails under `make` (no token, TMDB down), `make` prints a warning and still succeeds. Run `make seed` to try again. The data is in `apps/web/prisma/seed-data.ts`.
 
 | User | Log in with | What to show |
 |---|---|---|
@@ -123,11 +126,17 @@ Creates TMDB's 19 genres, 33 movies and four users with lists, ratings, friends 
 | Marta | `marta@juno.example` | Friend of Ana and Rui |
 | Leo | `leo@juno.example` | A new user, waiting for Ana's answer |
 
-The password of all four is `DEMO_PASSWORD`, in the same file. It is public, so the seed refuses to run with `NODE_ENV=production`.
+The password of all four is `DEMO_PASSWORD`, in the same file. It is public, so the seed refuses to run without `SEED_DEMO_DATA=true` (`make dev` sets it).
 
-**You can run it again at any time**, for example before a demo: it deletes these four users, with everything they did, and creates them again. Other accounts stay, but they lose their friendships and messages with the demo users.
+**To start the demo again under `make`**, for example before a presentation or after a seed that was interrupted:
 
-### Delete everything
+```bash
+docker compose run --rm seed npx prisma db seed
+```
+
+Like `juno-prisma db seed`, it deletes the four users and creates them again. Other accounts stay, but they lose their friendships and messages with the demo users.
+
+### Delete everything (development only)
 
 ```bash
 juno-prisma migrate reset --force

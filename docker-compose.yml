@@ -8,8 +8,10 @@
 #   migrate (one-shot, before web): prisma migrate deploy -----/
 #   prometheus:9090 --scrape--> web, realtime, postgres-exporter --> postgres
 #   db-roles (one-shot, after postgres): creates the exporter's read-only role
+#   seed (one-shot, optional, after the stack is healthy): creates the demo users
 # Only nginx publishes ports. Postgres and realtime are on an internal network
-# with no route to the internet; web also joins `edge` for outbound TMDB calls.
+# with no route to the internet; web and seed also join `edge` for outbound TMDB
+# calls.
 
 name: juno
 
@@ -138,6 +140,38 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    logging: *logging
+
+  # One-shot (#140): creates the demo users when none exists, only with
+  # SEED_DEMO_DATA=true. The profile keeps it out of `docker compose up`:
+  # `make` runs it when the stack is healthy. Built from the `build` stage,
+  # which has the source and tsx; the runner has neither. Unlike migrate, it
+  # needs the internet (`edge`), because the movies come from TMDB.
+  seed:
+    profiles: [seed]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: build
+    image: juno-seed:local
+    <<: *hardening
+    cap_drop: [ALL]
+    user: node
+    restart: "no"
+    working_dir: /repo/apps/web
+    command: ["npx", "prisma", "db", "seed", "--", "--if-missing"]
+    environment:
+      DATABASE_URL: *database-url
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run make env}
+      TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      # Not used by the seed: without them, Better Auth and npm print warnings
+      # that look like errors in the output of `make`.
+      BETTER_AUTH_URL: ${PUBLIC_ORIGIN:?run make env}
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    networks:
+      - backend
+      - edge
     logging: *logging
 
   realtime:
