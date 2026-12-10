@@ -32,7 +32,7 @@ Points measure modules, not workload. Gabriela carries the Product Base and the 
 | Module | Type | Pts | What JUNO implements | Who executes |
 |---|---|---|---|---|
 | Use an ORM for the database (Prisma) | Minor | 1 | Models for users, movies and genres, status lists, ratings, friendships and messages. Versioned migrations. | Gabriela |
-| Advanced search with filters, sorting and pagination | Minor | 1 | Explore movies with filters (genre, year), sorting (most recent, most popular, top rated) and pagination, through TMDB. Search by name on its own page. Filter the user's own lists by genre. | Back: Gabriela · Front: Bruna |
+| Advanced search with filters, sorting and pagination | Minor | 1 | Explore movies with filters (genre, year, minimum TMDB rating), sorting (most recent, most popular, top rated) and pagination, through TMDB. Search by name on its own page. Search inside the user's own lists by title and genre, with sorting (last change, name, release) and pagination, combined in one request. | Back: Gabriela · Front: Bruna |
 
 ### BONUS
 None.

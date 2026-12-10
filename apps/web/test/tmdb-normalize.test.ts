@@ -4,9 +4,9 @@
 // Run with `npm test -w @juno/web`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CATALOG_MAX_PAGE } from "@juno/shared";
 import {
   CAST_LIMIT,
-  MAX_PAGE,
   emptyToNull,
   toCatalogMovie,
   toCatalogMovieDetails,
@@ -105,7 +105,7 @@ test("a page keeps TMDB's numbers and converts every result", () => {
 
 test("totalPages never goes above 500, the last page TMDB accepts", () => {
   const page = toCatalogPage({ page: 1, results: [], total_pages: 1001, total_results: 20012 });
-  assert.equal(page.totalPages, MAX_PAGE);
+  assert.equal(page.totalPages, CATALOG_MAX_PAGE);
 });
 
 test("the movie page uses our field names", () => {

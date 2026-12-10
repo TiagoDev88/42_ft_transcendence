@@ -1,13 +1,10 @@
-import type { Genre, MovieDetails, MovieSummary, Paginated } from "@juno/shared";
+import { CATALOG_MAX_PAGE, type Genre, type MovieDetails, type MovieSummary, type Paginated } from "@juno/shared";
 
 // From TMDB's JSON to our shapes (#172). Pure functions: no request, no token,
 // no `server-only`, so the unit tests import them directly.
 // TMDB writes "no value" as "" or 0 (using_tmdb.md, section 5): both become
 // null here, so no route or table ever stores them.
 // The `Tmdb*` types list only the TMDB fields we read, with TMDB's own names.
-
-/** TMDB refuses page 501 (using_tmdb.md, section 5). */
-export const MAX_PAGE = 500;
 
 /** The movie page shows the first actors only (web_routes.md). */
 export const CAST_LIMIT = 10;
@@ -96,12 +93,12 @@ export function toCatalogMovie(movie: TmdbMovieResult): CatalogMovie {
 /**
  * Converts one page of search or discover results.
  * @param page - TMDB's page.
- * @returns Our page, with `totalPages` capped at {@link MAX_PAGE}.
+ * @returns Our page, with `totalPages` capped at `CATALOG_MAX_PAGE` (500, `@juno/shared`).
  */
 export function toCatalogPage(page: TmdbPage): Paginated<CatalogMovie> {
   return {
     page: page.page,
-    totalPages: Math.min(page.total_pages, MAX_PAGE),
+    totalPages: Math.min(page.total_pages, CATALOG_MAX_PAGE),
     totalResults: page.total_results,
     results: page.results.map(toCatalogMovie),
   };
