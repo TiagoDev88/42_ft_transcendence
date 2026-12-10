@@ -4,8 +4,11 @@ import { randomBytes } from "node:crypto";
 import { inspect, styleText } from "node:util";
 
 // Acceptance test for the Public API GET routes (#47):
-//   GET /api/lists and GET /api/lists/{status}
-// with two real users and real API keys. Contract: docs/api/public_api_routes.md.
+//   GET /api/lists, GET /api/lists/{status} and GET /api/movies/{tmdbId}
+// with two real users and real API keys.
+// GET /api/movies/{tmdbId} asks TMDB. Without TMDB_READ_ACCESS_TOKEN in the web
+// container (the usual case on our machines) the check is the 502 "Catalog
+// unavailable"; with a token, it checks a real movie (200) instead. Contract: docs/api/public_api_routes.md.
 // Run it through scripts/smoke/public-api.sh, against a running stack.
 // Colors are only used in a terminal; NO_COLOR=1 turns them off.
 
@@ -123,6 +126,19 @@ async function createKey(user, name) {
 
 // Runs SQL inside the postgres container. The credentials come from the
 // container's own environment, never from this script.
+// Whether the web container has a TMDB token. Only "set" or "empty" leaves
+// the container: never the token itself.
+function webHasTmdbToken() {
+  const result = spawnSync(
+    "docker",
+    ["compose", "exec", "-T", "web", "sh", "-c", '[ -n "$TMDB_READ_ACCESS_TOKEN" ] && echo set || echo empty'],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`docker compose exec web failed: ${result.stderr}`);
+  return result.stdout.trim() === "set";
+}
+
 function psql(sql) {
   const result = spawnSync(
     "docker",
@@ -227,7 +243,7 @@ async function runAcceptanceFlow() {
   info("A: m1 watching (4 stars), m2 to_be_watched · B: m1 watched (2 stars), m3 dropped");
 
   section("1. Without a valid key: 401, nothing read");
-  for (const path of ["/api/lists", "/api/lists/watching"]) {
+  for (const path of ["/api/lists", "/api/lists/watching", "/api/movies/27205"]) {
     let result = await request(path);
     expectStatus(result, 401, `GET ${path} without a key`);
     expectEqual(result.data, { errors: { _: "Send your API key in the x-api-key header" } }, "body (D-2)");
@@ -318,7 +334,35 @@ async function runAcceptanceFlow() {
   }
   expectEqual(result.data, { errors: { page: "Must be a whole number from 1" } }, "a huge page: our message, not Zod's");
 
-  section("4. A revoked key stops working on the next request");
+  section("4. GET /api/movies/{tmdbId}");
+  for (const tmdbId of ["abc", "0", "-1", "1.5", "027205", "99999999999", "2147483648"]) {
+    result = await request(`/api/movies/${tmdbId}`, { key: keyA.key });
+    expectStatus(result, 400, `GET /api/movies/${tmdbId}`);
+  }
+  expectEqual(result.data, { errors: { tmdbId: "Invalid TMDB id" } }, "body: our message, before any TMDB call");
+  expectNoStore(result, "GET /api/movies 400");
+
+  if (webHasTmdbToken()) {
+    info("the web container has a TMDB token: checking a real movie");
+    result = await request("/api/movies/27205", { key: keyA.key });
+    expectStatus(result, 200, "GET /api/movies/27205 with A's key");
+    expectEqual(
+      [result.data.tmdbId, typeof result.data.title, result.data.myStatus, result.data.myRating],
+      [27205, "string", null, null],
+      "a MovieDetails; A has no status or rating for it",
+    );
+    expectNoStore(result, "GET /api/movies 200");
+  } else {
+    info("no TMDB token in the web container: TMDB cannot answer, so the route must say so");
+    for (const [label, key] of [["A's key", keyA.key], ["B's key", keyB.key], ["A's key again (a TMDB failure is not cached)", keyA.key]]) {
+      result = await request(`/api/movies/${m1}`, { key });
+      expectStatus(result, 502, `GET /api/movies/m1 with ${label}, TMDB unavailable`);
+    }
+    expectEqual(result.data, { errors: { _: "Catalog unavailable, try again" } }, "body: the website's TMDB error, no detail");
+    expectNoStore(result, "GET /api/movies 502");
+  }
+
+  section("5. A revoked key stops working on the next request");
   const extra = await createKey(a, "smoke A, to revoke");
   result = await request("/api/lists", { key: extra.key });
   expectStatus(result, 200, "GET /api/lists with the new key");

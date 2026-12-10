@@ -12,9 +12,9 @@ The values in the examples are illustrative.
 - **The data is always the key owner's.** No user id ever appears in a URL, a query string or a body: a key only reads its own owner's lists and ratings.
 - **Movies are identified by their TMDB id; lists by their status** (`to_be_watched`, `watching`, `watched`, `dropped`). Our internal ids never leave the backend.
 - **Same services, names and shapes as the website** (`docs/api/web_routes.md`, D-3): camelCase, every field always present (`null` when there is no value), dates in ISO 8601, images as paths (`posterPath`), not URLs. The website and the Public API differ only in how the user is identified: session or key.
-- **Lists come from our database only**, so they keep working when TMDB is down. **Movie details come from TMDB** through the website's movie service (#158), as on the movie page.
+- **Lists come from our database only**, so they keep working when TMDB is down. **Movie details come from TMDB** through the website's movie service (`getMovieDetails`, #217), as on the movie page.
 - **Every response has `Cache-Control: no-store`**, errors included: it depends on whose key it is.
-- **Rate limit** (D-3, #46): it lives inside `withApiKey`, so every route here gets it with no code of its own. Over the limit the answer is **429** with a `Retry-After` header. Until #46 is merged, there is no limit yet.
+- **Rate limit** (D-3, #46): it lives inside `withApiKey`, so every route here gets it with no code of its own. 60 requests per minute per user, shared by all their keys. Over the limit the answer is **429** with a `Retry-After` header; the details and the `X-RateLimit-*` headers are in `api_key_routes.md`.
 
 ```bash
 curl --cacert juno.pem -H "x-api-key: $JUNO_API_KEY" https://localhost:8443/api/lists/watching
@@ -29,12 +29,12 @@ Same body as every route (D-2): `{ "errors": { "<field>": "<message>" } }`, with
 | **400** | Invalid `status`, `page` or `tmdbId` | `{ "errors": { "status": "Unknown list" } }` |
 | **401** | No key, or a wrong or revoked key | `{ "errors": { "_": "Invalid API key" } }` |
 | **404** | The movie does not exist on TMDB | `{ "errors": { "tmdbId": "Movie not found" } }` |
-| **429** | Too many requests (#46, once merged) | see D-3 |
+| **429** | More than 60 requests this minute (#46) | see `api_key_routes.md` |
 | **502** | TMDB failed (movie details only) | `{ "errors": { "_": "Catalog unavailable, try again" } }` |
 | **503** | Too many requests to TMDB (movie details only) | `{ "errors": { "_": "Too many requests, try again later" } }` |
 | **500** | A bug on our side | `{ "errors": { "_": "Something went wrong" } }` |
 
-Errors never expose how the server works inside: no TMDB URL or token, database message, stack trace or key. 404, 502 and 503 are the website's TMDB errors (`web_routes.md`, *Errors*).
+Errors never expose how the server works inside: no TMDB URL or token, database message, stack trace or key. 404, 502 and 503 are the website's TMDB errors (`web_routes.md`, *Errors*), built by the same `tmdbErrorResponse`. Any other failure answers 500 through the same `serverErrorResponse` as the website routes (which answers 503 to a busy database: none of these read routes runs a transaction, the write routes of #48 do).
 
 ## Field rules
 
@@ -136,7 +136,7 @@ A movie, with my status and my rating: the same data as the website's movie page
 - **Output (success):** 200 · `MovieDetails`, exactly as `GET /api/catalog/movies/{tmdbId}` on the website (`web_routes.md`), with `myStatus` and `myRating` of the key's owner
 - **Errors:** 400 (`tmdbId`) · 401 · 404 (`tmdbId`: "Movie not found") · 429 · 502 · 503
 - **Shared type:** `MovieDetails`
-- **Ready on:** after the movie service of #158 (Gabriela). It reuses that service instead of a second TMDB client (D-3: the website and the Public API share the same services).
+- **Ready on:** Sprint 3 (#47). It calls the website's movie service (`getMovieDetails`, #217) with the key owner's `userId` instead of a second TMDB client (D-3: the website and the Public API share the same services).
 
 The example and the meaning of each field (`junoRating`, `myStatus`, `directors`, `cast`...) are in `web_routes.md`, `GET /api/catalog/movies/{tmdbId}`.
 
@@ -167,6 +167,6 @@ Exported from `@juno/shared`:
 
 ## Implementation
 
-- Routes: `apps/web/src/app/api/lists/route.ts` and `lists/[status]/route.ts`, each one `withApiKey(handler)`. `movies/[tmdbId]/route.ts` comes after #158.
-- Handlers: `apps/web/src/lib/api/public-api.ts`. Queries: `getAllLists` and `getListPage` in `list-items.ts` (`getListPage` is the same page query as another user's profile, #43).
+- Routes: `apps/web/src/app/api/lists/route.ts` and `lists/[status]/route.ts`, and `movies/[tmdbId]/route.ts`, each one `withApiKey(handler)`.
+- Handlers: `apps/web/src/lib/api/public-api.ts`. Queries: `getAllLists` and `getListPage` in `list-items.ts` (`getListPage` is the same page query as another user's profile, #43); the movie comes from `getMovieDetails` in `lib/services/movie-page.ts` (#217).
 - Tests: `apps/web/test/public-api.test.ts` (no database) and `scripts/smoke/public-api.sh` (two real users against the running stack).
