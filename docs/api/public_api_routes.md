@@ -2,7 +2,7 @@
 
 This is the contract for the **Public API** (module #15): the routes a user calls from their own tools (a script, `curl`, another app) with an **API key** instead of the website's session. Decisions: `docs/auth/decisions.md`, D-3 (#35). How to get, send and revoke a key: `docs/api/api_key_routes.md`.
 
-This file covers the 3 GET routes (#47) and the 4 write routes (#48). The OpenAPI file and Swagger page (#49) are built from this contract.
+This file covers the 3 GET routes (#47) and the 4 write routes (#48). It is the source of truth: the OpenAPI document and the Swagger page (#49, *Documentation page* below) describe the same routes, and a test fails when they drift apart.
 
 The values in the examples are illustrative.
 
@@ -205,6 +205,27 @@ Remove my rating of a movie. The movie stays in its list.
 
 ---
 
+## Documentation page
+
+The same routes as an **OpenAPI 3.1** document, shown by **Swagger UI** (#49, D-3 *Documentation*):
+
+| Path | What |
+|---|---|
+| `GET /api/docs` | The Swagger UI page: every route, parameter, body, response and error, with examples. **Authorize** takes a key, then **Try it out** calls the real routes. |
+| `GET /api/docs/openapi.json` | The OpenAPI document, for tools that read OpenAPI (Postman, code generators...). |
+
+```bash
+curl --cacert juno.pem https://localhost:8443/api/docs/openapi.json
+```
+
+- **No key and no session needed**: the page only describes the API, as this file does, and has no user data. A developer can read it before they have an account. The API routes themselves still need a key.
+- **Works offline.** Swagger UI comes from the `swagger-ui-dist` npm package (exact version in `apps/web/package.json`) and is served by our app under `/api/docs/`. The page loads nothing from the internet: Swagger UI's validator badge (`validator.swagger.io`) is off.
+- **A key typed in Authorize** stays in the page's memory only (not in `localStorage`) and is sent only to our own routes.
+- **The page's own `Content-Security-Policy`** allows scripts from our origin only (`script-src 'self'`, no inline script) and requests to our origin only (`connect-src 'self'`). nginx adds its usual security headers on top.
+- `?url=` in the address cannot make the page load another document (`queryConfigEnabled: false`).
+- Any other name under `/api/docs/` is 404: the files come from a fixed list, so a path never reaches the disk.
+- The website's API keys page (`/settings/api-keys`) links to `/api/docs` (frontend), and the page's description links back to it, to create a key.
+
 ## Shared types
 
 Exported from `@juno/shared`:
@@ -237,3 +258,4 @@ Exported from `@juno/shared`:
 - Routes: `apps/web/src/app/api/lists/route.ts` and `lists/[status]/route.ts`, `movies/[tmdbId]/route.ts`, `lists/[status]/movies/route.ts` (POST), `lists/[status]/movies/[tmdbId]/route.ts` (DELETE) and `movies/[tmdbId]/rating/route.ts` (PUT, DELETE), each one `withApiKey(handler)`.
 - Handlers: `apps/web/src/lib/api/public-api.ts`. Queries: `getAllLists` and `getListPage` in `list-items.ts` (`getListPage` is the same page query as another user's profile, #43); the movie comes from `getMovieDetails` in `lib/services/movie-page.ts` (#217); the writes call `addToList`, `removeFromList` (`lib/services/lists.ts`), `rateMovie` and `removeRating` (`lib/services/ratings.ts`), the website's services (#217).
 - Tests: `apps/web/test/public-api.test.ts` (no database) and `scripts/smoke/public-api.sh` (four real users against the running stack: reads with A and B, writes with C and D, parallel requests included).
+- Documentation (#49): the OpenAPI document is `apps/web/src/lib/api/openapi.ts` (a TypeScript object, so the shared headers are written once and the list names and the limit come from the code); the page and its files are served by `lib/api/api-docs.ts` through `app/api/docs/route.ts` and `app/api/docs/[file]/route.ts`. `apps/web/test/openapi.test.ts` checks that every route, method and status of this file is in the document (and nothing else but 500), that each documented route has a route file wrapped in `withApiKey`, that every `$ref` exists, and that the 401 examples are the messages `withApiKey` sends. **Change this file and `openapi.ts` together.**
