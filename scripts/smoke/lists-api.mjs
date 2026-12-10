@@ -62,6 +62,9 @@ const FAKE_IDS = [M1, M2, M3, M_CONCURRENT, NOT_STORED, ...OVERVIEW_IDS, ...CROW
 /** How long to wait for an event that must not arrive. */
 const QUIET_MS = 1_500;
 
+/** How long to wait for a TMDB call that Next.js makes in the background to refresh its cache. */
+const TMDB_REFRESH_MS = 2_000;
+
 const nonce = `${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 const password = `ListsSmoke-${randomBytes(12).toString("hex")}`;
 const suffixes = ["a", "b", ...Array.from({ length: CROWD }, (_, i) => `c${i + 1}`)];
@@ -400,10 +403,14 @@ async function checkMoviePage(a) {
 /**
  * The cache, through the TMDB metrics: a movie asked twice reaches TMDB at
  * most once; a missing movie is cached too, and still answers 404.
+ * `checkMoviePage` already asked for both movies. When their cached copy was
+ * old (from an earlier run), Next.js answered with it and refreshed it in the
+ * background: we wait for that late TMDB call, so it is not counted here.
  * @param a - The user who asks.
  */
 async function checkCache(a) {
   section("Cache (TMDB metrics)");
+  await delay(TMDB_REFRESH_MS);
   await request(`/api/catalog/movies/${INCEPTION}`, { user: a });
   const afterFirst = tmdbCalls();
   await request(`/api/catalog/movies/${INCEPTION}`, { user: a });
