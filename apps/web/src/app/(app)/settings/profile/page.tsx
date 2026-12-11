@@ -39,8 +39,8 @@ function Card({
 }
 
 // Edit profile (#98, screens.md): avatar, display name, username and bio;
-// change password; delete the account. The current values are real
-// (database); saving is mocked until the routes exist (src/lib/api/settings.ts).
+// change password; delete the account. The values come from the database and
+// the forms save through the /api/me routes (#202, src/lib/api/settings.ts).
 export default async function EditProfilePage() {
   // Every private page checks the session itself (docs/auth/protecting_routes.md).
   const me = await requirePageUser();

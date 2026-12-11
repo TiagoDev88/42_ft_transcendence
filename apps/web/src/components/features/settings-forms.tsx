@@ -2,10 +2,9 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FORM_ERROR_KEY } from "@juno/shared";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useForm, type FieldValues, type Path, type UseFormSetError } from "react-hook-form";
 
 import { Avatar } from "@/components/ui/avatar";
@@ -46,20 +45,14 @@ function showErrors<T extends FieldValues>(
   else if (!focused) toast({ variant: "error", title: "Something went wrong", description: "Try again." });
 }
 
-// Avatar: preview the chosen file, upload it, or go back to the initials.
+// Avatar: upload the chosen file and show it as saved, or go back to the initials.
 function AvatarField({ name, image }: { name: string; image: string | null }) {
+  const router = useRouter();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [src, setSrc] = useState(image);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  // A preview is a blob: URL in memory; free it when it is replaced.
-  useEffect(() => {
-    return () => {
-      if (src?.startsWith("blob:")) URL.revokeObjectURL(src);
-    };
-  }, [src]);
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -75,8 +68,10 @@ function AvatarField({ name, image }: { name: string; image: string | null }) {
       setError(result.errors.avatar ?? "Could not upload the image");
       return;
     }
-    setSrc(URL.createObjectURL(file));
+    // The saved file, as the server renamed it; refresh() updates the sidebar's avatar.
+    setSrc(result.data.image);
     toast({ variant: "success", title: "Avatar updated" });
+    router.refresh();
   }
 
   async function onRemove() {
@@ -86,24 +81,13 @@ function AvatarField({ name, image }: { name: string; image: string | null }) {
     if (!result.ok) return toast({ variant: "error", title: "Could not remove the avatar" });
     setSrc(null);
     setError(null);
+    router.refresh();
   }
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-4">
-        {src?.startsWith("blob:") ? (
-          // unoptimized: a local preview, not a file on our server.
-          <Image
-            src={src}
-            alt=""
-            width={80}
-            height={80}
-            unoptimized
-            className="size-(--avatar-xl) shrink-0 rounded-full object-cover"
-          />
-        ) : (
-          <Avatar name={name} src={src} size="xl" />
-        )}
+        <Avatar name={name} src={src} size="xl" />
         <div className="flex flex-wrap gap-2">
           <input
             ref={input}
@@ -151,10 +135,10 @@ export function ProfileForm({ name, username, bio, image }: ProfileFormProps) {
   async function onSubmit(values: ProfileFormInput) {
     const result = await updateProfile(values);
     if (!result.ok) return showErrors(result.errors, ["name", "username", "bio"], setError, toast);
-    reset(values);
+    reset({ name: result.data.name, username: result.data.username, bio: result.data.bio ?? "" });
     toast({ variant: "success", title: "Profile saved" });
-    // TODO(#41): with the real route, a new username changes the profile URL:
-    // router.push(`/users/${values.username}`) when it changed.
+    // A new username changes my profile's address: the back link and the
+    // sidebar menu point to it after the refresh.
     router.refresh();
   }
 
