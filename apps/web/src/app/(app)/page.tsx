@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
+import { ActivityFeed } from "@/components/features/activity-feed";
 import { Greeting } from "@/components/features/greeting";
 import { MarkWatchedButton } from "@/components/features/mark-watched-button";
 import { MovieCard } from "@/components/features/movie-card";
@@ -13,7 +14,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { getActivity } from "@/lib/api/activity";
 import { getGenres } from "@/lib/api/catalog";
+import { getFriendIds } from "@/lib/api/friends";
 import { getOverview } from "@/lib/api/lists";
 import { requirePageUser } from "@/lib/api/require-user";
 import { listHref } from "@/lib/lists";
@@ -91,7 +94,8 @@ function MovieRow({ movies, label }: { movies: ListItem[]; label: string }) {
 export default async function Home() {
   // Every private page checks the session itself (docs/auth/protecting_routes.md).
   const me = await requirePageUser();
-  const { lists, counts, minutesWatched, averageRating, ratingsCount, recentRatings } = await getOverview();
+  const [{ lists, counts, minutesWatched, averageRating, ratingsCount, recentRatings }, friendIds, { activities }] =
+    await Promise.all([getOverview(), getFriendIds(me.id), getActivity(me.id, { since: undefined, limit: 5 })]);
   const empty = Object.values(counts).every((n) => n === 0);
   const hero = lists.watching[0];
 
@@ -148,18 +152,36 @@ export default async function Home() {
           )}
 
           <div className="grid gap-4 lg:grid-cols-2">
-            {/* TODO(#100): the last 5 activities, live from activity:new (#99), and "View all" → /activity. */}
+            {/* The last 5, live (#100); the rest on /activity. */}
             <section aria-labelledby="activity-title" className={panel}>
-              <h2 id="activity-title" className="text-xl">
-                Friends&apos; activity
-              </h2>
-              <div className="flex flex-col items-start gap-3">
-                <p className="text-sm text-text-muted">No activity yet. Add friends to see what they watch.</p>
-                <Link href="/friends" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-2")}>
-                  <Users aria-hidden="true" size={16} strokeWidth={1.5} />
-                  Go to friends
-                </Link>
+              <div className="flex items-center justify-between gap-4">
+                <h2 id="activity-title" className="text-xl">
+                  Friends&apos; activity
+                </h2>
+                {friendIds.length > 0 && (
+                  <Link
+                    href="/activity"
+                    className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent hover:underline md:min-h-0"
+                  >
+                    View all <span aria-hidden="true">→</span>
+                  </Link>
+                )}
               </div>
+              {friendIds.length === 0 ? (
+                <div className="flex flex-col items-start gap-3">
+                  <p className="text-sm text-text-muted">No activity yet. Add friends to see what they watch.</p>
+                  <Link href="/friends" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-2")}>
+                    <Users aria-hidden="true" size={16} strokeWidth={1.5} />
+                    Go to friends
+                  </Link>
+                </div>
+              ) : (
+                <ActivityFeed
+                  initial={activities}
+                  limit={5}
+                  empty={<p className="text-sm text-text-muted">Nothing new from your friends yet.</p>}
+                />
+              )}
             </section>
 
             <section aria-labelledby="ratings-title" className={panel}>
