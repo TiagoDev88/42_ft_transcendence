@@ -50,11 +50,11 @@ function parsePage(value: string | string[] | undefined): number {
 // Rows on phones, a grid of posters from md up, 20 per page.
 export default async function ListsPage({ searchParams }: PageProps<"/lists">) {
   // Every private page checks the session itself (docs/auth/protecting_routes.md).
-  await requirePageUser();
+  const me = await requirePageUser();
   const query = await searchParams;
   const status = statusFromTab(typeof query.tab === "string" ? query.tab : null);
   const page = parsePage(query.page);
-  const [counts, list] = await Promise.all([getListCounts(), getMyList(status, page)]);
+  const [counts, list] = await Promise.all([getListCounts(me.id), getMyList(status, page)]);
 
   // A page past the end (the list got shorter, or a typed URL): go to the last one.
   if (list.results.length === 0 && list.totalPages > 0) redirect(listHref(status, list.totalPages));

@@ -1,5 +1,5 @@
 import type { Genre } from "@juno/shared";
-import { SearchX, X } from "lucide-react";
+import { CloudOff, SearchX, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -97,14 +97,26 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
           </div>
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm text-text-muted" aria-live="polite">
-              {found}
+              {!movies.error && found}
             </p>
             <DiscoverSort params={params} />
           </div>
         </>
       )}
 
-      {movies.results.length === 0 ? (
+      {movies.error ? (
+        // TMDB down or too busy: say so, and let the user try again.
+        <EmptyState
+          icon={CloudOff}
+          title="The catalog is not available"
+          text={`${movies.error}.`}
+          action={
+            <Link href={discoverHref(params)} className={buttonVariants({ variant: "outline" })}>
+              Try again
+            </Link>
+          }
+        />
+      ) : movies.results.length === 0 ? (
         <EmptyState
           icon={SearchX}
           title={searching ? "No movies with this title" : "No movies match these filters"}
