@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { DeleteAccountButton, PasswordForm, ProfileForm } from "@/components/features/settings-forms";
+import { SettingsTabs } from "@/components/features/settings-tabs";
 import { iconButtonVariants } from "@/components/ui/icon-button";
 import { getProfile } from "@/lib/api/profile";
 import { requirePageUser } from "@/lib/api/require-user";
@@ -55,6 +56,7 @@ export default async function EditProfilePage() {
         </Link>
         <h1 className="font-display text-3xl leading-tight font-semibold">Edit profile</h1>
       </div>
+      <SettingsTabs active="/settings/profile" />
 
       <Card title="Profile" text="This is what your friends see on your profile page.">
         <ProfileForm name={user.name} username={user.username} bio={user.bio} image={user.image} />
