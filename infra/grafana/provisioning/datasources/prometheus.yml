@@ -1,0 +1,25 @@
+# Grafana datasource (#66). Loaded at every start; never edited in the UI.
+#
+# The uid is fixed: every dashboard panel references the datasource by uid.
+# A random uid (what the UI creates) breaks every panel on a clean clone.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    # "proxy": the Grafana server queries Prometheus over the internal
+    # `backend` network. The browser never talks to Prometheus.
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      # Must match scrape_interval in infra/prometheus/prometheus.yml.
+      # $__rate_interval is derived from it (at least 4 x 15 s = 1 m), so a
+      # rate() window always holds enough samples and panels never go blank
+      # on short time ranges.
+      timeInterval: 15s
+      httpMethod: POST
+      prometheusType: Prometheus
+      prometheusVersion: 3.13.5
