@@ -10,8 +10,9 @@ import { startSignInWith42 } from "@/lib/api/auth";
 
 // "Continue with 42" under the Log in and Sign up forms (bonus #124, backend
 // #126). Shown only when the server has the 42 app set up (intra42Enabled).
-// The same button logs in and signs up: the first 42 login creates the account.
-export function SignInWith42({ next, signUp = false }: { next: string; signUp?: boolean }) {
+// The same button logs in and signs up: the first 42 login creates the account,
+// on /login too. So both pages show the Terms notice under it.
+export function SignInWith42({ next }: { next: string }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -45,13 +46,12 @@ export function SignInWith42({ next, signUp = false }: { next: string; signUp?: 
           </>
         )}
       </Button>
-      {signUp && (
-        // Signing up with 42 skips the checkbox of the form above.
-        <p className="text-center text-xs text-text-subtle">
-          By continuing with 42 you agree to the <Link href="/terms">Terms of Service</Link> and the{" "}
-          <Link href="/privacy">Privacy Policy</Link>.
-        </p>
-      )}
+      {/* A first 42 login creates the account without the sign-up checkbox:
+          this is where the user is told about the Terms and the Privacy Policy. */}
+      <p className="text-center text-xs text-text-subtle">
+        By continuing with 42 you agree to the <Link href="/terms">Terms of Service</Link> and the{" "}
+        <Link href="/privacy">Privacy Policy</Link>.
+      </p>
     </div>
   );
 }

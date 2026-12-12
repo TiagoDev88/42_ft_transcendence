@@ -21,7 +21,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
     <>
       <AuthHeading title="Create your account" text="It takes less than a minute." />
       <RegisterForm next={next} />
-      {intra42Enabled && <SignInWith42 next={next} signUp />}
+      {intra42Enabled && <SignInWith42 next={next} />}
       <p className="text-center text-sm text-text-muted">
         Already have an account? <Link href={authHref("/login", next)}>Log in</Link>
       </p>
