@@ -16,19 +16,9 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { StatusBadge, type ListStatus } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 
-const statuses: ListStatus[] = ["to_be_watched", "watching", "watched", "dropped"];
+import { DemoBlock } from "./demo-block";
 
-function Demo({ title, rule, children }: { title: string; rule: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-xl">{title}</h3>
-        <p className="text-sm leading-snug text-text-muted">{rule}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
+const statuses: ListStatus[] = ["to_be_watched", "watching", "watched", "dropped"];
 
 export function DisplayDemo() {
   const toast = useToast();
@@ -36,12 +26,12 @@ export function DisplayDemo() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Demo title="SectionHeader" rule="Eyebrow + serif title on every page and section; the link is optional.">
+      <DemoBlock title="SectionHeader" rule="Eyebrow + serif title on every page and section; the link is optional.">
         <SectionHeader eyebrow="My lists" title="Watching" action={{ href: "/lists", label: "Browse" }} />
         <SectionHeader as="h1" title="Friends" description="12 friends · 4 online now" />
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="Card and Panel" rule="Card groups content. Interactive when the whole card is a link. Panel adds a title and an action.">
+      <DemoBlock title="Card and Panel" rule="Card groups content. Interactive when the whole card is a link. Panel adds a title and an action.">
         <div className="grid gap-3 sm:grid-cols-2">
           <Card>Default card</Card>
           <Card variant="interactive" tabIndex={0}>
@@ -51,9 +41,9 @@ export function DisplayDemo() {
         <Panel title="Recent ratings" headingLevel={3} action={<a href="#">View all</a>}>
           <p className="text-text-muted">Panel body.</p>
         </Panel>
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="StatusBadge and Badge" rule="StatusBadge always writes the list name. Badge accent only for something new.">
+      <DemoBlock title="StatusBadge and Badge" rule="StatusBadge always writes the list name. Badge accent only for something new.">
         <div className="flex flex-wrap gap-2">
           {statuses.map((s) => (
             <StatusBadge key={s} status={s} />
@@ -66,9 +56,9 @@ export function DisplayDemo() {
           </Badge>
           <Badge variant="accent">New</Badge>
         </div>
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="Avatar and OnlineDot" rule="Initials when there is no picture. The dot is decorative: write the status next to it.">
+      <DemoBlock title="Avatar and OnlineDot" rule="Initials when there is no picture. The dot is decorative: write the status next to it.">
         <div className="flex flex-wrap items-end gap-3">
           <Avatar name="Maya Chen" size="xs" />
           <Avatar name="Maya Chen" size="sm" status="online" ringClassName="ring-surface" />
@@ -84,18 +74,18 @@ export function DisplayDemo() {
             <OnlineDot status="offline" ringClassName="ring-surface" /> Last seen 2 h ago
           </span>
         </div>
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="StatTile" rule="One number and what it means. Use it in rows of 2 to 4.">
+      <DemoBlock title="StatTile" rule="One number and what it means. Use it in rows of 2 to 4.">
         <div className="grid grid-cols-2 gap-3">
           <StatTile icon={Eye} value="148" label="Movies watched" sublabel="+4 this month" />
           <StatTile icon={Clock} value="296" label="Hours watched" />
           <StatTile icon={ListPlus} value="38" label="To be watched" />
           <StatTile icon={Star} value="3.9" label="Average rating" />
         </div>
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="Skeleton" rule="Same size as the content it replaces. No pulse with reduced motion.">
+      <DemoBlock title="Skeleton" rule="Same size as the content it replaces. No pulse with reduced motion.">
         <div className="grid grid-cols-3 gap-3">
           <SkeletonPoster />
           <SkeletonPoster />
@@ -103,9 +93,9 @@ export function DisplayDemo() {
         </div>
         <SkeletonRow />
         <Skeleton className="h-3 w-2/3" />
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="Modal" rule="Confirm destructive actions. Focus stays inside; Esc and Cancel close it.">
+      <DemoBlock title="Modal" rule="Confirm destructive actions. Focus stays inside; Esc and Cancel close it.">
         <div>
           <Modal
             open={open}
@@ -131,9 +121,9 @@ export function DisplayDemo() {
             }
           />
         </div>
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="Toast" rule="After an action. Success and info close after 5 s; errors stay until dismissed.">
+      <DemoBlock title="Toast" rule="After an action. Success and info close after 5 s, errors after 8 s; hovering or focusing one pauses it.">
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
@@ -167,9 +157,9 @@ export function DisplayDemo() {
             Info
           </Button>
         </div>
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="EmptyState" rule="Instead of an empty list. Says what to do next.">
+      <DemoBlock title="EmptyState" rule="Instead of an empty list. Says what to do next.">
         <EmptyState
           icon={Film}
           headingLevel={3}
@@ -178,7 +168,7 @@ export function DisplayDemo() {
           action={<Button>Discover movies</Button>}
         />
         <EmptyState icon={Users} headingLevel={3} title="No pending requests" text="You're all caught up." />
-      </Demo>
+      </DemoBlock>
     </div>
   );
 }

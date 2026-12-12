@@ -121,7 +121,6 @@ export function RegisterForm({ next }: { next: string }) {
       <Button type="submit" size="lg" loading={isSubmitting} className="mt-1 w-full">
         {isSubmitting ? "Creating account…" : "Create account"}
       </Button>
-      {/* Space for "Continue with Google / 42" (bonus #124). */}
     </form>
   );
 }

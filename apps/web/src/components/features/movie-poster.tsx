@@ -12,6 +12,9 @@ type MoviePosterProps = {
   // Small posters (rows) leave out the title: it is written next to them.
   // "md": only from md up, for cards that are rows on phones.
   showTitle?: boolean | "md";
+  // Load now instead of when scrolled into view: for posters seen without
+  // scrolling, so the largest image of the page is not delayed.
+  eager?: boolean;
   className?: string;
 };
 
@@ -23,6 +26,7 @@ export function MoviePoster({
   size = "w342",
   sizes = "170px",
   showTitle = true,
+  eager = false,
   className,
 }: MoviePosterProps) {
   const src = posterUrl(posterPath, size);
@@ -35,7 +39,15 @@ export function MoviePoster({
     >
       {src ? (
         // unoptimized: the browser loads the image from TMDB, not through our server.
-        <Image src={src} alt="" fill sizes={sizes} unoptimized className="object-cover" />
+        <Image
+          src={src}
+          alt=""
+          fill
+          sizes={sizes}
+          loading={eager ? "eager" : "lazy"}
+          unoptimized
+          className="object-cover"
+        />
       ) : showTitle ? (
         <span
           aria-hidden="true"

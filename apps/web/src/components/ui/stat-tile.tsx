@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { cardVariants } from "./card";
+
 type StatTileProps = {
   icon?: LucideIcon;
   value: ReactNode;
@@ -16,7 +18,7 @@ type StatTileProps = {
 // The label comes first for screen readers, the big number first on screen.
 export function StatTile({ icon: Icon, value, label, sublabel, className }: StatTileProps) {
   return (
-    <div className={cn("flex flex-col gap-3 rounded-lg border border-border bg-surface p-4", className)}>
+    <div className={cn(cardVariants(), "flex flex-col gap-3", className)}>
       {Icon && (
         <span className="flex size-9 items-center justify-center rounded-md bg-surface-raised text-accent">
           <Icon aria-hidden="true" size={20} strokeWidth={1.5} />

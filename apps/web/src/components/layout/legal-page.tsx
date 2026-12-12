@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Card } from "@/components/ui/card";
 import { LEGAL_LAST_UPDATED } from "@/lib/site";
 
 export type LegalSection = { id: string; title: string; body: ReactNode };
@@ -22,7 +23,7 @@ export function LegalPage({ title, intro, sections }: LegalPageProps) {
         <div className="text-md leading-relaxed text-text-body">{intro}</div>
       </header>
 
-      <nav aria-labelledby="toc-title" className="rounded-lg border border-border bg-surface p-5">
+      <Card as="nav" aria-labelledby="toc-title" padding="lg">
         <h2 id="toc-title" className="label-overline font-sans">
           On this page
         </h2>
@@ -35,7 +36,7 @@ export function LegalPage({ title, intro, sections }: LegalPageProps) {
             </li>
           ))}
         </ol>
-      </nav>
+      </Card>
 
       {sections.map((section, i) => (
         <section key={section.id} aria-labelledby={section.id} className="flex scroll-mt-6 flex-col gap-3">
