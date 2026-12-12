@@ -1,0 +1,23 @@
+# Alertmanager datasource (#67). Loaded at every start; never edited in the UI.
+#
+# Grafana is the only door to the alerts: Alertmanager has no published port
+# and no login of its own, like Prometheus. Here its alerts and silences
+# appear under Alerting, behind Grafana's login.
+apiVersion: 1
+
+datasources:
+  - name: Alertmanager
+    # Fixed uid, like the Prometheus datasource: checked by `make smoke`.
+    uid: alertmanager
+    type: alertmanager
+    # The Grafana server talks to Alertmanager over `backend`; the browser
+    # never does.
+    access: proxy
+    url: http://alertmanager:9093
+    editable: false
+    jsonData:
+      # A Prometheus Alertmanager (not Mimir or Cortex).
+      implementation: prometheus
+      # Grafana's own alert rules (none: ours live in Prometheus, as code)
+      # are not sent to it.
+      handleGrafanaManagedAlerts: false
