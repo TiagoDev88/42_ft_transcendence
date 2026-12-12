@@ -12,7 +12,7 @@ HTTPS_PORT   ?= 8443
 PUBLIC_ORIGIN ?= https://localhost:$(HTTPS_PORT)
 
 .DEFAULT_GOAL := all
-.PHONY: all up seed down dev dev-down logs ps env config smoke smoke-api clean re help check-docker
+.PHONY: all up seed down dev dev-down logs ps env config smoke smoke-api clean re help check-docker fclean prune
 
 all: up ## Build and start the stack (default)
 
@@ -79,3 +79,15 @@ check-docker:
 
 help: ## List the targets
 	@grep -h -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
+
+fclean: clean ## clean + DELETE this project's images (next make rebuilds from scratch)
+	$(COMPOSE) --profile seed down --rmi all --remove-orphans
+	$(COMPOSE_DEV) down --rmi all --remove-orphans
+
+# Outside the project scope on purpose: Docker cannot prune the build cache
+# per project, and ~/.npm is shared by every Node project of this user.
+prune: check-docker ## DELETE build cache, dangling images and npm cache of the WHOLE machine
+	docker builder prune --all --force
+	docker image prune --force
+	@if command -v npm >/dev/null 2>&1; then npm cache clean --force; fi
+	@docker system df
