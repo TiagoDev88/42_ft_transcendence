@@ -257,7 +257,8 @@ Change my password from Edit profile (asked by Bruna in #165 and #163; the Terms
 - **Name / path:** `PUT /api/me/password`
 - **Input:** `ChangePasswordInput`, `{ "currentPassword": "...", "newPassword": "..." }`. The form also has `confirmPassword`, checked in the browser only (`changePasswordFormSchema`, same as sign up)
 - **Output (success):** 204, no body
-- **Errors:** 400 (invalid field, wrong current password, or a body that is not valid JSON: `"_": "Invalid JSON"`), 401 (no session), 415 (body sent without `Content-Type: application/json`: `"_": "Unsupported media type"`), 500
+- **Errors:** 400 (invalid field, wrong current password, or a body that is not valid JSON: `"_": "Invalid JSON"`), 401 (no session), 415 (body sent without `Content-Type: application/json`: `"_": "Unsupported media type"`), 429 (more than 5 tries in a minute, with `Retry-After`), 500
+- **Limit:** 5 tries per minute per user, counted together with Link 42 and before the password is checked, so a stolen session cookie cannot guess the current password (auth D-1, "Limits on password guessing"). Over it: 429, `{ "errors": { "_": "Too many requests: the limit is 5 per minute. Try again in N seconds." } }`
 - **Better Auth's own `/api/auth/change-password` is disabled** (404), so the password only changes through this route and its Zod validation
 - **Shared type:** `ChangePasswordInput`, `ChangePasswordFormInput`
 - **Ready on:** Sprint 3 (#173)
@@ -279,7 +280,7 @@ Link my 42 account to my JUNO account from Edit profile (bonus, #128, auth D-5).
 - **Name / path:** `POST /api/me/link-42`
 - **Input:** `{ "currentPassword": "..." }` (same rule as in Change password)
 - **Output (success):** 200, `{ "url": "https://api.intra.42.fr/oauth/authorize?..." }`. The page sends the browser to `url`; after the 42 login, 42 comes back to `GET /api/auth/callback/intra42`, and Better Auth sends the browser to `/settings/profile`
-- **Errors:** 400 (invalid field, wrong password, or invalid JSON), 401 (no session), 404 (`"_": "Sign in with 42 is not set up on this server"`), 415 (not `application/json`), 429 (more than 5 tries in a minute, with `Retry-After`), 500
+- **Errors:** 400 (invalid field, wrong password, or invalid JSON), 401 (no session), 404 (`"_": "Sign in with 42 is not set up on this server"`), 415 (not `application/json`), 429 (more than 5 tries in a minute, counted together with Change password, with `Retry-After`), 500
 - **Better Auth's own `/api/auth/link-social` is closed** (404): it only checks the session, so a stolen session cookie could link someone else's 42 account (#227 review).
 - **Ready on:** #128 (OAuth bonus)
 

@@ -1,13 +1,20 @@
 import { changePasswordSchema, toApiErrors } from "@juno/shared";
 import { isAPIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
+import { checkCurrentPasswordLimit } from "@/lib/api/password-rate-limit";
 import { readJsonBody } from "@/lib/api/read-json-body";
 import { withUser } from "@/lib/api/require-user";
 
 // Change password (#173): checks the current password, saves the new one and
 // logs out my other sessions. The session that made the change stays logged in.
 // Contract: docs/api/profile_routes.md, "Change password".
-export const PUT = withUser(async (request) => {
+export const PUT = withUser(async (request, user) => {
+  // 5 tries of the current password per minute per user, shared with Link 42,
+  // counted before it is checked: a stolen session cookie cannot guess it fast.
+  // auth.api.* skips Better Auth's own rate limit.
+  const limited = checkCurrentPasswordLimit(user.id);
+  if (limited) return limited;
+
   // JSON only (415 / 400). auth.api.* skips Better Auth's Origin check, so this
   // is what stops a form on another site from calling the route (CSRF).
   const body = await readJsonBody(request);

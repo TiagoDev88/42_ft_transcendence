@@ -1,7 +1,7 @@
 import { changePasswordSchema, toApiErrors } from "@juno/shared";
 import { isAPIError } from "better-auth/api";
 import { auth, intra42Enabled } from "@/lib/auth";
-import { createRateLimiter, rateLimitResponse } from "@/lib/api/rate-limit";
+import { checkCurrentPasswordLimit } from "@/lib/api/password-rate-limit";
 import { readJsonBody } from "@/lib/api/read-json-body";
 import { withUser } from "@/lib/api/require-user";
 
@@ -15,15 +15,6 @@ import { withUser } from "@/lib/api/require-user";
 
 const currentPasswordSchema = changePasswordSchema.pick({ currentPassword: true });
 
-// auth.api.* skips Better Auth's rate limit, so without this someone with the
-// session cookie could try passwords here as fast as they want. 5 tries per
-// minute per user, in memory like the Public API limit (one `web` server).
-const globalForLink = globalThis as unknown as {
-  link42Limiter?: ReturnType<typeof createRateLimiter>;
-};
-const limiter = globalForLink.link42Limiter ?? createRateLimiter({ limit: 5, windowMs: 60_000 });
-globalForLink.link42Limiter = limiter;
-
 export const POST = withUser(async (request, user) => {
   if (!intra42Enabled) {
     return Response.json(
@@ -32,9 +23,10 @@ export const POST = withUser(async (request, user) => {
     );
   }
 
-  // Counted before the password is checked: every try counts.
-  const limit = limiter.check(user.id);
-  if (!limit.ok) return rateLimitResponse(limit);
+  // 5 tries of the password per minute per user, shared with Change password,
+  // counted before it is checked. auth.api.* skips Better Auth's rate limit.
+  const limited = checkCurrentPasswordLimit(user.id);
+  if (limited) return limited;
 
   // JSON only (415 / 400). auth.api.* skips Better Auth's Origin check, so this
   // is what stops a form on another site from calling the route (CSRF).
