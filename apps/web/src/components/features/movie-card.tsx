@@ -4,6 +4,7 @@ import type { ListStatus, RatingValue } from "@juno/shared";
 import { Star } from "lucide-react";
 import Link from "next/link";
 
+import { cardVariants } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { releaseYear } from "@/lib/tmdb";
 import { cn } from "@/lib/utils";
@@ -58,7 +59,8 @@ export function MovieCard({ movie, layout = "poster", className }: MovieCardProp
     return (
       <article
         className={cn(
-          "flex items-center gap-3 rounded-lg border border-border bg-surface p-2.5",
+          cardVariants({ padding: "none" }),
+          "flex items-center gap-3 p-2.5",
           "md:flex-col md:items-stretch md:gap-2.5 md:rounded-none md:border-0 md:bg-transparent md:p-0",
           className,
         )}
@@ -95,7 +97,7 @@ export function MovieCard({ movie, layout = "poster", className }: MovieCardProp
   if (layout === "row") {
     return (
       <article
-        className={cn("flex items-center gap-3 rounded-lg border border-border bg-surface p-2.5", className)}
+        className={cn(cardVariants({ padding: "none" }), "flex items-center gap-3 p-2.5", className)}
       >
         <Link href={href} tabIndex={-1} aria-hidden="true" className="w-14 shrink-0">
           <MoviePoster title={movie.title} posterPath={movie.posterPath} size="w185" sizes="56px" showTitle={false} />

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ActivityFeed } from "@/components/features/activity-feed";
 import { OnlineFriends } from "@/components/features/online-friends";
 import { buttonVariants } from "@/components/ui/button";
+import { Panel } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { getActivity } from "@/lib/api/activity";
@@ -15,8 +16,6 @@ export const metadata: Metadata = { title: "Activity · JUNO" };
 
 // How many activities the page keeps: the route's maximum (GET /api/activity).
 const FEED_LIMIT = 50;
-
-const panel = "flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 md:p-5";
 
 // Activity (#100, screens.md): what my friends add, watch and rate, live, and
 // who is online now. Lists and ratings only read the database, so the page
@@ -48,10 +47,7 @@ export default async function ActivityPage() {
         />
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[1fr_18rem]">
-          <section aria-labelledby="feed-title" className={panel}>
-            <h2 id="feed-title" className="text-xl">
-              Latest
-            </h2>
+          <Panel titleId="feed-title" title="Latest">
             <ActivityFeed
               initial={activities}
               limit={FEED_LIMIT}
@@ -64,14 +60,11 @@ export default async function ActivityPage() {
                 />
               }
             />
-          </section>
+          </Panel>
 
-          <section aria-labelledby="online-title" className={panel}>
-            <h2 id="online-title" className="text-xl">
-              Online now
-            </h2>
+          <Panel titleId="online-title" title="Online now">
             <OnlineFriends friends={friends} />
-          </section>
+          </Panel>
         </div>
       )}
     </div>

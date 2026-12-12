@@ -34,6 +34,8 @@ import {
 } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
+import { DemoBlock } from "./demo-block";
+
 const noop = () => () => {};
 
 // Reads the token's real value from the page, so this page can never show a
@@ -166,23 +168,11 @@ const icons: { name: string; icon: LucideIcon }[] = [
   { name: "LoaderCircle", icon: LoaderCircle },
 ];
 
-function Block({ title, rule, children }: { title: string; rule: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-xl">{title}</h3>
-        <p className="text-sm leading-snug text-text-muted">{rule}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
-
 export function Colours() {
   return (
     <div className="flex flex-col gap-6">
       {colourGroups.map((group) => (
-        <Block key={group.title} title={group.title} rule={group.rule}>
+        <DemoBlock key={group.title} title={group.title} rule={group.rule}>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {group.swatches.map((s) => (
               <li key={s.token} className="flex flex-col gap-2">
@@ -195,7 +185,7 @@ export function Colours() {
               </li>
             ))}
           </ul>
-        </Block>
+        </DemoBlock>
       ))}
     </div>
   );
@@ -204,7 +194,7 @@ export function Colours() {
 export function Typography() {
   return (
     <div className="flex flex-col gap-6">
-      <Block
+      <DemoBlock
         title="Fonts"
         rule="Fraunces (serif) for titles and big numbers; Inter for everything else. Both self-hosted with next/font."
       >
@@ -218,9 +208,9 @@ export function Typography() {
             <code className="text-xs text-text-subtle">font-sans · 400, 500, 600</code>
           </div>
         </div>
-      </Block>
+      </DemoBlock>
 
-      <Block title="Type scale" rule="Only these sizes. On mobile, page titles step down one size (text-3xl).">
+      <DemoBlock title="Type scale" rule="Only these sizes. On mobile, page titles step down one size (text-3xl).">
         <ul className="flex flex-col divide-y divide-border">
           {typeScale.map((t) => (
             <li key={t.token} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-6">
@@ -234,9 +224,9 @@ export function Typography() {
             </li>
           ))}
         </ul>
-      </Block>
+      </DemoBlock>
 
-      <Block title="Labels" rule="Eyebrow above a serif section title; label-overline for sidebar group names.">
+      <DemoBlock title="Labels" rule="Eyebrow above a serif section title; label-overline for sidebar group names.">
         <div className="flex flex-wrap gap-8">
           <div className="flex flex-col gap-1.5">
             <span className="eyebrow">My lists</span>
@@ -248,7 +238,7 @@ export function Typography() {
             <code className="text-xs text-text-subtle">label-overline</code>
           </div>
         </div>
-      </Block>
+      </DemoBlock>
     </div>
   );
 }
@@ -256,7 +246,7 @@ export function Typography() {
 export function Shapes() {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Block title="Radius" rule="Inner radius = outer radius minus the padding, so nested corners look parallel.">
+      <DemoBlock title="Radius" rule="Inner radius = outer radius minus the padding, so nested corners look parallel.">
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {radii.map((r) => (
             <li key={r.token} className="flex flex-col gap-2">
@@ -268,8 +258,8 @@ export function Shapes() {
             </li>
           ))}
         </ul>
-      </Block>
-      <Block title="Shadows" rule="Only for things that float above the page.">
+      </DemoBlock>
+      <DemoBlock title="Shadows" rule="Only for things that float above the page.">
         <ul className="grid grid-cols-2 gap-6">
           {shadows.map((s) => (
             <li key={s.token} className="flex flex-col gap-3">
@@ -279,14 +269,14 @@ export function Shapes() {
             </li>
           ))}
         </ul>
-      </Block>
+      </DemoBlock>
     </div>
   );
 }
 
 export function Icons() {
   return (
-    <Block
+    <DemoBlock
       title="Icons · lucide-react"
       rule="Outline icons, stroke 1.5, sizes 16, 20 or 24 only. Decorative icons get aria-hidden; an icon alone in a button needs an aria-label."
     >
@@ -309,6 +299,6 @@ export function Icons() {
           </span>
         ))}
       </div>
-    </Block>
+    </DemoBlock>
   );
 }

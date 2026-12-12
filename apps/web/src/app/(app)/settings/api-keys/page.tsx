@@ -2,6 +2,7 @@ import { MAX_API_KEYS } from "@juno/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Card } from "@/components/ui/card";
 import { ApiKeys } from "@/components/features/api-keys";
 import { SettingsTabs } from "@/components/features/settings-tabs";
 import { listApiKeys } from "@/lib/api/api-keys";
@@ -22,7 +23,7 @@ export default async function ApiKeysPage() {
       <h1 className="font-display text-3xl leading-tight font-semibold">API keys</h1>
       <SettingsTabs active="/settings/api-keys" />
 
-      <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 md:p-6">
+      <Card as="section" padding="lg" className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <h2 className="font-sans text-lg font-semibold">My keys</h2>
           <p className="text-sm text-text-muted">
@@ -40,7 +41,7 @@ export default async function ApiKeysPage() {
           </Link>
         </div>
         <ApiKeys keys={keys} />
-      </section>
+      </Card>
     </div>
   );
 }

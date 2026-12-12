@@ -11,20 +11,10 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
+import { DemoBlock } from "./demo-block";
+
 const variants = ["primary", "outline", "ghost", "danger"] as const;
 const sizes = ["sm", "md", "lg"] as const;
-
-function Demo({ title, rule, children }: { title: string; rule: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-xl">{title}</h3>
-        <p className="text-sm leading-snug text-text-muted">{rule}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
 
 export function FormsDemo() {
   const [saving, setSaving] = useState(false);
@@ -37,7 +27,7 @@ export function FormsDemo() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Demo
+      <DemoBlock
         title="Button"
         rule="Primary for the main action of an area, outline next to it, ghost inside rows, danger for destructive actions (after a Modal)."
       >
@@ -61,9 +51,9 @@ export function FormsDemo() {
           </Button>
           <Button disabled>Disabled</Button>
         </div>
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="IconButton" rule="Only an icon, so aria-label is required. Ghost in bars and rows, outline on the page.">
+      <DemoBlock title="IconButton" rule="Only an icon, so aria-label is required. Ghost in bars and rows, outline on the page.">
         <div className="flex flex-wrap items-center gap-2">
           <IconButton aria-label="Notifications">
             <Bell aria-hidden="true" size={18} strokeWidth={1.5} />
@@ -81,30 +71,30 @@ export function FormsDemo() {
             <X aria-hidden="true" size={20} strokeWidth={2} />
           </IconButton>
         </div>
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="Input" rule="Always with a visible label. The error replaces the hint and comes from the shared schema.">
+      <DemoBlock title="Input" rule="Always with a visible label. The error replaces the hint and comes from the shared schema.">
         <Input label="Email" type="email" placeholder="you@example.com" hint="We never show it to other users." />
         <Input label="Username" defaultValue="maya" error="This username is already taken" />
         <Input label="Password" type="password" size="lg" placeholder="At least 8 characters" />
         <Input label="Disabled" disabled defaultValue="Read only" />
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="SearchInput" rule="No visible label, so aria-label is required. The shortcut hint is only for the top bar.">
+      <DemoBlock title="SearchInput" rule="No visible label, so aria-label is required. The shortcut hint is only for the top bar.">
         <SearchInput aria-label="Search movies" placeholder="Search movies" shortcut />
         <SearchInput aria-label="Search in my lists" placeholder="Search in my lists" size="lg" defaultValue="Past Lives" />
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="Textarea" rule="For long text. With maxLength the counter turns red at the limit.">
+      <DemoBlock title="Textarea" rule="For long text. With maxLength the counter turns red at the limit.">
         <Textarea
           label="Bio"
           maxLength={160}
           defaultValue="Slow cinema and long walks home after the credits."
         />
         <Textarea label="Message" rows={2} error="Write something before sending" />
-      </Demo>
+      </DemoBlock>
 
-      <Demo title="Select and Checkbox" rule="Select for one choice from a short list; Checkbox for on/off choices.">
+      <DemoBlock title="Select and Checkbox" rule="Select for one choice from a short list; Checkbox for on/off choices.">
         <Select
           label="Sort by"
           value={sort}
@@ -134,7 +124,7 @@ export function FormsDemo() {
           error="Accept the Terms to continue"
         />
         <Checkbox label="Disabled" disabled />
-      </Demo>
+      </DemoBlock>
     </div>
   );
 }

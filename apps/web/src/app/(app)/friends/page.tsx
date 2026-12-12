@@ -12,11 +12,13 @@ import {
 } from "@/components/features/friend-buttons";
 import { PresenceAvatar } from "@/components/features/presence";
 import { Badge } from "@/components/ui/badge";
+import { cardVariants } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { iconButtonVariants } from "@/components/ui/icon-button";
 import { SectionHeader } from "@/components/ui/section-header";
 import { listFriends } from "@/lib/api/friends";
 import { requirePageUser } from "@/lib/api/require-user";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Friends · JUNO" };
 
@@ -81,7 +83,7 @@ export default async function FriendsPage() {
             {receivedRequests.map((r) => (
               <li
                 key={r.requestId}
-                className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 md:flex-row md:items-center"
+                className={cn(cardVariants({ padding: "none" }), "flex flex-col gap-3 p-3 md:flex-row md:items-center")}
               >
                 <Person user={r.user} meta={`wants to be friends · ${since.format(new Date(r.createdAt))}`} />
                 <RequestButtons requestId={r.requestId} name={r.user.name} />
@@ -110,7 +112,7 @@ export default async function FriendsPage() {
             {friends.map((f) => (
               <li
                 key={f.id}
-                className="flex items-center gap-1 rounded-lg border border-border bg-surface py-2 pr-1 pl-3"
+                className={cn(cardVariants({ padding: "none" }), "flex items-center gap-1 py-2 pr-1 pl-3")}
               >
                 <Person user={f} />
                 <Link
