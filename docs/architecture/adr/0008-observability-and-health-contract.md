@@ -75,6 +75,7 @@ Prometheus conventions: base units (`_seconds`, `_bytes`), `_total` for counters
 - **OpenTelemetry SDK with a Prometheus exporter:** viable, and the standard for traces. Rejected for now: more dependencies and configuration for no gain, because the module only asks for metrics. It can be added later without renaming the metrics.
 - **Metrics in `packages/shared`:** rejected. That package stays dependency-free (ADR-0001), and each service needs its own registry anyway.
 - **A token on the metrics endpoints:** rejected for now. The endpoints are already unreachable from outside, and the labels contain no personal data or secrets by contract. If something else ever joins the `backend` network, revisit it.
+  - *Revisited in #68 (Grafana joins `backend`): still rejected.* Grafana already reads every one of these metrics through Prometheus, so a token on `web` would not protect anything from it. From outside, the two existing layers stay (404 at nginx, `X-Real-IP` refused by `web`), and a token would add a secret to rotate and a change to `web` for no gain. Revisit if a service that must **not** see the metrics ever joins `backend`.
 
 ## Consequences
 

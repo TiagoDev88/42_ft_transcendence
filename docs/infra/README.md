@@ -1,7 +1,7 @@
 # JUNO infrastructure: developer guide
 
 How to run JUNO locally, what runs where, and what to do when something breaks.
-Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #63, #64, #71, #74 (parent #57).
+Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #63, #64, #66, #68, #71, #74 (parent #57).
 Architecture decisions: `docs/architecture/adr/` (ADR-0001 to 0006, proposed in #122).
 
 ---
@@ -34,7 +34,7 @@ make
 
 `make` creates `.env` (with generated secrets), builds the images, starts everything and returns only when every service is healthy.
 
-Open **<https://localhost:8443>**. The first build downloads the images and npm packages, so it needs internet and takes a few minutes.
+Open **<https://localhost:8443>**. Grafana is at **<https://localhost:8443/grafana/>** (user `admin`, password: `grep GRAFANA_ADMIN_PASSWORD .env`). The first build downloads the images and npm packages, so it needs internet and takes a few minutes.
 
 Then, once:
 
@@ -68,6 +68,7 @@ browser ──https / wss──▶ nginx :443 ──▶ web :3000 ──▶ post
 prometheus :9090 ──scrape──▶ web /api/metrics, realtime /metrics,
                              postgres-exporter :9187 ──▶ postgres (role juno_exporter)
 db-roles (one-shot, after postgres): creates/updates juno_exporter
+browser ──https──▶ nginx /grafana/ ──▶ grafana :3000 ──query──▶ prometheus :9090
 ```
 
 | Service | Image | Role | Reachable from |
@@ -79,11 +80,12 @@ db-roles (one-shot, after postgres): creates/updates juno_exporter
 | `migrate` | `apps/web` (target `migrate`) | **One-shot**: `prisma migrate deploy`, then exits. Shows as `Exited (0)` in `make ps`: that is normal | nothing (it only connects to postgres) |
 | `db-roles` | `postgres:18-trixie` (psql only) | **One-shot**: runs `infra/postgres/roles.sql`, which creates or updates the roles that are not in the Prisma schema (today `juno_exporter`). `Exited (0)` is normal | nothing (it only connects to postgres) |
 | `postgres-exporter` | `postgres-exporter` 0.20.1 | Database metrics for Prometheus, as `juno_exporter` (`pg_monitor`: statistics only, no table data) | Prometheus (`backend` only, no published port) |
+| `grafana` | `infra/grafana` (Grafana 13.3) | Dashboards behind a login, served at `/grafana/`. Datasource and dashboards provisioned from the image; **no volume** (section 3, Grafana) | nginx (`backend` only, no published port, no internet) |
 | `prometheus` | `infra/prometheus` (Prometheus 3.13 LTS) | Metrics store: scrapes `web`, `realtime`, `postgres-exporter` and itself every 15 s; keeps 7 days or 512 MB, volume `juno_prometheus-data` | the `backend` network only (no published port; its UI has no login) |
 
 **Networks**
 
-- `backend` is `internal`: service-to-service traffic only, with **no route to the internet**. Postgres, realtime, Prometheus and postgres-exporter live only here.
+- `backend` is `internal`: service-to-service traffic only, with **no route to the internet**. Postgres, realtime, Prometheus, postgres-exporter and Grafana live only here.
 - `edge` carries the published ports. `web` also joins it, because it must call TMDB and 42 (the OAuth code-for-token exchange runs on the server).
 
 **Routes at the edge (`infra/nginx/templates/default.conf.template`)**
@@ -92,7 +94,8 @@ db-roles (one-shot, after postgres): creates/updates juno_exporter
 |---|---|---|
 | any path over `http://` | — | **301** to `PUBLIC_ORIGIN` + the same path and query. Never to the client's `Host` header, so a forged `Host` cannot redirect elsewhere |
 | `/socket.io/` | realtime | WebSocket upgrade, 75 s read timeout (> Socket.io ping) |
-| `/api/metrics`, `/internal/*` | — | **404**: internal-only endpoints, never exposed |
+| `/grafana/` | grafana | Grafana's own login. URI passed unchanged (Grafana serves from the sub-path). `/grafana` → 301 to `/grafana/` |
+| `/api/metrics`, `/internal/*`, `/grafana/metrics` | — | **404**: internal-only endpoints, never exposed |
 | everything else | web | pages, route handlers, Server Actions, dev hot reload |
 
 **Health and metrics endpoints** (contract: [ADR-0008](../architecture/adr/0008-observability-and-health-contract.md))
@@ -121,7 +124,28 @@ docker compose exec nginx curl -s http://prometheus:9090/api/v1/targets
 
 Reloading the config or deleting data over HTTP is disabled on purpose (no `--web.enable-lifecycle`, no `--web.enable-admin-api`). To reset the stored metrics, delete the volume: `docker volume rm juno_prometheus-data` with the stack stopped.
 
-Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`. In parallel: `postgres` healthy → `db-roles` exits 0 → `postgres-exporter`.
+Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`. In parallel: `postgres` healthy → `db-roles` exits 0 → `postgres-exporter`. `grafana` and `prometheus` start independently: nginx does not wait for Grafana, so a monitoring problem never keeps the app down (`/grafana/` answers 502 until Grafana is up).
+
+**Grafana** (#66, #68). Open `PUBLIC_ORIGIN/grafana/` (not `127.0.0.1`: the login form and Grafana Live check the Origin against it) and log in as `GRAFANA_ADMIN_USER` (default `admin`) with `GRAFANA_ADMIN_PASSWORD` from `.env`. Sign-up, anonymous access, public dashboards and external snapshots are off. After 5 failed logins for one user name, Grafana blocks that user for 5 minutes.
+
+Everything is provisioned from `infra/grafana/`, copied into the image at build time:
+
+| Path | What |
+|---|---|
+| `provisioning/datasources/prometheus.yml` | Datasource with the fixed uid `prometheus`, read-only in the UI |
+| `provisioning/dashboards/juno.yml` | Loads every JSON file below into the folder **JUNO** |
+| `dashboards/*.json` | `JUNO / Overview` (targets up, req/s, 5xx ratio, p95, TMDB, public API, Node.js processes), `JUNO / Realtime` (users online, sockets, events), `JUNO / Database` (PostgreSQL) |
+
+Grafana has **no volume**: every new container starts from the repo. The admin password from `.env` therefore always applies (with a volume, only on the first start), and anything changed only in the UI disappears on the next `make`. Sessions end when the container is recreated: log in again.
+
+**Changing a dashboard.** Saving in the UI is refused on purpose (`allowUiUpdates: false`): the repo is the source of truth.
+
+1. Open the dashboard, edit the panels (Edit → do not save).
+2. **Export → Export as JSON**, leave "Export for sharing externally" **off** (it would replace the datasource uid with a placeholder), and download the file.
+3. Replace the file in `infra/grafana/dashboards/`. Keep its `uid`. In a new dashboard, set a readable `uid` (`juno-<name>`), the tag `juno` and the datasource uid `prometheus`.
+4. `make`, check the result, open a PR. `make smoke` checks that every file in that folder is loaded.
+
+Panels use `rate(...[$__rate_interval])`: Grafana derives that window from the datasource's `timeInterval` (15 s, equal to the scrape interval), so it always covers at least 4 scrapes. Counters only exist after their first increment: a panel shows "No data" until the feature it measures has been used once.
 
 **Database roles outside Prisma** (#64). Roles belong to the PostgreSQL cluster, not to the schema, so they are not Prisma migrations. They are not a `/docker-entrypoint-initdb.d` script either: that only runs on an empty volume, never on the volumes the team already has. `db-roles` runs `infra/postgres/roles.sql` on every `make`: it creates `juno_exporter` if it is missing and sets its password and attributes again each time. Changing `POSTGRES_EXPORTER_PASSWORD` in `.env` therefore takes effect on the next `make`, with no `make clean`.
 
@@ -196,6 +220,7 @@ TLS policy: TLS 1.2 and 1.3 only. **No HSTS** on purpose: on `localhost`, Chrome
 - `INTERNAL_API_SECRET` is generated by `make env` and shared only by `web` and `realtime` for internal requests.
 - `FT_CLIENT_ID` and `FT_CLIENT_SECRET` (Sign in with 42, #126) are optional and given only to `web`. Fill them in by hand from your own 42 app, with the callback `PUBLIC_ORIGIN` + `/api/auth/callback/intra42`. With them empty, the app starts and the 42 provider does not exist.
 - `POSTGRES_EXPORTER_PASSWORD` is generated by `make env` and given only to `db-roles` (which sets it) and `postgres-exporter` (which uses it). On an existing `.env`, `make` appends it automatically.
+- `GRAFANA_ADMIN_PASSWORD` and `GRAFANA_SECRET_KEY` are generated by `make env` and given only to `grafana`. Change the password in `.env` and run `make`: it applies on the next start (no volume). `GRAFANA_ADMIN_USER` defaults to `admin`.
 - Values are read by both `make` and `docker compose`, and both expand `$`. The generated secrets are hex; avoid `$` in values you set by hand.
 - Each container receives **only the variables it needs** (explicit `environment:` blocks in `docker-compose.yml`, no `env_file`). nginx never sees the database password.
 - `DATABASE_URL` is built in `docker-compose.yml` from the `POSTGRES_*` values, with the service name `postgres` as host (not `localhost`).
@@ -224,6 +249,7 @@ Runs on every pull request to `main` (and on pushes to `main`):
 - pages, health endpoints and database readiness;
 - Prometheus: no published port, **every job in `prometheus.yml` up**, web's own metrics stored (not only `up`), and `pg_up 1` (the exporter really reached the database);
 - `db-roles` exited 0, `juno_exporter` is `pg_monitor` and **not** superuser, and the exporter has no published port;
+- Grafana: no published port, login required (redirect to the login page, API answers 401 without credentials or with wrong ones), `/grafana/metrics` blocked, version hidden in `/api/health`, admin login with the `.env` credentials and a `Secure`, `HttpOnly`, `SameSite=Strict` session cookie, the `prometheus` datasource able to query Prometheus, **every JSON file in `infra/grafana/dashboards/` loaded**, and sign-up, anonymous access, public dashboards, external snapshots and Grafana's own metrics off (read back from Grafana's effective settings);
 - `/api/metrics` and `/internal/*` blocked;
 - a `wss://` handshake that reaches Socket.io (HTTP 101 plus the Engine.IO `open` packet), and a foreign Origin rejected;
 - no published Postgres port and no internet from the internal network;
@@ -262,6 +288,11 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 | `service "migrate" didn't complete successfully` | A migration failed, so `web` was not started. `make logs s=migrate` shows the SQL error. Common causes: a migration file edited after it was applied (restore it and create a new migration), or a migration that conflicts with existing data. |
 | `migrate` shows `Exited (0)` in `make ps` | Normal: it is a one-shot service. It runs again on the next `make`. |
 | `Can't write to .../@prisma/engines` in `make logs s=migrate` | The image has no schema engine for this platform. The build guard in the `migrate` stage should prevent it: rebuild with `docker compose build --no-cache migrate` and report it. |
+| `/grafana/` returns 502 | Grafana is starting or down: `make ps`, `make logs s=grafana`. The app keeps working meanwhile. |
+| Grafana login fails with the password from `.env` | `.env` changed after the container started: run `make` (Grafana has no volume, so the new password applies). After 5 failures the user is blocked for 5 minutes. |
+| Grafana: "origin not allowed" or Live (WebSocket) errors | Grafana opened at another origin than `PUBLIC_ORIGIN` (for example `127.0.0.1`). |
+| "Cannot save provisioned dashboard" | Expected: export the JSON and commit it (section 3, Grafana). |
+| A Grafana panel shows "No data" | The metric has no series yet (counters appear after their first increment), or the target is down: check `JUNO / Overview` → Scrape targets. |
 | `make` fails at `promtool check config` | `infra/prometheus/prometheus.yml` is invalid. The build log shows the line. |
 | `prometheus` is `unhealthy` | `make logs s=prometheus`. One common cause is a full disk: the retention limits keep the volume under 512 MB, but the host's `/var` (or Docker's data root) must have that much free. |
 | `service "db-roles" didn't complete successfully` | `make logs s=db-roles`. `POSTGRES_EXPORTER_PASSWORD is empty or unset` means `.env` lacks it: run `make env`. `permission denied` on `/roles.sql` means the file is not readable by others in your checkout (`chmod 644 infra/postgres/roles.sql`). |
@@ -275,7 +306,8 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 ## 10. Security notes
 
 - Only nginx publishes ports, bound to `127.0.0.1` by default (`BIND_ADDRESS`). Set `0.0.0.0` only for tests from other machines: it exposes the app to your network.
-- Prometheus's UI and API have **no authentication**: anyone who reaches port 9090 can read every metric. That is why it is only on `backend` and publishes no port. Its human-facing access will be Grafana, behind nginx and a login (#18).
+- Prometheus's UI and API have **no authentication**: anyone who reaches port 9090 can read every metric. That is why it is only on `backend` and publishes no port. Its only human-facing access is Grafana, behind nginx and a login.
+- Grafana: login required (sign-up and anonymous access off), session cookie `Secure` + `HttpOnly` + `SameSite=Strict`, version hidden from anonymous visitors, public dashboards and external snapshots off (both would publish data without a login), Grafana's own `/metrics` off and also blocked at nginx. It is only on `backend`, so it cannot reach the internet: no plugin downloads, no telemetry. `GRAFANA_SECRET_KEY` replaces Grafana's built-in default key, which is public.
 - postgres-exporter connects as `juno_exporter`, never as the owner user: `pg_monitor` reads the statistics views but no application table, and cannot write (checked by the smoke test). `CONNECTION LIMIT 3` keeps it from using up the database's connections. `sslmode=disable` is acceptable only because the connection never leaves the internal network.
 - `web` and `realtime` run as the unprivileged `node` user with all Linux capabilities dropped and `no-new-privileges`. Application files in the images are owned by root (read-only for the app).
 - `nginx` and `postgres` have `no-new-privileges` but keep their default capabilities: their entrypoints need `CHOWN`, `SETUID` and `SETGID` to drop privileges. Dropping the rest with an explicit `cap_add` is a follow-up that needs testing.
