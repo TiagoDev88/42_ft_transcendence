@@ -38,11 +38,11 @@ export async function AuthPosters() {
           title={movie.title}
           posterPath={movie.posterPath}
           size="w185"
-          sizes="(min-width: 768px) 150px, 100px"
           showTitle={false}
-          // The whole wall is on the first screen, and one of these posters is
-          // the largest image of the page (LCP): load them all now.
-          eager
+          // The wall is tilted and moved up, so the top edge cuts the first
+          // row: it loads as usual. The rows below are on screen and one of
+          // them holds the largest image of the page (LCP), so they load now.
+          eager={i >= COLUMNS}
           className={cn("shadow-poster", stagger(i))}
         />
       ))}
