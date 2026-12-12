@@ -1,6 +1,6 @@
 # JUNO logo
 
-The mark is **Juno**, a seal-point Siamese cat drawn in cartoon style: round cream face, dark brown ears, brown mask, big blue eyes with highlights, "w" mouth and whiskers, head slightly tilted. The previous flat version is kept in `v1-flat/`. She sits in an amber circle (`accent` `#D39B5B`), the same way the logo sits in the sidebar of the Overview design. The wordmark is **Fraunces SemiBold**, the display font of the design system, converted to paths (the SVGs work without the font installed).
+The mark is **Juno**, a seal-point Siamese cat drawn in cartoon style: round cream face, dark brown ears, brown mask, big blue eyes with highlights, "w" mouth and whiskers, head slightly tilted. The previous flat version is kept in `v1-flat/`. In the app logo (`juno-logo-dark.svg`) the head stands alone, 1.3 times larger, with no background, and her ears use the mask brown so they show on the dark background. The mark, the light logo and the favicon keep the amber circle (`#D39B5B`): a browser tab needs a background. The wordmark is **Fraunces SemiBold**, the display font of the design system, converted to paths (the SVGs work without the font installed).
 
 ![preview](preview.png)
 
@@ -19,14 +19,14 @@ The mark is **Juno**, a seal-point Siamese cat drawn in cartoon style: round cre
 
 | Part | Colour |
 |---|---|
-| Circle | `#D39B5B` (accent) |
+| Circle (mark, light logo, favicon only) | `#D39B5B` |
 | Face | `#F3E9D8` |
-| Ears | `#3B2A20` |
+| Ears | `#3B2A20` · `#6B4A38` in `juno-logo-dark.svg` |
 | Mask | `#6B4A38` |
 | Outline, nose, mouth, whiskers | `#24180F` |
 | Inner ears | `#8A6650` |
-| Eyes | `#8EC3EE` (the only blue in JUNO: keep it for the logo) |
-| Wordmark | `#F5F5F5` on dark · `#0B0B0C` on light |
+| Eyes | `#8EC3EE` · `#5A9FD9` (the app accent) in `juno-logo-dark.svg` |
+| Wordmark | `#5A9FD9` (the app accent) in `juno-logo-dark.svg` · `#0B0B0C` on light |
 
 ## In the code
 

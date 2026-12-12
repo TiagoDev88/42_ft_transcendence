@@ -15,7 +15,7 @@ All components live in `src/components/ui/` (design system) or `src/components/f
 
 | # | Component | Variants / props | Used in | In design? | Sprint |
 |---|---|---|---|---|---|
-| 1 | **Button** | `primary` (amber), `outline`, `ghost`, `danger` · `sm` `md` `lg` · `loading`, `disabled`, icon left | Everywhere ("Add movie", "Mark as watched", forms) | ✅ | 1 |
+| 1 | **Button** | `primary` (accent), `outline`, `ghost`, `danger` · `sm` `md` `lg` · `loading`, `disabled`, icon left | Everywhere ("Add movie", "Mark as watched", forms) | ✅ | 1 |
 | 2 | **IconButton** | `ghost`, `outline` · `sm` `md` · required `aria-label` | Bell, menu, close, more | ✅ | 1 |
 | 3 | **Input** | `text`, `email`, `password` · error state · with Label + error message | Forms (Log in, Settings: username "already taken") | ✅ | 1 |
 | 4 | **SearchInput** | Search icon, shortcut hint, clear button | Top bar, Discover, lists | ✅ | 1 |
@@ -44,7 +44,7 @@ All components live in `src/components/ui/` (design system) or `src/components/f
 |---|---|---|---|---|---|
 | 23 | **MovieCard** | Card, StatusBadge, StarRating | Overview rows, lists, Discover | ✅ | 2 |
 | 24 | **ActivityItem** | Avatar, text, relative time | Activity page, Overview panel, profile | ✅ | 3 |
-| 25 | **ChatBubble** | `mine` (amber), `theirs` · typing indicator | Chat | ✅ | 3 |
+| 25 | **ChatBubble** | `mine` (accent), `theirs` · typing indicator | Chat | ✅ | 3 |
 | 26 | **SidebarNavItem** | icon, label, count Badge, active state | Sidebar | ✅ | 1 |
 
 Layout components (`components/layout/`, not counted): Sidebar, TopBar, Footer, PageContainer, MobileDrawer.

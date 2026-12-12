@@ -53,10 +53,10 @@ Contrast follows WCAG 2.1 AA: **4.5:1** for normal text, **3:1** for large text 
 ### Accent
 | Token | Value | Use |
 |---|---|---|
-| `accent` | `#D39B5B` | Primary buttons, eyebrow, links, active tab underline, focus ring (8.1:1 on bg) |
-| `accent-hover` | `#DDAA6E` | Hover of links and primary buttons |
-| `accent-fg` | `#0B0B0C` | Text and icons on amber (8.1:1) |
-| `accent-muted` | `#2C2117` | Amber-tinted backgrounds: Watching badge, count chips, active filter |
+| `accent` | `#5A9FD9` | Primary buttons, eyebrow, links, active tab underline, focus ring (6.9:1 on bg). A shade darker than the eyes of the logo (`#8EC3EE`), so it does not look like the white text |
+| `accent-hover` | `#74B0E3` | Hover of links and primary buttons |
+| `accent-fg` | `#0B0B0C` | Text and icons on blue (6.9:1) |
+| `accent-muted` | `#15212B` | Blue-tinted backgrounds: Watching badge, count chips, active filter (5.8:1 with `accent`) |
 
 ### Feedback
 | Token | Value | Use |
@@ -123,7 +123,7 @@ On mobile, `text-5xl` → 40 px and `text-4xl` → 32 px.
 | `leading-relaxed` | 1.6 | Synopsis, bio, Privacy Policy, Terms |
 | `tracking-eyebrow` | 0.12em | Eyebrow and label-overline |
 
-**Eyebrow** (`eyebrow` utility): 12 px, uppercase, 0.12em, amber, 600, above a serif section title.
+**Eyebrow** (`eyebrow` utility): 12 px, uppercase, 0.12em, accent blue, 600, above a serif section title.
 **Label overline** (`label-overline` utility; not `overline`, which is a built-in Tailwind class): 11 px, uppercase, 0.12em, `text-subtle`, 600, sidebar group labels.
 
 ---
@@ -177,7 +177,7 @@ Tailwind's 4 px scale. Most used in the design: gaps of 2, 4, 6, 8, 10, 12, 16, 
 Breakpoints: Tailwind defaults. Tested at **375**, **768** and **1280** px.
 
 ### Focus
-Every interactive element: 2 px amber outline, 2 px offset, on `:focus-visible`.
+Every interactive element: 2 px accent outline, 2 px offset, on `:focus-visible`.
 
 ---
 
