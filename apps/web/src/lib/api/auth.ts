@@ -4,6 +4,8 @@ import {
   type SignUpInput,
 } from "@juno/shared";
 
+import { authHref } from "@/components/features/auth-switch";
+
 // Log in, sign up and log out, as the screens need them. Errors use the team
 // format (auth D-2): one message per field, "_" for errors with no field.
 // The routes are Tiago's (#175, #177); docs/auth/protecting_routes.md (#178).
@@ -57,7 +59,7 @@ export function signOut(): Promise<AuthResult> {
 // answers { url } with the 42 login page; the page then sends the browser there.
 // 42 comes back to GET /api/auth/callback/intra42, which logs the user in (and
 // creates the account the first time) and goes to `next`. Errors in the
-// callback end on /login?error=<code> (onAPIError in lib/auth.ts).
+// callback end on /login?error=<code>, with `next` kept.
 // `next` is already checked by safeNextPath: a path of our own site.
 export async function startSignInWith42(
   next: string,
@@ -70,7 +72,9 @@ export async function startSignInWith42(
         provider: "intra42",
         callbackURL: next,
         newUserCallbackURL: next,
-        errorCallbackURL: "/login",
+        // Back on /login with ?error=<code>, keeping `next`: Better Auth adds
+        // the error to the query string that is already there.
+        errorCallbackURL: authHref("/login", next),
         disableRedirect: true,
       }),
     });
