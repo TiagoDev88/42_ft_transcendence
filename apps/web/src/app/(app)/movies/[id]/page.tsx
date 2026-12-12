@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 
+import { Card } from "@/components/ui/card";
 import { MovieActions } from "@/components/features/movie-actions";
 import { MoviePoster } from "@/components/features/movie-poster";
 import { getMovie, parseTmdbId } from "@/lib/api/movies";
@@ -73,9 +74,9 @@ export default async function MoviePage({ params }: PageProps<"/movies/[id]">) {
       <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_18rem] md:gap-10 md:px-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         {/* First on phones, so my list and my rating are right under the title. */}
         <aside aria-label="My list and rating" className="flex flex-col gap-6 md:order-last">
-          <div className="rounded-lg border border-border bg-surface p-4 md:p-5">
+          <Card padding="lg">
             <MovieActions movie={movie} />
-          </div>
+          </Card>
           <Ratings movie={movie} />
         </aside>
 

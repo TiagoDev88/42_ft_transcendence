@@ -10,6 +10,7 @@ import { MarkWatchedButton } from "@/components/features/mark-watched-button";
 import { MovieCard } from "@/components/features/movie-card";
 import { MoviePoster } from "@/components/features/movie-poster";
 import { buttonVariants } from "@/components/ui/button";
+import { Panel } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -24,8 +25,6 @@ import { backdropUrl, formatRuntime, releaseYear } from "@/lib/tmdb";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Overview · JUNO" };
-
-const panel = "flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 md:p-5";
 
 // The last movie added to Watching, with "Mark as watched" (design M-Overview).
 async function Hero({ movie }: { movie: ListItem }) {
@@ -153,20 +152,20 @@ export default async function Home() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             {/* The last 5, live (#100); the rest on /activity. */}
-            <section aria-labelledby="activity-title" className={panel}>
-              <div className="flex items-center justify-between gap-4">
-                <h2 id="activity-title" className="text-xl">
-                  Friends&apos; activity
-                </h2>
-                {friendIds.length > 0 && (
+            <Panel
+              titleId="activity-title"
+              title="Friends' activity"
+              action={
+                friendIds.length > 0 && (
                   <Link
                     href="/activity"
-                    className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent hover:underline md:min-h-0"
+                    className="inline-flex min-h-11 items-center gap-1 font-medium text-accent hover:underline md:min-h-0"
                   >
                     View all <span aria-hidden="true">→</span>
                   </Link>
-                )}
-              </div>
+                )
+              }
+            >
               {friendIds.length === 0 ? (
                 <div className="flex flex-col items-start gap-3">
                   <p className="text-sm text-text-muted">No activity yet. Add friends to see what they watch.</p>
@@ -182,12 +181,9 @@ export default async function Home() {
                   empty={<p className="text-sm text-text-muted">Nothing new from your friends yet.</p>}
                 />
               )}
-            </section>
+            </Panel>
 
-            <section aria-labelledby="ratings-title" className={panel}>
-              <h2 id="ratings-title" className="text-xl">
-                Recent ratings
-              </h2>
+            <Panel titleId="ratings-title" title="Recent ratings">
               {averageRating === null ? (
                 <p className="text-sm text-text-muted">Rate a movie you watched and it shows up here.</p>
               ) : (
@@ -228,7 +224,7 @@ export default async function Home() {
                   </ul>
                 </>
               )}
-            </section>
+            </Panel>
           </div>
 
           {lists.to_be_watched.length > 0 && (

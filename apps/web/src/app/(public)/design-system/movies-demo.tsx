@@ -13,17 +13,7 @@ import { StarRating } from "@/components/ui/star-rating";
 import { mockListItems } from "@/mocks/movies";
 import type { RatingValue } from "@juno/shared";
 
-function Demo({ title, rule, children }: { title: string; rule: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-xl">{title}</h3>
-        <p className="text-sm leading-snug text-text-muted">{rule}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
+import { DemoBlock } from "./demo-block";
 
 // The list and the rating of one movie together, as on the movie page (#90).
 function TrackingDemo() {
@@ -63,7 +53,7 @@ export function MoviesDemo() {
   return (
     <ListActionsContext value={demoActions}>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Demo
+        <DemoBlock
           title="MovieCard · poster"
           rule="Grids and rows of posters. Change the list from the card; the change shows at once and goes back if it fails. The last movie always fails on save."
         >
@@ -74,9 +64,9 @@ export function MoviesDemo() {
               </li>
             ))}
           </ul>
-        </Demo>
+        </DemoBlock>
 
-        <Demo
+        <DemoBlock
           title="MovieCard · row"
           rule="Compact list on phones: small poster, title, year and my rating, and the list."
         >
@@ -87,9 +77,9 @@ export function MoviesDemo() {
               </li>
             ))}
           </ul>
-        </Demo>
+        </DemoBlock>
 
-        <Demo
+        <DemoBlock
           title="StarRating"
           rule="Whole stars, 1 to 5. Click or use the arrow keys; Remove rating clears it. Read-only next to a movie, with the number for screen readers."
         >
@@ -105,14 +95,14 @@ export function MoviesDemo() {
             <StarRating label="Read only" value={4} size="sm" />
             <StarRating label="Read only, not rated" value={null} size="sm" />
           </div>
-        </Demo>
+        </DemoBlock>
 
-        <Demo
+        <DemoBlock
           title="List and rating together"
           rule="Only a watched movie can be rated. Moving a rated movie to To be watched, or removing it, asks first: the rating goes too."
         >
           <TrackingDemo />
-        </Demo>
+        </DemoBlock>
       </div>
     </ListActionsContext>
   );
