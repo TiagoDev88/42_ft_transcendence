@@ -2,7 +2,7 @@ import type { ChatConversation } from "@juno/shared";
 import { MessagesSquare } from "lucide-react";
 import Link from "next/link";
 
-import { Avatar } from "@/components/ui/avatar";
+import { PresenceAvatar } from "@/components/features/presence";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -49,7 +49,7 @@ export function ConversationList({ conversations, meId, activeId }: Conversation
                 friend.id === activeId && "bg-surface-raised",
               )}
             >
-              <Avatar name={friend.name} src={friend.image} size="md" />
+              <PresenceAvatar userId={friend.id} name={friend.name} src={friend.image} size="md" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="truncate font-medium">{friend.name}</span>

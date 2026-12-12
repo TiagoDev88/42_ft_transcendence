@@ -1,18 +1,11 @@
+import "server-only";
 import type { CatalogSort, Genre, MovieSummary, Paginated } from "@juno/shared";
 
-import { mockCatalog, mockGenres } from "@/mocks/catalog";
-import { MOCK_DELAY_MS } from "@/mocks/movies";
+import { getInternal, type InternalResult } from "@/lib/api/internal-api";
 
-// The TMDB catalog, as in docs/api/web_routes.md (#161).
-//
-// TODO(#158): call the route handlers instead of the mocks:
-//   GET /api/catalog/search?q=&page=                              searchMovies
-//   GET /api/catalog/explore?genre=&year=&minRating=&sort=&page=  exploreMovies
-//   GET /api/catalog/genres                                       getGenres
-
-export const CATALOG_PAGE_SIZE = 20;
-// TMDB refuses page 501 (#161, Pagination).
-export const CATALOG_MAX_PAGE = 500;
+// The TMDB catalog for Discover and the Overview (#95), from the routes of
+// #217 (docs/api/web_routes.md "Catalog"), with my list and my rating on each
+// card. Through HTTP, not the services: see internal-api.ts.
 
 export type ExploreFilters = {
   genre: number | null;
@@ -22,43 +15,33 @@ export type ExploreFilters = {
   sort: CatalogSort;
 };
 
-const wait = () => new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
+// A page of movies, or an empty page and the reason (TMDB down, too many
+// requests, unknown genre) for the page to show instead of the results.
+export type CatalogPage = Paginated<MovieSummary> & { error: string | null };
 
-function paginate(all: MovieSummary[], page: number): Paginated<MovieSummary> {
-  const start = (page - 1) * CATALOG_PAGE_SIZE;
-  return {
-    page,
-    totalPages: Math.min(CATALOG_MAX_PAGE, Math.ceil(all.length / CATALOG_PAGE_SIZE)),
-    totalResults: all.length,
-    results: all.slice(start, start + CATALOG_PAGE_SIZE),
-  };
+function toPage(result: InternalResult<Paginated<MovieSummary>>, page: number): CatalogPage {
+  if (result.ok) return { ...result.data, error: null };
+  return { page, totalPages: 0, totalResults: 0, results: [], error: result.message };
 }
 
+// TMDB's 19 movie genres. An empty list when TMDB is down: the filters and
+// the genre names hide, the rest of the page works.
 export async function getGenres(): Promise<Genre[]> {
-  return mockGenres;
+  const result = await getInternal<Genre[]>("/api/catalog/genres");
+  return result.ok ? result.data : [];
 }
 
 // Search by title. TMDB orders by relevance and takes no filters or sorting.
-export async function searchMovies(q: string, page: number): Promise<Paginated<MovieSummary>> {
-  await wait();
-  const words = q.toLowerCase();
-  return paginate(
-    mockCatalog.filter((m) => m.title.toLowerCase().includes(words)),
-    page,
-  );
+export async function searchMovies(q: string, page: number): Promise<CatalogPage> {
+  const query = new URLSearchParams({ q, page: String(page) });
+  return toPage(await getInternal(`/api/catalog/search?${query}`), page);
 }
 
 // Browse with filters and sorting (the Advanced search module).
-export async function exploreMovies(filters: ExploreFilters, page: number): Promise<Paginated<MovieSummary>> {
-  await wait();
-  const year = (m: MovieSummary) => Number(m.releaseDate?.slice(0, 4));
-  const found = mockCatalog.filter(
-    (m) =>
-      (filters.genre === null || m.genreIds.includes(filters.genre)) &&
-      (filters.year === null || year(m) === filters.year) &&
-      (filters.minRating === null || (m.voteAverage ?? 0) >= filters.minRating),
-  );
-  if (filters.sort === "top") found.sort((a, b) => (b.voteAverage ?? 0) - (a.voteAverage ?? 0));
-  if (filters.sort === "recent") found.sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""));
-  return paginate(found, page);
+export async function exploreMovies(filters: ExploreFilters, page: number): Promise<CatalogPage> {
+  const query = new URLSearchParams({ sort: filters.sort, page: String(page) });
+  if (filters.genre !== null) query.set("genre", String(filters.genre));
+  if (filters.year !== null) query.set("year", String(filters.year));
+  if (filters.minRating !== null) query.set("minRating", String(filters.minRating));
+  return toPage(await getInternal(`/api/catalog/explore?${query}`), page);
 }
