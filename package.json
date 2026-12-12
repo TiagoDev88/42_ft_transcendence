@@ -11,6 +11,9 @@
     "node": ">=26",
     "npm": ">=10"
   },
+  "scarfSettings": {
+    "enabled": false
+  },
   "scripts": {
     "build": "npm run build -w @juno/shared && npm run build -w @juno/realtime -w @juno/web",
     "lint": "npm run lint --workspaces --if-present",
