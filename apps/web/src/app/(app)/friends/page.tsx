@@ -10,7 +10,7 @@ import {
   RemoveFriendButton,
   RequestButtons,
 } from "@/components/features/friend-buttons";
-import { Avatar } from "@/components/ui/avatar";
+import { PresenceAvatar } from "@/components/features/presence";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { iconButtonVariants } from "@/components/ui/icon-button";
@@ -26,7 +26,7 @@ const since = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", ti
 function Person({ user, meta }: { user: FriendProfile; meta?: string }) {
   return (
     <Link href={`/users/${user.username}`} className="flex min-w-0 flex-1 items-center gap-3 text-text hover:text-text">
-      <Avatar name={user.name} src={user.image} size="md" />
+      <PresenceAvatar userId={user.id} name={user.name} src={user.image} size="md" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate font-medium">{user.name}</span>
         <span className="truncate text-xs text-text-subtle">
@@ -52,8 +52,8 @@ function Section({ title, count, children }: { title: string; count: number; chi
 
 // Friends (#102, screens.md): requests I received (Accept / Decline), requests
 // I sent (Cancel), my friends (Message, Remove), and add a friend by username.
-// Real data: the friends routes of #176. Online dots and live updates come
-// with the socket (#99).
+// Real data: the friends routes of #176. Online dots and live updates: the
+// socket (#99).
 export default async function FriendsPage() {
   // Every private page checks the session itself (docs/auth/protecting_routes.md).
   const me = await requirePageUser();

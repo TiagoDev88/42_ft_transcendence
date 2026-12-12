@@ -32,12 +32,13 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   return { id, username: username ?? name, name, image: image ?? null };
 });
 
-// Friend requests (#176) and unread messages (#183) are real; the list
-// counts still come from the lists mock (#158).
+// List counts (#206), friend requests (#176) and unread messages (#183).
+const noLists: Record<ListStatus, number> = { watching: 0, to_be_watched: 0, watched: 0, dropped: 0 };
+
 export async function getSidebarCounts(): Promise<SidebarCounts> {
   const user = await getSessionUser();
   const [lists, friends, conversations] = await Promise.all([
-    getListCounts(),
+    user ? getListCounts(user.id) : noLists,
     user ? listFriends(user.id) : null,
     user ? listConversations(user.id) : [],
   ]);

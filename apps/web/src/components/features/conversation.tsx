@@ -14,11 +14,12 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { Avatar } from "@/components/ui/avatar";
+import { PresenceAvatar } from "@/components/features/presence";
 import { Button } from "@/components/ui/button";
 import { iconButtonVariants } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
-import { loadOlderMessages, markConversationRead, sendChatMessage } from "@/lib/api/chat-actions";
+import { loadNewMessages, loadOlderMessages, markConversationRead, sendChatMessage } from "@/lib/api/chat-actions";
+import { useSocketEvent } from "@/lib/realtime/socket-provider";
 import { cn } from "@/lib/utils";
 
 export const MESSAGE_MAX = 500;
@@ -48,8 +49,16 @@ function useHydrated(): boolean {
   );
 }
 
-// One conversation (#103). Messages are text, never HTML (React escapes them).
-// TODO(#99): add the friend's new messages live from the chat:message event.
+// The same message can come from the HTTP response, the chat:message event and
+// the catch-up: keep one of each id, in the order they were saved.
+function merge(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
+  const byId = new Map(current.map((m) => [m.id, m]));
+  for (const m of incoming) byId.set(m.id, m);
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+// One conversation (#103), live with the socket (#99). Messages are text,
+// never HTML (React escapes them).
 export function Conversation({ meId, friend, initial, initialCursor, canMessage }: ConversationProps) {
   const router = useRouter();
   const toast = useToast();
@@ -69,6 +78,34 @@ export function Conversation({ meId, friend, initial, initialCursor, canMessage 
     void markConversationRead(friend.id).then((r) => r.ok && router.refresh());
   }, [friend.id, router]);
 
+  // Adds messages of this conversation; the friend's ones are read right away.
+  function receive(incoming: ChatMessage[]) {
+    const ours = incoming.filter(
+      (m) =>
+        (m.senderId === friend.id && m.receiverId === meId) || (m.senderId === meId && m.receiverId === friend.id),
+    );
+    if (ours.length === 0) return;
+    setMessages((current) => merge(current, ours));
+    if (ours.some((m) => m.senderId === friend.id)) {
+      void markConversationRead(friend.id).then((r) => r.ok && router.refresh());
+    }
+  }
+
+  // Live: the friend's messages, and mine sent from another tab.
+  useSocketEvent("chat:message", (message) => receive([message]));
+
+  // After a reconnection, what was sent while we were away (catch-up). `since`
+  // includes the last message we have, so merge() drops the repeat.
+  useSocketEvent("connect", async () => {
+    const since = messages.at(-1)?.createdAt ?? new Date(0).toISOString();
+    let page = await loadNewMessages(friend.id, since);
+    while (page.ok) {
+      receive(page.data.messages);
+      if (!page.data.hasMore || page.data.nextCursor === null) break;
+      page = await loadNewMessages(friend.id, since, page.data.nextCursor);
+    }
+  });
+
   // New messages at the bottom stay in view; older ones loaded on top do not jump.
   useLayoutEffect(() => {
     const el = log.current;
@@ -85,7 +122,7 @@ export function Conversation({ meId, friend, initial, initialCursor, canMessage 
     stickToBottom.current = false;
     const el = log.current;
     const fromBottom = el ? el.scrollHeight - el.scrollTop : 0;
-    setMessages((m) => [...result.data.messages, ...m]);
+    setMessages((m) => merge(m, result.data.messages));
     setCursor(result.data.hasMore ? result.data.nextCursor : null);
     requestAnimationFrame(() => {
       if (el) el.scrollTop = el.scrollHeight - fromBottom;
@@ -104,7 +141,7 @@ export function Conversation({ meId, friend, initial, initialCursor, canMessage 
       return;
     }
     setDraft("");
-    setMessages((m) => [...m, result.data]);
+    setMessages((m) => merge(m, [result.data]));
     // The list on the left shows the new last message.
     router.refresh();
   }
@@ -138,7 +175,7 @@ export function Conversation({ meId, friend, initial, initialCursor, canMessage 
           href={`/users/${friend.username}`}
           className="flex min-w-0 items-center gap-2.5 text-text hover:text-text"
         >
-          <Avatar name={friend.name} src={friend.image} size="sm" />
+          <PresenceAvatar userId={friend.id} name={friend.name} src={friend.image} size="sm" />
           <span className="flex min-w-0 flex-col">
             <span className="truncate font-medium">{friend.name}</span>
             <span className="truncate text-xs text-text-subtle">@{friend.username}</span>

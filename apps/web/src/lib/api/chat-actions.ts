@@ -36,6 +36,14 @@ export function loadOlderMessages(friendId: string, cursor: number) {
   return call<ChatHistoryPage>(`/api/messages?${query}`);
 }
 
+// Messages from `since` on (createdAt, inclusive), oldest first: the catch-up
+// after a reconnection (#99). `cursor` continues a page that had more.
+export function loadNewMessages(friendId: string, since: string, cursor?: number) {
+  const query = new URLSearchParams({ friendId, since, limit: "50" });
+  if (cursor !== undefined) query.set("cursor", String(cursor));
+  return call<ChatHistoryPage>(`/api/messages?${query}`);
+}
+
 // Marks the friend's messages to me as read (204). Idempotent.
 export function markConversationRead(friendId: string) {
   return call<null>(`/api/messages/conversations/${friendId}/read`, { method: "POST" });

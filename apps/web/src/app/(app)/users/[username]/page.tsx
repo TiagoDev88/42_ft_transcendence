@@ -114,6 +114,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
         image={profile.image}
         bio={profile.bio}
         createdAt={profile.createdAt}
+        presenceUserId={profile.isMe ? undefined : profile.id}
         // Mine: Edit profile. Another user's: the friend buttons (#101).
         actions={
           profile.isMe ? (

@@ -1,6 +1,4 @@
-import type { CatalogSort } from "@juno/shared";
-
-import { CATALOG_MAX_PAGE } from "@/lib/api/catalog";
+import { CATALOG_MAX_PAGE, type CatalogSort } from "@juno/shared";
 
 // Everything Discover shows is in its URL (#95, screens.md):
 // /discover?q=dune&page=2, or /discover?genre=18&year=2021&minRating=7&sort=top.
