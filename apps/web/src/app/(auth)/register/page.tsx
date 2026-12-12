@@ -2,7 +2,7 @@ import { safeNextPath } from "@juno/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { AuthHeading, AuthSwitch, authHref } from "@/components/features/auth-switch";
+import { AuthHeading, authHref } from "@/components/features/auth-switch";
 import { RegisterForm } from "@/components/features/register-form";
 import { SignInWith42 } from "@/components/features/sign-in-with-42";
 import { redirectIfLoggedIn } from "@/lib/api/require-user";
@@ -20,7 +20,6 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
   return (
     <>
       <AuthHeading title="Create your account" text="It takes less than a minute." />
-      <AuthSwitch current="register" next={next} />
       <RegisterForm next={next} />
       {intra42Enabled && <SignInWith42 next={next} signUp />}
       <p className="text-center text-sm text-text-muted">

@@ -2,7 +2,7 @@ import { safeNextPath } from "@juno/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { AuthHeading, AuthSwitch, authHref } from "@/components/features/auth-switch";
+import { AuthHeading, authHref } from "@/components/features/auth-switch";
 import { LoginForm } from "@/components/features/login-form";
 import { SignInWith42 } from "@/components/features/sign-in-with-42";
 import { redirectIfLoggedIn } from "@/lib/api/require-user";
@@ -31,7 +31,6 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <>
       <AuthHeading title="Welcome back" text="Log in to pick up where you left off." />
-      <AuthSwitch current="login" next={next} />
       {oauthError && (
         <p role="alert" className="rounded-md border border-danger-muted bg-danger-muted px-3 py-2.5 text-sm text-text">
           {oauthError}
