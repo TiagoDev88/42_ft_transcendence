@@ -18,6 +18,8 @@ export type ToastInput = {
 type ToastItem = ToastInput & { id: number; variant: ToastVariant };
 
 const AUTO_CLOSE_MS = 5000;
+// Errors stay longer: they usually say what to do next.
+const ERROR_CLOSE_MS = 8000;
 
 const looks: Record<ToastVariant, { icon: LucideIcon; iconClass: string }> = {
   success: { icon: CircleCheck, iconClass: "bg-success-muted text-success" },
@@ -39,11 +41,12 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) =
   const { icon: Icon, iconClass } = looks[item.variant];
   const [paused, setPaused] = useState(false);
 
-  // Success and info close on their own; errors stay until dismissed.
-  // The timer stops while the pointer or the focus is on the toast.
+  // Every toast closes on its own: errors after 8 s, the others after 5 s.
+  // The timer stops while the pointer or the focus is on the toast, so it
+  // can still be read or closed with the button.
   useEffect(() => {
-    if (item.variant === "error" || paused) return;
-    const timer = setTimeout(() => onDismiss(item.id), AUTO_CLOSE_MS);
+    if (paused) return;
+    const timer = setTimeout(() => onDismiss(item.id), item.variant === "error" ? ERROR_CLOSE_MS : AUTO_CLOSE_MS);
     return () => clearTimeout(timer);
   }, [item.id, item.variant, paused, onDismiss]);
 

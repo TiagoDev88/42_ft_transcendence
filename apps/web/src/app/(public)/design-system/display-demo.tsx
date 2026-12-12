@@ -123,7 +123,7 @@ export function DisplayDemo() {
         </div>
       </DemoBlock>
 
-      <DemoBlock title="Toast" rule="After an action. Success and info close after 5 s; errors stay until dismissed.">
+      <DemoBlock title="Toast" rule="After an action. Success and info close after 5 s, errors after 8 s; hovering or focusing one pauses it.">
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
