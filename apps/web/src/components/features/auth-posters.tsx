@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+
 import { MoviePoster } from "@/components/features/movie-poster";
 import { cachedDiscoverMovies } from "@/lib/tmdb-api/cached";
 import { cn } from "@/lib/utils";
@@ -11,6 +13,10 @@ const COLUMNS = 7;
 // the banner cuts it (overflow-hidden on the section). Cached by
 // cachedDiscoverMovies. Decorative (aria-hidden): nothing here is needed to log in.
 export async function AuthPosters() {
+  // Render at request time, never into the static shell at `next build`: the
+  // TMDB token only exists at runtime (compose), so a build-time render would
+  // ship the empty tiles. The TMDB answer is still cached (cachedDiscoverMovies).
+  await connection();
   let posters: { id: number; title: string; posterPath: string }[] = [];
   try {
     const page = await cachedDiscoverMovies({ genre: null, year: null, minRating: null, sort: "top" }, 1);
