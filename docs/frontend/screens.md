@@ -3,7 +3,7 @@
 > Issue: #53 · Owner: Bruna · Status: **Proposed**
 > What each screen shows, where its data comes from, and its states. This is the functional spec the frontend issues point to.
 
-Base design: the **Overview** screen (dark theme, amber accent, serif headings). Every other screen reuses its layout and components.
+Base design: the **Overview** screen (dark theme, blue accent, serif headings). Every other screen reuses its layout and components.
 
 **Design file:** [JUNO — movie tracking](https://claude.ai/artifact/7hVfzoGihMgjGDRnPe3tgA) (10 screens: Overview, Discover, Movie, My lists, Activity, Friends, Messages, Profile, Settings, Log in / Sign up).
 Not in the design yet: my own profile (same layout as another user's, with "Edit profile" instead of the friend buttons), mobile layouts, Privacy Policy and Terms pages.

@@ -30,11 +30,11 @@
   --color-icon-off: #6b6863;        /* NEW: empty star outline, offline dot. >= 3:1 on every surface
                                        (the design used #4A4845 = 2.2:1, below WCAG 1.4.11) */
 
-  /* ── Accent (amber) ── */
-  --color-accent: #d39b5b;          /* primary buttons, eyebrows, links, active tab, focus ring: 8.1:1 */
-  --color-accent-hover: #ddaa6e;
-  --color-accent-fg: #0b0b0c;       /* text and icons on amber */
-  --color-accent-muted: #2c2117;    /* amber-tinted background: Watching badge, count chips, active filter */
+  /* ── Accent (blue, a shade darker than the eyes of the logo, so it does not look like the white text) ── */
+  --color-accent: #5a9fd9;          /* primary buttons, eyebrows, links, active tab, focus ring: 6.9:1 */
+  --color-accent-hover: #74b0e3;
+  --color-accent-fg: #0b0b0c;       /* text and icons on blue: 6.9:1 */
+  --color-accent-muted: #15212b;    /* blue-tinted background: Watching badge, count chips, active filter: 5.8:1 */
 
   /* ── Feedback ── */
   --color-success: #7fa887;         /* Watched, online dot, success toast: 6.0:1 on success-muted */
@@ -121,7 +121,7 @@
   --poster-min: 170px;  /* grid: repeat(auto-fill, minmax(var(--poster-min), 1fr)) */
 }
 
-/* Eyebrow: small uppercase amber label above a serif section title ("MY LISTS", "IN MOTION") */
+/* Eyebrow: small uppercase accent label above a serif section title ("MY LISTS", "IN MOTION") */
 @utility eyebrow {
   font-family: var(--font-sans);
   font-size: var(--text-xs);
