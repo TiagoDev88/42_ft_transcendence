@@ -2,7 +2,7 @@
 
 import { FORM_ERROR_KEY } from "@juno/shared";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -15,6 +15,16 @@ import { startSignInWith42 } from "@/lib/api/auth";
 export function SignInWith42({ next }: { next: string }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+
+  // Back from the 42 page: the browser can restore this page as it was (the
+  // back/forward cache), with the button still busy. Make it usable again.
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) setBusy(false);
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   async function onClick() {
     setBusy(true);
