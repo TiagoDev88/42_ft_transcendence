@@ -52,6 +52,21 @@ Session lifetime: 7 days, renewed while the user keeps using the site. These are
 - OAuth (D-5) opens only the routes above. Google (#125), if it is done, adds `GET /callback/google`. `/link-social`, `/unlink-account` and `/list-accounts` stay closed: linking 42 goes through our `POST /api/me/link-42` (#128), which asks for the password first.
 - Test: `scripts/smoke/better-auth-routes.sh` calls every Better Auth path with GET and POST.
 
+*Limits on password guessing (2026-12-10, Gabriel's #227 review).* Our own routes call `auth.api.*`, which skips Better Auth's rate limit, so without a limit of our own a guesser could try passwords as fast as the server answers. `lib/api/password-rate-limit.ts` reuses the limiter of the Public API (D-3, in memory, fixed window of one minute):
+
+| Route | Limit | Counted per |
+|---|---|---|
+| `POST /api/login` | 5 tries per minute | Email in lower case (and trimmed), so `Ana@X.pt` and `ana@x.pt` share one counter |
+| `PUT /api/me/password` and `POST /api/me/link-42` | 5 tries per minute, both routes together | User: a stolen session cookie gets 5 guesses of the current password per minute, not 5 per route |
+
+- Every try counts, right or wrong, and it is counted **before** the password is checked. The check reads and raises the counter with no `await` in between, so requests sent at the same moment cannot all pass (#192 lesson).
+- Over the limit: **429** in the D-2 format, `{ "errors": { "_": "Too many requests: the limit is 5 per minute. Try again in N seconds." } }`, with `Retry-After`.
+- **Not per IP:** every client reaches `web` through nginx with the same IP, so a per-IP limit would be one limit for everybody. nginx adds a wide per-IP backstop in #196.
+- The login limit is the same for an email with no account, so it does not tell anyone which accounts exist.
+- **Known cost:** someone who knows a victim's email can keep that email at the limit (5 wrong tries every minute) and stop the victim from logging in with the password while they keep doing it. Sessions already open and "Sign in with 42" still work, and the lock ends one minute after the attacker stops. We accept it: the other choices need the client's real IP (not available, see above) or a "trusted device" cookie, which is a lot of work for a school project.
+- The counters live in memory (one `web` server) and a restart resets them.
+- Test: `scripts/smoke/password-rate-limit.sh` (in `make smoke-api`) and `apps/web/test/password-rate-limit.test.ts`.
+
 ---
 
 ## D-2 · Input validation: Zod, shared by frontend and backend
@@ -186,7 +201,7 @@ Security:
 
 Known consequence of decision B: someone who registers first with a 42 student's email blocks that student's 42 login (it always ends on `account_not_linked`). The student then registers with another email and links 42 from settings (#128): the 42 account is not linked to anyone, and explicit linking allows a different email. JUNO cannot give them back the email, because it does not verify emails.
 
-How a user links 42 (#128): logged in, from Edit profile, `POST /api/me/link-42` with `{ "currentPassword": "..." }` (contract: `docs/api/profile_routes.md`, "Link 42"), then the 42 login. The route checks the password first, because Better Auth's own `/link-social` only checks the session: with a stolen session cookie, someone could link their own 42 account and keep a way in after the victim changes the password (#227 review). It allows 5 tries per minute per user (`auth.api.*` skips Better Auth's rate limit), and the callbacks are fixed on the server. The user proved both accounts are theirs (the password and the 42 login), so for this explicit link:
+How a user links 42 (#128): logged in, from Edit profile, `POST /api/me/link-42` with `{ "currentPassword": "..." }` (contract: `docs/api/profile_routes.md`, "Link 42"), then the 42 login. The route checks the password first, because Better Auth's own `/link-social` only checks the session: with a stolen session cookie, someone could link their own 42 account and keep a way in after the victim changes the password (#227 review). It allows 5 tries per minute per user, counted together with Change password (D-1, "Limits on password guessing"), and the callbacks are fixed on the server. The user proved both accounts are theirs (the password and the 42 login), so for this explicit link:
 - `trustedProviders: ["intra42"]`: 42 does not say whether the email is verified, and Better Auth refuses to link an unverified email from an untrusted provider.
 - `allowDifferentEmails: true`: most users sign up with a personal email, not the 42 one.
 - Both apply only to explicit linking: implicit linking stays off.

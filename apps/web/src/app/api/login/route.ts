@@ -1,6 +1,7 @@
 import { signInSchema, toApiErrors } from "@juno/shared";
 import { isAPIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
+import { checkLoginLimit } from "@/lib/api/password-rate-limit";
 import { readJsonBody } from "@/lib/api/read-json-body";
 
 // Log in (#38): validates the body and creates the session through Better Auth.
@@ -15,6 +16,11 @@ export async function POST(request: Request) {
     return Response.json(toApiErrors(result.error), { status: 400 });
   }
   const { email, password } = result.data;
+
+  // 5 tries per minute per email (trim + lower case), counted before the
+  // password is checked. auth.api.* skips Better Auth's own rate limit.
+  const limited = checkLoginLimit(email);
+  if (limited) return limited;
 
   try {
     // Headers let Better Auth store the IP and user agent in the session.
