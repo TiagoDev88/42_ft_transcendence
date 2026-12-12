@@ -9,10 +9,21 @@
 
 global:
   # 15 s: fine enough for the demo dashboards, small enough for 7 days of
-  # data on a laptop. Alert rules (later PR) must use `for:` >= 1m.
+  # data on a laptop. Alert rules use `for:` >= 1m (rules/alerts.yml).
   scrape_interval: 15s
   scrape_timeout: 5s
   evaluation_interval: 15s
+
+# Alerting rules (#67), baked into the image and unit-tested at build time
+# (tests/alerts.test.yml).
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+# Prometheus evaluates the rules; Alertmanager groups and routes what fires.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
 
 scrape_configs:
   - job_name: prometheus
@@ -35,3 +46,10 @@ scrape_configs:
   - job_name: postgres
     static_configs:
       - targets: ["postgres-exporter:9187"]
+
+  # Alertmanager's own metrics (#67): if it is down, ServiceDown fires for
+  # it. That alert cannot reach Alertmanager, but it is still visible in
+  # Prometheus and in Grafana (Alerting -> Alert rules).
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]

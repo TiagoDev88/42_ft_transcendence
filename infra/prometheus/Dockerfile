@@ -10,7 +10,15 @@ FROM ${PROMETHEUS_IMAGE}
 # never edited through the UI, and no host file permissions to get right
 # (rootless Docker included). A change needs a rebuild, which `make` does.
 COPY prometheus.yml /etc/prometheus/prometheus.yml
+# Alerting rules (#67) and their unit tests. The tests are a few KB and stay
+# in the image, so the same command works inside a running container.
+COPY rules/ /etc/prometheus/rules/
+COPY tests/ /etc/prometheus/tests/
 
 # Fails the build on an invalid config, so a YAML mistake breaks `make` and
 # CI, not the evaluator's stack at runtime. Exec form: no shell needed.
+# `check config` also parses every file in rule_files.
 RUN ["/bin/promtool", "check", "config", "/etc/prometheus/prometheus.yml"]
+# Alert behaviour (#67): each rule fires when it should and only then. A rule
+# change without a matching test change fails here, in `make` and in CI.
+RUN ["/bin/promtool", "test", "rules", "/etc/prometheus/tests/alerts.test.yml"]

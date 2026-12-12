@@ -1,0 +1,36 @@
+# Alertmanager config (#67). Receives the alerts that Prometheus fires
+# (infra/prometheus/rules/alerts.yml), groups them and routes them.
+#
+# No external receiver on purpose: the demo must work without internet, and
+# the `backend` network has no route out. Firing alerts are visible in
+# Grafana (Alerting -> Alert list, datasource "Alertmanager").
+#
+# Adding one later (Discord, Slack, a webhook): Alertmanager does NOT expand
+# environment variables in this file, so never paste a URL or token here.
+# Use the *_file fields, with the secret in a file mounted at runtime and
+# git-ignored, and put the service on `edge` for outbound traffic:
+#   receivers:
+#     - name: default
+#       webhook_configs:
+#         - url_file: /run/secrets/alert_webhook_url
+
+route:
+  receiver: default
+  # One notification per alert and job: stopping realtime gives one group,
+  # not one per series.
+  group_by: [alertname, job]
+  # Short waits for the live demo. Production values in the comments.
+  group_wait: 10s # production: 30s
+  group_interval: 1m # production: 5m
+  repeat_interval: 4h
+
+receivers:
+  # Keeps the alerts in Alertmanager (UI, API, Grafana) without sending them
+  # anywhere.
+  - name: default
+
+inhibit_rules:
+  # When the database is down, web answers 5xx: show the cause, not the
+  # symptom. HighErrorRate stays visible in Prometheus, it is only muted here.
+  - source_matchers: [alertname="PostgresDown"]
+    target_matchers: [alertname="HighErrorRate"]
