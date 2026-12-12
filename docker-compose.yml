@@ -7,6 +7,7 @@
 #                                  \-----> realtime:4000      ^
 #   migrate (one-shot, before web): prisma migrate deploy -----/
 #   prometheus:9090 --scrape--> web, realtime, postgres-exporter --> postgres
+#   prometheus --alerts--> alertmanager:9093 <--reads-- grafana
 #   db-roles (one-shot, after postgres): creates the exporter's read-only role
 #   nginx /grafana/ --> grafana:3000 (login) --query--> prometheus:9090
 #   seed (one-shot, optional, after the stack is healthy): creates the demo users
@@ -231,6 +232,37 @@ services:
       timeout: 3s
       retries: 5
       start_period: 15s
+    logging: *logging
+
+  # Alert routing (#67): receives the alerts that Prometheus fires and groups
+  # them. Like Prometheus, its UI and API have no authentication, so it lives
+  # on `backend` only, with no published port. Grafana shows its alerts.
+  #
+  # No volume: silences and the notification log are lost when the container
+  # is recreated. Acceptable for one instance with no external receiver.
+  alertmanager:
+    build:
+      context: infra/alertmanager
+    image: juno-alertmanager:local
+    <<: *hardening
+    cap_drop: [ALL]
+    restart: unless-stopped
+    # Replaces the image's default CMD, so its flags are repeated here.
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      # One instance: turn the HA cluster off. Otherwise Alertmanager also
+      # listens on 9094 (TCP and UDP) for peers that do not exist.
+      - --cluster.listen-address=
+    networks:
+      - backend
+    healthcheck:
+      # BusyBox wget: only -q, -O and --spider. No GNU flags.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
     logging: *logging
 
   # PostgreSQL metrics for Prometheus (#64): connections, transactions,

@@ -4,7 +4,8 @@
 #   HTTP->HTTPS redirect, TLS policy, database migrations applied, web health
 #   + DB readiness, blocked internal routes, wss:// with Origin check, network
 #   isolation, internal metrics endpoints, Prometheus scraping every target,
-#   the exporter's read-only database role, Grafana (login, provisioning,
+#   alerting (rules loaded, Alertmanager wired, nothing firing), the
+#   exporter's read-only database role, Grafana (login, provisioning,
 #   security settings), and data persistence across `docker compose down` / `up`.
 #
 # Requires: docker compose and curl. No Node.js on the host.
@@ -216,6 +217,55 @@ else
 	fail "web metrics stored in Prometheus" "no process_cpu_seconds_total{job=\"web\"}"
 fi
 
+echo "Alerting (#67)"
+if [ -z "$(docker port "$(docker compose ps -q alertmanager)")" ]; then
+	pass "alertmanager has no published port"
+else
+	fail "alertmanager has no published port" "port is published"
+fi
+if docker compose exec -T nginx curl -fs --max-time 3 -o /dev/null http://alertmanager:9093/-/ready; then
+	pass "alertmanager ready on the backend network"
+else
+	fail "alertmanager ready on the backend network" "make logs s=alertmanager"
+fi
+# Every rule in the repo must be loaded. Counted from the files, so a new
+# rule is checked without editing this test.
+rules_want="$(cat infra/prometheus/rules/*.yml | grep -c '^      - alert:')"
+rules_got="$(docker compose exec -T nginx curl -fsG --max-time 3 http://prometheus:9090/api/v1/rules \
+	--data-urlencode 'type=alert' | grep -o '"type":"alerting"' | wc -l | tr -d ' ' || true)"
+if [ "$rules_got" = "$rules_want" ]; then
+	pass "all $rules_want alerting rules loaded in Prometheus"
+else
+	fail "all $rules_want alerting rules loaded in Prometheus" "loaded: ${rules_got:-0}"
+fi
+# Prometheus discovers Alertmanager from static_configs at start: poll briefly.
+am_found=""
+i=0
+while [ "$i" -lt 5 ]; do
+	if docker compose exec -T nginx curl -fs --max-time 3 http://prometheus:9090/api/v1/alertmanagers |
+		grep -q '"activeAlertmanagers":\[{"url":"http://alertmanager:9093/'; then
+		am_found=1
+		break
+	fi
+	i=$((i + 1))
+	sleep 2
+done
+if [ -n "$am_found" ]; then
+	pass "Prometheus sends alerts to alertmanager:9093"
+else
+	fail "Prometheus sends alerts to alertmanager:9093" "no active Alertmanager in /api/v1/alertmanagers"
+fi
+# A healthy stack has nothing firing: a rule that fires here is a false
+# positive that would also fire during the evaluation.
+firing="$(prom_query 'count(ALERTS{alertstate="firing"})' || true)"
+if [ -z "$firing" ]; then
+	pass "no alert firing on a healthy stack"
+else
+	firing_names="$(docker compose exec -T nginx curl -fsG --max-time 3 http://prometheus:9090/api/v1/query \
+		--data-urlencode 'query=ALERTS{alertstate="firing"}' | grep -o '"alertname":"[^"]*"' | tr '\n' ' ' || true)"
+	fail "no alert firing on a healthy stack" "$firing firing: $firing_names"
+fi
+
 echo "Database roles (#64)"
 _roles_exit="$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -a -q db-roles)" 2>/dev/null || echo none)"
 if [ "$_roles_exit" = "0" ]; then pass "db-roles exited 0"; else fail "db-roles exited 0" "exit code: $_roles_exit"; fi
@@ -288,6 +338,12 @@ if grafana_api /api/datasources/uid/prometheus/health 2>/dev/null | grep -q '"st
 	pass "Grafana datasource 'prometheus' (fixed uid) can query Prometheus"
 else
 	fail "Grafana datasource 'prometheus' (fixed uid) can query Prometheus" "make logs s=grafana"
+fi
+# Alertmanager datasource (#67): where the alerts are shown during the demo.
+if grafana_api /api/datasources/uid/alertmanager 2>/dev/null | grep -q '"type": *"alertmanager"'; then
+	pass "Grafana datasource 'alertmanager' (fixed uid) provisioned"
+else
+	fail "Grafana datasource 'alertmanager' (fixed uid) provisioned" "make logs s=grafana"
 fi
 # Every JSON file in the repo must be loaded, by its own uid. Read from the
 # files, so a new dashboard is checked without editing this test.

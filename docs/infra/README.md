@@ -69,6 +69,7 @@ prometheus :9090 ──scrape──▶ web /api/metrics, realtime /metrics,
                              postgres-exporter :9187 ──▶ postgres (role juno_exporter)
 db-roles (one-shot, after postgres): creates/updates juno_exporter
 browser ──https──▶ nginx /grafana/ ──▶ grafana :3000 ──query──▶ prometheus :9090
+                                                └──read───▶ alertmanager :9093 ◀──alerts── prometheus
 ```
 
 | Service | Image | Role | Reachable from |
@@ -81,11 +82,12 @@ browser ──https──▶ nginx /grafana/ ──▶ grafana :3000 ──query
 | `db-roles` | `postgres:18-trixie` (psql only) | **One-shot**: runs `infra/postgres/roles.sql`, which creates or updates the roles that are not in the Prisma schema (today `juno_exporter`). `Exited (0)` is normal | nothing (it only connects to postgres) |
 | `postgres-exporter` | `postgres-exporter` 0.20.1 | Database metrics for Prometheus, as `juno_exporter` (`pg_monitor`: statistics only, no table data) | Prometheus (`backend` only, no published port) |
 | `grafana` | `infra/grafana` (Grafana 13.3) | Dashboards behind a login, served at `/grafana/`. Datasource and dashboards provisioned from the image; **no volume** (section 3, Grafana) | nginx (`backend` only, no published port, no internet) |
-| `prometheus` | `infra/prometheus` (Prometheus 3.13 LTS) | Metrics store: scrapes `web`, `realtime`, `postgres-exporter` and itself every 15 s; keeps 7 days or 512 MB, volume `juno_prometheus-data` | the `backend` network only (no published port; its UI has no login) |
+| `prometheus` | `infra/prometheus` (Prometheus 3.13 LTS) | Metrics store: scrapes `web`, `realtime`, `postgres-exporter`, `alertmanager` and itself every 15 s; evaluates the alerting rules; keeps 7 days or 512 MB, volume `juno_prometheus-data` | the `backend` network only (no published port; its UI has no login) |
+| `alertmanager` | `infra/alertmanager` (Alertmanager 0.34) | Receives the alerts Prometheus fires, groups them; no external receiver; **no volume** (section 3, Alerting) | Prometheus and Grafana (`backend` only, no published port; its UI has no login) |
 
 **Networks**
 
-- `backend` is `internal`: service-to-service traffic only, with **no route to the internet**. Postgres, realtime, Prometheus, postgres-exporter and Grafana live only here.
+- `backend` is `internal`: service-to-service traffic only, with **no route to the internet**. Postgres, realtime, Prometheus, Alertmanager, postgres-exporter and Grafana live only here.
 - `edge` carries the published ports. `web` also joins it, because it must call TMDB and 42 (the OAuth code-for-token exchange runs on the server).
 
 **Routes at the edge (`infra/nginx/templates/default.conf.template`)**
@@ -113,7 +115,7 @@ docker compose exec nginx curl -s http://web:3000/api/metrics
 docker compose exec nginx curl -s http://realtime:4000/metrics
 ```
 
-**Prometheus** (#63). Configuration: `infra/prometheus/prometheus.yml`, baked into the image. The build runs `promtool check config`, so an invalid file fails `make`, not the running stack. Each `job_name` becomes the `job` label (`web`, `realtime`, `postgres`, `prometheus`). To add a target, add a job to that file and rebuild with `make`. Prometheus has no published port: query it from the `backend` network.
+**Prometheus** (#63). Configuration: `infra/prometheus/prometheus.yml`, baked into the image. The build runs `promtool check config`, so an invalid file fails `make`, not the running stack. Each `job_name` becomes the `job` label (`web`, `realtime`, `postgres`, `alertmanager`, `prometheus`). To add a target, add a job to that file and rebuild with `make`. Prometheus has no published port: query it from the `backend` network.
 
 ```bash
 # Health of every target (up = 1)
@@ -124,7 +126,7 @@ docker compose exec nginx curl -s http://prometheus:9090/api/v1/targets
 
 Reloading the config or deleting data over HTTP is disabled on purpose (no `--web.enable-lifecycle`, no `--web.enable-admin-api`). To reset the stored metrics, delete the volume: `docker volume rm juno_prometheus-data` with the stack stopped.
 
-Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`. In parallel: `postgres` healthy → `db-roles` exits 0 → `postgres-exporter`. `grafana` and `prometheus` start independently: nginx does not wait for Grafana, so a monitoring problem never keeps the app down (`/grafana/` answers 502 until Grafana is up).
+Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`. In parallel: `postgres` healthy → `db-roles` exits 0 → `postgres-exporter`. `grafana`, `prometheus` and `alertmanager` start independently: nginx does not wait for Grafana, so a monitoring problem never keeps the app down (`/grafana/` answers 502 until Grafana is up).
 
 **Grafana** (#66, #68). Open `PUBLIC_ORIGIN/grafana/` (not `127.0.0.1`: the login form and Grafana Live check the Origin against it) and log in as `GRAFANA_ADMIN_USER` (default `admin`) with `GRAFANA_ADMIN_PASSWORD` from `.env`. Sign-up, anonymous access, public dashboards and external snapshots are off. After 5 failed logins for one user name, Grafana blocks that user for 5 minutes.
 
@@ -133,6 +135,7 @@ Everything is provisioned from `infra/grafana/`, copied into the image at build 
 | Path | What |
 |---|---|
 | `provisioning/datasources/prometheus.yml` | Datasource with the fixed uid `prometheus`, read-only in the UI |
+| `provisioning/datasources/alertmanager.yml` | Datasource with the fixed uid `alertmanager` (#67): alerts and silences under Alerting |
 | `provisioning/dashboards/juno.yml` | Loads every JSON file below into the folder **JUNO** |
 | `dashboards/*.json` | `JUNO / Overview` (targets up, req/s, 5xx ratio, p95, TMDB, public API, Node.js processes), `JUNO / Realtime` (users online, sockets, events), `JUNO / Database` (PostgreSQL) |
 
@@ -146,6 +149,40 @@ Grafana has **no volume**: every new container starts from the repo. The admin p
 4. `make`, check the result, open a PR. `make smoke` checks that every file in that folder is loaded.
 
 Panels use `rate(...[$__rate_interval])`: Grafana derives that window from the datasource's `timeInterval` (15 s, equal to the scrape interval), so it always covers at least 4 scrapes. Counters only exist after their first increment: a panel shows "No data" until the feature it measures has been used once.
+
+**Alerting** (#67). Prometheus evaluates the rules in `infra/prometheus/rules/alerts.yml` every 15 s and sends what fires to Alertmanager (`infra/alertmanager/alertmanager.yml`). Both files are baked into their images. The Prometheus build runs `promtool test rules` on `infra/prometheus/tests/alerts.test.yml` and the Alertmanager build runs `amtool check-config`, so a broken rule or config fails `make` and CI.
+
+| Alert | Fires when | `for:` (demo / production) | Severity |
+|---|---|---|---|
+| `ServiceDown` | a scrape target answers nothing (`up == 0`) | 1m / 5m | critical |
+| `PostgresDown` | the exporter cannot reach the database (`pg_up == 0`) | 1m / 5m | critical |
+| `HighErrorRate` | more than 5% of the API requests answer 5xx over 2 min, with at least 0.05 req/s | 1m / 5m | warning |
+| `HighLatency` | p95 of the API requests above 1 s over 5 min, with at least 0.05 req/s | 1m / 10m | warning |
+
+`for:` is short so an alert can be fired live, and never under 1 minute, so one failed scrape does not fire anything. While `PostgresDown` fires, Alertmanager mutes `HighErrorRate` (the cause, not the symptom). There is **no external receiver** (Discord, Slack): the `backend` network has no internet, and the demo must work offline. To add one, see the comment in `alertmanager.yml` (secrets go through `*_file` fields, never in the file).
+
+Alertmanager has **no volume**: silences are lost when the container is recreated. Nothing is published: alerts are seen in Grafana, behind its login.
+
+- **Alerting → Alert rules**: the four rules, read from Prometheus (state: Normal, Pending, Firing).
+- **Alerting → Alert list / Silences**, datasource **Alertmanager**: what Alertmanager received.
+
+**Live demo** (about 1 to 1.5 minutes):
+
+```bash
+docker compose stop realtime     # in Grafana: ServiceDown pending, then firing
+docker compose start realtime    # resolved at the next evaluation
+docker compose stop postgres     # PostgresDown; the app answers 5xx meanwhile
+docker compose start postgres
+```
+
+To run the rule tests by hand without rebuilding:
+
+```bash
+docker compose exec prometheus promtool test rules /etc/prometheus/tests/alerts.test.yml
+docker compose exec nginx curl -s http://prometheus:9090/api/v1/alerts   # what is pending or firing
+```
+
+To change a rule: edit `rules/alerts.yml`, update or add a case in `tests/alerts.test.yml`, run `make`. A rule without a matching test change usually fails the build: that is the point.
 
 **Database roles outside Prisma** (#64). Roles belong to the PostgreSQL cluster, not to the schema, so they are not Prisma migrations. They are not a `/docker-entrypoint-initdb.d` script either: that only runs on an empty volume, never on the volumes the team already has. `db-roles` runs `infra/postgres/roles.sql` on every `make`: it creates `juno_exporter` if it is missing and sets its password and attributes again each time. Changing `POSTGRES_EXPORTER_PASSWORD` in `.env` therefore takes effect on the next `make`, with no `make clean`.
 
@@ -248,8 +285,9 @@ Runs on every pull request to `main` (and on pushes to `main`):
 - `migrate` exited 0 and **every migration folder in the repo is applied**, on the first start and again after the restart (a re-run with nothing pending must succeed);
 - pages, health endpoints and database readiness;
 - Prometheus: no published port, **every job in `prometheus.yml` up**, web's own metrics stored (not only `up`), and `pg_up 1` (the exporter really reached the database);
+- Alerting: Alertmanager ready with no published port, **every rule in `infra/prometheus/rules/` loaded**, Prometheus sending to `alertmanager:9093`, and **nothing firing on a healthy stack** (no false positives);
 - `db-roles` exited 0, `juno_exporter` is `pg_monitor` and **not** superuser, and the exporter has no published port;
-- Grafana: no published port, login required (redirect to the login page, API answers 401 without credentials or with wrong ones), `/grafana/metrics` blocked, version hidden in `/api/health`, admin login with the `.env` credentials and a `Secure`, `HttpOnly`, `SameSite=Strict` session cookie, the `prometheus` datasource able to query Prometheus, **every JSON file in `infra/grafana/dashboards/` loaded**, and sign-up, anonymous access, public dashboards, external snapshots and Grafana's own metrics off (read back from Grafana's effective settings);
+- Grafana: no published port, login required (redirect to the login page, API answers 401 without credentials or with wrong ones), `/grafana/metrics` blocked, version hidden in `/api/health`, admin login with the `.env` credentials and a `Secure`, `HttpOnly`, `SameSite=Strict` session cookie, the `prometheus` datasource able to query Prometheus, the `alertmanager` datasource provisioned, **every JSON file in `infra/grafana/dashboards/` loaded**, and sign-up, anonymous access, public dashboards, external snapshots and Grafana's own metrics off (read back from Grafana's effective settings);
 - `/api/metrics` and `/internal/*` blocked;
 - a `wss://` handshake that reaches Socket.io (HTTP 101 plus the Engine.IO `open` packet), and a foreign Origin rejected;
 - no published Postgres port and no internet from the internal network;
@@ -288,6 +326,7 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 | `service "migrate" didn't complete successfully` | A migration failed, so `web` was not started. `make logs s=migrate` shows the SQL error. Common causes: a migration file edited after it was applied (restore it and create a new migration), or a migration that conflicts with existing data. |
 | `migrate` shows `Exited (0)` in `make ps` | Normal: it is a one-shot service. It runs again on the next `make`. |
 | `Can't write to .../@prisma/engines` in `make logs s=migrate` | The image has no schema engine for this platform. The build guard in the `migrate` stage should prevent it: rebuild with `docker compose build --no-cache migrate` and report it. |
+| An alert fires on a healthy stack (`make smoke`: "no alert firing" fails) | See which one: `docker compose exec nginx curl -s http://prometheus:9090/api/v1/alerts`. `ServiceDown` names the `job` that is down (`make ps`, `make logs s=<service>`) |
 | `/grafana/` returns 502 | Grafana is starting or down: `make ps`, `make logs s=grafana`. The app keeps working meanwhile. |
 | Grafana login fails with the password from `.env` | `.env` changed after the container started: run `make` (Grafana has no volume, so the new password applies). After 5 failures the user is blocked for 5 minutes. |
 | Grafana: "origin not allowed" or Live (WebSocket) errors | Grafana opened at another origin than `PUBLIC_ORIGIN` (for example `127.0.0.1`). |

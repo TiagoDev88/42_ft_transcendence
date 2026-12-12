@@ -1,0 +1,154 @@
+# Unit tests for rules/alerts.yml (#67). Run at image build time:
+#   promtool test rules /etc/prometheus/tests/alerts.test.yml
+# and by hand from the repo root, with promtool installed:
+#   promtool test rules infra/prometheus/tests/alerts.test.yml
+#
+# How to read the series: one value per `interval` (15 s, like the scrape
+# interval). 'a+bxN' starts at a and adds b, N more times; '0x8' is nine 0s.
+# An alert listed in exp_alerts is *firing*; a pending alert is not listed,
+# so `exp_alerts: []` while `for:` has not elapsed proves it does not fire
+# too early. exp_labels never include alertname.
+
+rule_files:
+  - ../rules/alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: ServiceDown fires after 1 minute down, ignores one failed scrape, resolves
+    interval: 15s
+    input_series:
+      # Down from 30 s to 150 s, back up at 165 s.
+      - series: 'up{job="realtime", instance="realtime:4000"}'
+        values: "1 1 0x8 1x4"
+      # A single failed scrape at 30 s: never enough to fire.
+      - series: 'up{job="web", instance="web:3000"}'
+        values: "1 1 0 1x10"
+    alert_rule_test:
+      # Down for 30 s: pending, not firing yet.
+      - eval_time: 1m
+        alertname: ServiceDown
+        exp_alerts: []
+      # Down for 75 s: firing for realtime only.
+      - eval_time: 1m45s
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: realtime
+              instance: realtime:4000
+            exp_annotations:
+              summary: "realtime is down"
+              description: "Prometheus could not scrape realtime:4000 for more than 1 minute."
+      # Back up at 165 s: resolved.
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  - name: PostgresDown fires when the exporter cannot reach the database
+    interval: 15s
+    input_series:
+      - series: 'pg_up{job="postgres", instance="postgres-exporter:9187"}'
+        values: "1 0x10"
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: PostgresDown
+        exp_alerts: []
+      - eval_time: 1m30s
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: postgres
+              instance: postgres-exporter:9187
+            exp_annotations:
+              summary: "PostgreSQL is unreachable"
+              description: "postgres-exporter cannot connect to the database for more than 1 minute."
+
+  - name: HighErrorRate fires above 5% of 5xx
+    interval: 15s
+    input_series:
+      # 4 req/s OK and 0.4 req/s 500: about 9% errors.
+      - series: 'http_requests_total{job="web", method="GET", route="/api/lists", status="200"}'
+        values: "0+60x12"
+      - series: 'http_requests_total{job="web", method="GET", route="/api/lists", status="500"}'
+        values: "0+6x12"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: web
+            exp_annotations:
+              summary: "High 5xx error rate on web"
+              description: "More than 5% of the requests to web answered 5xx over the last 2 minutes."
+
+  - name: HighErrorRate stays quiet below 5%
+    interval: 15s
+    input_series:
+      # About 1.6% errors.
+      - series: 'http_requests_total{job="web", method="GET", route="/api/lists", status="200"}'
+        values: "0+60x12"
+      - series: 'http_requests_total{job="web", method="GET", route="/api/lists", status="500"}'
+        values: "0+1x12"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: HighErrorRate ignores a single error with almost no traffic
+    interval: 15s
+    input_series:
+      # One request in two minutes, and it failed: 100% errors, but far
+      # below the 0.05 req/s minimum.
+      - series: 'http_requests_total{job="web", method="POST", route="/api/login", status="500"}'
+        values: "0 0 0 0 1x8"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: HighLatency fires when p95 is above 1 s
+    interval: 15s
+    input_series:
+      # 0.67 req/s, every request between 1 s and 2.5 s.
+      - series: 'http_request_duration_seconds_bucket{job="web", le="0.5"}'
+        values: "0+0x12"
+      - series: 'http_request_duration_seconds_bucket{job="web", le="1"}'
+        values: "0+0x12"
+      - series: 'http_request_duration_seconds_bucket{job="web", le="2.5"}'
+        values: "0+10x12"
+      - series: 'http_request_duration_seconds_bucket{job="web", le="+Inf"}'
+        values: "0+10x12"
+      - series: 'http_request_duration_seconds_count{job="web"}'
+        values: "0+10x12"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HighLatency
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: web
+            exp_annotations:
+              summary: "High p95 latency on web"
+              description: "The 95th percentile of request duration on web is above 1 s over the last 5 minutes."
+
+  - name: HighLatency stays quiet when requests are fast
+    interval: 15s
+    input_series:
+      # Every request under 0.5 s.
+      - series: 'http_request_duration_seconds_bucket{job="web", le="0.5"}'
+        values: "0+10x12"
+      - series: 'http_request_duration_seconds_bucket{job="web", le="1"}'
+        values: "0+10x12"
+      - series: 'http_request_duration_seconds_bucket{job="web", le="2.5"}'
+        values: "0+10x12"
+      - series: 'http_request_duration_seconds_bucket{job="web", le="+Inf"}'
+        values: "0+10x12"
+      - series: 'http_request_duration_seconds_count{job="web"}'
+        values: "0+10x12"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HighLatency
+        exp_alerts: []

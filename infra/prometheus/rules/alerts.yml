@@ -1,0 +1,86 @@
+# Alerting rules (#67). Loaded by Prometheus (rule_files in prometheus.yml)
+# and sent to Alertmanager, which groups them (infra/alertmanager).
+#
+# Tested at build time with `promtool test rules` (tests/alerts.test.yml): a
+# broken expression or a changed threshold without a matching test fails
+# `make` and CI, not the live demo.
+#
+# `for:` values are short on purpose, so an alert can be fired live during
+# the evaluation. The value we would use in production is noted next to each
+# one. With scrape_interval = evaluation_interval = 15 s, stopping a service
+# gives: up == 0 at the next scrape (<= 15 s), pending at the next evaluation
+# (<= 15 s), firing once `for:` has elapsed. About 1 to 1.5 minutes in total.
+#
+# Every `for:` is >= 1m: a single failed scrape (a slow GC pause, a container
+# restart) must never fire an alert.
+#
+# Annotations are plain text with labels only, no $value: promtool compares
+# them exactly, and a rendered float would make the tests brittle.
+
+groups:
+  - name: juno-availability
+    rules:
+      - alert: ServiceDown
+        # Every scrape target: web, realtime, postgres (the exporter),
+        # alertmanager and Prometheus itself. If alertmanager is the one that
+        # is down, the alert is still visible in Prometheus and Grafana.
+        expr: up == 0
+        for: 1m # production: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is down"
+          description: "Prometheus could not scrape {{ $labels.instance }} for more than 1 minute."
+
+      - alert: PostgresDown
+        # The exporter keeps answering when it cannot reach the database, so
+        # its `up` stays 1. pg_up is the database itself. If the exporter is
+        # down too, pg_up disappears and ServiceDown{job="postgres"} fires.
+        expr: pg_up == 0
+        for: 1m # production: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL is unreachable"
+          description: "postgres-exporter cannot connect to the database for more than 1 minute."
+
+  - name: juno-http
+    # http_* only counts route handlers wrapped with withMetrics() (ADR-0008):
+    # the API traffic, not page loads. Aggregated per job, never per route,
+    # so one rarely used route cannot fire an alert on its own.
+    rules:
+      - alert: HighErrorRate
+        # More than 5% of the requests answered 5xx. The second condition
+        # needs at least 0.05 req/s (6 requests in 2 minutes): with almost no
+        # traffic, one error out of two requests would be a 50% "error rate".
+        expr: |
+          (
+            sum by (job) (rate(http_requests_total{status=~"5.."}[2m]))
+              /
+            sum by (job) (rate(http_requests_total[2m]))
+          ) > 0.05
+          and
+          sum by (job) (rate(http_requests_total[2m])) > 0.05
+        for: 1m # production: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx error rate on {{ $labels.job }}"
+          description: "More than 5% of the requests to {{ $labels.job }} answered 5xx over the last 2 minutes."
+
+      - alert: HighLatency
+        # p95 above 1 s. The buckets are the client's defaults (5 ms to 10 s),
+        # so 1 s is a bucket boundary and the estimate is accurate around it.
+        # Same minimum traffic as HighErrorRate, for the same reason.
+        expr: |
+          histogram_quantile(0.95,
+            sum by (job, le) (rate(http_request_duration_seconds_bucket[5m]))
+          ) > 1
+          and
+          sum by (job) (rate(http_request_duration_seconds_count[5m])) > 0.05
+        for: 1m # production: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High p95 latency on {{ $labels.job }}"
+          description: "The 95th percentile of request duration on {{ $labels.job }} is above 1 s over the last 5 minutes."
