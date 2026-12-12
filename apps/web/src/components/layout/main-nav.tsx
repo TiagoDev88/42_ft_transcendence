@@ -29,7 +29,7 @@ type NavItem = {
   href: string;
   icon: LucideIcon;
   count?: (c: SidebarCounts) => number;
-  // "new": something waits for the user (amber badge). "total": plain number.
+  // "new": something waits for the user (accent badge). "total": plain number.
   countKind?: "new" | "total";
   // Words read after the number by screen readers.
   countLabel?: string;

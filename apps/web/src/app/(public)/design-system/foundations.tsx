@@ -76,12 +76,12 @@ const colourGroups: { title: string; rule: string; swatches: Swatch[] }[] = [
   },
   {
     title: "Accent",
-    rule: "Amber marks the main action and where you are. One primary action per area.",
+    rule: "Blue marks the main action and where you are. One primary action per area.",
     swatches: [
       { token: "accent", className: "bg-accent", use: "Primary button, links, focus" },
-      { token: "accent-hover", className: "bg-accent-hover", use: "Hover on amber" },
-      { token: "accent-muted", className: "bg-accent-muted", use: "Amber-tinted backgrounds" },
-      { token: "accent-fg", className: "bg-accent-fg", use: "Text on amber" },
+      { token: "accent-hover", className: "bg-accent-hover", use: "Hover on blue" },
+      { token: "accent-muted", className: "bg-accent-muted", use: "Blue-tinted backgrounds" },
+      { token: "accent-fg", className: "bg-accent-fg", use: "Text on blue" },
     ],
   },
   {

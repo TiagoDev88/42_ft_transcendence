@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 type SectionHeaderProps = {
-  // Small amber label above the title ("MY LISTS", "IN MOTION").
+  // Small accent label above the title ("MY LISTS", "IN MOTION").
   eyebrow?: ReactNode;
   title: ReactNode;
   // Optional link on the right, e.g. { href: "/lists", label: "Browse" }.
