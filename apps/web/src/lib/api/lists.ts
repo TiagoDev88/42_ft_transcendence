@@ -4,6 +4,7 @@ import type { ListItem, ListsOverview, ListStatus, Paginated } from "@juno/share
 import { getListPage, LIST_ITEM_SELECT, toListItem } from "@/lib/api/list-items";
 import { getSessionUser } from "@/lib/api/session";
 import { prisma } from "@/lib/prisma";
+import type { ListFilters } from "@/lib/lists";
 import { getListsOverview } from "@/lib/services/lists";
 
 // My lists and my ratings, read on the server through the same services as
@@ -27,10 +28,14 @@ export async function getListCounts(userId: string): Promise<Record<ListStatus, 
   return counts;
 }
 
-// One of my lists, last change first, 20 per page (#92). Search, genre and
-// sort (?q=&genre=&sort=) come with #96.
-export async function getMyList(status: ListStatus, page: number): Promise<Paginated<ListItem>> {
-  return getListPage(await meId(), status, page);
+// One of my lists, 20 per page (#92), with the search of #96: text in the
+// title, one genre and the order (last change first by default).
+export async function getMyList(status: ListStatus, page: number, filters?: ListFilters): Promise<Paginated<ListItem>> {
+  return getListPage(await meId(), status, page, {
+    q: filters?.q || undefined,
+    genre: filters?.genre ?? undefined,
+    sort: filters?.sort,
+  });
 }
 
 // The home page (#80): the latest movies of each list, the counts, and my stats.

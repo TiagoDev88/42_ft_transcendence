@@ -1,9 +1,10 @@
 import type { ListStatus } from "@juno/shared";
-import { Bookmark, CircleCheck, CircleOff, CirclePlay, type LucideIcon } from "lucide-react";
+import { Bookmark, CircleCheck, CircleOff, CirclePlay, SearchX, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { ListFilters } from "@/components/features/list-filters";
 import { MovieCard } from "@/components/features/movie-card";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,9 +12,10 @@ import { LinkTabs } from "@/components/ui/link-tabs";
 import { Pagination } from "@/components/ui/pagination";
 import { SectionHeader } from "@/components/ui/section-header";
 import { listStatusLabel } from "@/components/ui/status-badge";
+import { getGenres } from "@/lib/api/catalog";
 import { getListCounts, getMyList } from "@/lib/api/lists";
 import { requirePageUser } from "@/lib/api/require-user";
-import { listHref, listOrder, statusFromTab } from "@/lib/lists";
+import { hasListFilters, listHref, listOrder, noListFilters, parseListFilters, statusFromTab } from "@/lib/lists";
 
 export const metadata: Metadata = { title: "My lists · JUNO" };
 
@@ -47,19 +49,27 @@ function parsePage(value: string | string[] | undefined): number {
 
 // My lists (#92): one tab per list, with its count, in the URL
 // (/lists?tab=to-be-watched&page=2), so the sidebar links and Back work.
-// Rows on phones, a grid of posters from md up, 20 per page.
+// Search, genre and order inside the list (#96) are in the URL too, and the
+// tabs keep them. Rows on phones, a grid of posters from md up, 20 per page.
 export default async function ListsPage({ searchParams }: PageProps<"/lists">) {
   // Every private page checks the session itself (docs/auth/protecting_routes.md).
   const me = await requirePageUser();
   const query = await searchParams;
   const status = statusFromTab(typeof query.tab === "string" ? query.tab : null);
   const page = parsePage(query.page);
-  const [counts, list] = await Promise.all([getListCounts(me.id), getMyList(status, page)]);
+  const filters = parseListFilters(query);
+  const filtering = hasListFilters(filters);
+  const [counts, list, genres] = await Promise.all([
+    getListCounts(me.id),
+    getMyList(status, page, filters),
+    getGenres(),
+  ]);
 
   // A page past the end (the list got shorter, or a typed URL): go to the last one.
-  if (list.results.length === 0 && list.totalPages > 0) redirect(listHref(status, list.totalPages));
+  if (list.results.length === 0 && list.totalPages > 0) redirect(listHref(status, list.totalPages, filters));
 
   const e = empty[status];
+  const found = list.totalResults === 1 ? "1 movie matches" : `${list.totalResults} movies match`;
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
@@ -68,7 +78,7 @@ export default async function ListsPage({ searchParams }: PageProps<"/lists">) {
       <LinkTabs
         label="My lists"
         tabs={listOrder.map((s) => ({
-          href: listHref(s),
+          href: listHref(s, 1, filters),
           label: listStatusLabel[s],
           active: s === status,
           count: counts[s],
@@ -76,7 +86,29 @@ export default async function ListsPage({ searchParams }: PageProps<"/lists">) {
         }))}
       />
 
-      {list.results.length === 0 ? (
+      {counts[status] > 0 && <ListFilters status={status} filters={filters} genres={genres} />}
+
+      {filtering && list.totalResults > 0 && (
+        <p className="text-sm text-text-muted" aria-live="polite">
+          {found}
+        </p>
+      )}
+
+      {list.results.length === 0 && filtering && counts[status] > 0 ? (
+        <EmptyState
+          icon={SearchX}
+          title="No movies match"
+          text="Try other words or another genre."
+          action={
+            <Link
+              href={listHref(status, 1, { ...noListFilters, sort: filters.sort })}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Clear search
+            </Link>
+          }
+        />
+      ) : list.results.length === 0 ? (
         <EmptyState
           icon={e.icon}
           title={e.title}
@@ -96,7 +128,7 @@ export default async function ListsPage({ searchParams }: PageProps<"/lists">) {
               </li>
             ))}
           </ul>
-          <Pagination page={list.page} totalPages={list.totalPages} hrefFor={(p) => listHref(status, p)} />
+          <Pagination page={list.page} totalPages={list.totalPages} hrefFor={(p) => listHref(status, p, filters)} />
         </section>
       )}
     </div>
