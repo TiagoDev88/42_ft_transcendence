@@ -73,19 +73,25 @@ function titleColumns(movie: CatalogMovieDetails) {
 }
 
 /**
- * Upserts the movie's genres by their TMDB id and replaces the title's links.
- * Each upsert locks its genre row until the transaction ends, so the genres
- * are sorted: in TMDB's order, two movies could each wait for a genre that the
- * other one holds, and Postgres would cancel one of them (a deadlock).
+ * The order in which a transaction must write its genres. Each write locks the
+ * genre's row until the transaction ends: in TMDB's order, two movies could each
+ * wait for a genre that the other one holds, and Postgres would cancel one of
+ * them (a deadlock).
+ * @param genres - The genres of one movie, in any order.
+ * @returns A new array, sorted by TMDB id.
  */
+export function genresInLockOrder(genres: Genre[]): Genre[] {
+  return [...genres].sort((a, b) => a.id - b.id);
+}
+
+/** Upserts the movie's genres by their TMDB id and replaces the title's links. */
 async function replaceGenres(
   tx: Prisma.TransactionClient,
   titleId: number,
   genres: Genre[],
 ): Promise<void> {
-  const inLockOrder = [...genres].sort((a, b) => a.id - b.id);
   const rows = await Promise.all(
-    inLockOrder.map((genre) =>
+    genresInLockOrder(genres).map((genre) =>
       tx.genre.upsert({
         where: { tmdbId: genre.id },
         create: { tmdbId: genre.id, name: genre.name },

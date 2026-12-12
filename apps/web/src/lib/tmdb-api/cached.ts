@@ -49,10 +49,12 @@ export async function cachedSearchMovies(
 }
 
 /**
- * Only A to Z: `toLowerCase()` changes other alphabets in a way that TMDB does
- * not match (checked on 10 Dec 2026: "İstanbul" went from 222 movies to 0).
+ * Lowers only A to Z: `toLowerCase()` changes other alphabets in a way that TMDB
+ * does not match (checked on 10 Dec 2026: "İstanbul" went from 222 movies to 0).
+ * @param text - The text of a search.
+ * @returns The same text with its letters A to Z in lower case.
  */
-function lowerAToZ(text: string): string {
+export function lowerAToZ(text: string): string {
   return text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 }
 
