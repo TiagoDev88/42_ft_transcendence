@@ -45,9 +45,6 @@ export function toListItem(row: ListItemRow, rating: number | null): ListItem {
 
 export const LIST_PAGE_SIZE = 20;
 
-// Last change first; the id breaks ties, so pages never repeat or skip a movie.
-const LIST_ORDER: Prisma.TrackingOrderByWithRelationInput[] = [{ updatedAt: "desc" }, { id: "desc" }];
-
 // The list OWNER's ratings of these rows, in one query (not one per movie).
 async function withOwnerRatings(userId: string, rows: ListItemRow[]): Promise<ListItem[]> {
   const ratings = await prisma.titleRating.findMany({
@@ -102,7 +99,7 @@ export async function getAllLists(userId: string): Promise<AllLists> {
   const rows = await prisma.tracking.findMany({
     where: { userId },
     select: LIST_ITEM_SELECT,
-    orderBy: LIST_ORDER,
+    orderBy: listOrder(),
   });
 
   const lists: AllLists["lists"] = { to_be_watched: [], watching: [], watched: [], dropped: [] };

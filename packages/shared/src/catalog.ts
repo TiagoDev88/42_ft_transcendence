@@ -18,7 +18,7 @@ const QUERY_RULE = "Must be 1 to 100 characters";
 const QUERY_CHARACTERS_RULE = "Remove control characters";
 const GENRE_RULE = "Must be a genre id from GET /api/catalog/genres";
 const YEAR_RULE = `Must be a year from ${CATALOG_FIRST_YEAR} to this year`;
-const RATING_RULE = "Must be a number from 0 to 10";
+const RATING_RULE = "Must be a number from 0 to 10, with up to two decimals";
 
 /** The sort orders of the Explore page; their hidden rules live in the TMDB client. */
 export const catalogSortSchema = z.enum(["recent", "popular", "top"], {

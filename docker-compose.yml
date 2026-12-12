@@ -8,6 +8,7 @@
 #   migrate (one-shot, before web): prisma migrate deploy -----/
 #   prometheus:9090 --scrape--> web, realtime, postgres-exporter --> postgres
 #   db-roles (one-shot, after postgres): creates the exporter's read-only role
+#   nginx /grafana/ --> grafana:3000 (login) --query--> prometheus:9090
 #   seed (one-shot, optional, after the stack is healthy): creates the demo users
 # Only nginx publishes ports. Postgres and realtime are on an internal network
 # with no route to the internet; web and seed also join `edge` for outbound TMDB
@@ -261,6 +262,71 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    logging: *logging
+
+  # Dashboards (#66) behind a login (#68). The only human-facing door to the
+  # metrics: nginx serves it at /grafana/. `backend` only: no published port
+  # and no internet (no plugin downloads, no update checks, no telemetry).
+  #
+  # No volume on purpose: everything it needs is provisioned from the image,
+  # so every new container starts from the repo. The admin password from
+  # .env always applies (with a volume, only on the very first start), and
+  # anything saved only in the UI is lost on the next `make`, which keeps the
+  # dashboards as code. Sessions end when the container is recreated.
+  grafana:
+    build:
+      context: infra/grafana
+    image: juno-grafana:local
+    <<: *hardening
+    cap_drop: [ALL]
+    restart: unless-stopped
+    environment:
+      # Sub-path behind nginx. ROOT_URL also drives the Origin checks of the
+      # login form and of Grafana Live (WebSocket): open Grafana at
+      # PUBLIC_ORIGIN, not at 127.0.0.1.
+      GF_SERVER_ROOT_URL: ${PUBLIC_ORIGIN:?run make env}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make env}
+      # Encrypts secrets stored in Grafana's database. The built-in default
+      # is public, so it is replaced even though no datasource has a secret.
+      GF_SECURITY_SECRET_KEY: ${GRAFANA_SECRET_KEY:?run make env}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      # Already Grafana's defaults: set explicitly so an image upgrade
+      # cannot change them silently.
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # /api/health and the login page are public: do not show the version.
+      GF_AUTH_ANONYMOUS_HIDE_VERSION: "true"
+      # Features that would publish data without a login.
+      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      # Grafana's own /metrics has no authentication and nothing scrapes it.
+      GF_METRICS_ENABLED: "false"
+      # No internet on `backend`: turn off what would only log errors.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_ANALYTICS_FEEDBACK_LINKS_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_CLOUD_MIGRATION_ENABLED: "false"
+      # Logs to stdout only (`make logs s=grafana`), not to a file that
+      # grows inside the container.
+      GF_LOG_MODE: console
+    networks:
+      - backend
+    healthcheck:
+      # BusyBox wget. /api/health also checks Grafana's database.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/grafana/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      # Every start is a first start (no volume): Grafana creates and
+      # migrates its database, which takes longer on slow machines.
+      start_period: 60s
     logging: *logging
 
   nginx:

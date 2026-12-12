@@ -9,7 +9,7 @@ import { escapePattern, listOrder, listWhere } from "../src/lib/api/list-search"
 const USER = "11111111-1111-4111-8111-111111111111";
 
 test("an empty search is the whole list of that user", () => {
-  const wholeList = { userId: USER, status: "watched", title: {} };
+  const wholeList = { userId: USER, status: "watched" };
   assert.deepEqual(listWhere(USER, "watched"), wholeList);
   assert.deepEqual(listWhere(USER, "watched", {}), wholeList);
 });

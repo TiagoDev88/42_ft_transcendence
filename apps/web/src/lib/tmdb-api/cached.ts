@@ -35,6 +35,7 @@ const FAILURE_TAG = "tmdb-failure";
 
 /**
  * {@link tmdbSearchMovies}, cached for minutes: results change constantly.
+ * "Dune" and "dune" share one cache entry, because TMDB ignores capitals.
  * @param query - The text, already validated.
  * @param page - The page, from 1 to 500.
  * @returns One page of movie cards.
@@ -44,7 +45,15 @@ export async function cachedSearchMovies(
   query: string,
   page: number,
 ): Promise<Paginated<CatalogMovie>> {
-  return expireFailureAndUnwrap(await searchMoviesOutcome(query, page));
+  return expireFailureAndUnwrap(await searchMoviesOutcome(lowerAToZ(query), page));
+}
+
+/**
+ * Only A to Z: `toLowerCase()` changes other alphabets in a way that TMDB does
+ * not match (checked on 10 Dec 2026: "İstanbul" went from 222 movies to 0).
+ */
+function lowerAToZ(text: string): string {
+  return text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 }
 
 async function searchMoviesOutcome(
