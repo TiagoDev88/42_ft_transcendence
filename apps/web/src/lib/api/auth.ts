@@ -52,3 +52,32 @@ export function signIn(input: SignInInput): Promise<AuthResult> {
 export function signOut(): Promise<AuthResult> {
   return post("/api/auth/sign-out", {});
 }
+
+// Sign in with 42 (#126, auth D-5): Better Auth's POST /api/auth/sign-in/social
+// answers { url } with the 42 login page; the page then sends the browser there.
+// 42 comes back to GET /api/auth/callback/intra42, which logs the user in (and
+// creates the account the first time) and goes to `next`. Errors in the
+// callback end on /login?error=<code> (onAPIError in lib/auth.ts).
+// `next` is already checked by safeNextPath: a path of our own site.
+export async function startSignInWith42(
+  next: string,
+): Promise<{ ok: true; url: string } | { ok: false; errors: Record<string, string> }> {
+  try {
+    const response = await fetch("/api/auth/sign-in/social", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: "intra42",
+        callbackURL: next,
+        newUserCallbackURL: next,
+        errorCallbackURL: "/login",
+        disableRedirect: true,
+      }),
+    });
+    const data = (await response.json().catch(() => null)) as { url?: unknown } | null;
+    if (response.ok && typeof data?.url === "string") return { ok: true, url: data.url };
+    return { ok: false, errors: { [FORM_ERROR_KEY]: "Could not open the 42 login. Try again." } };
+  } catch {
+    return { ok: false, errors: OFFLINE };
+  }
+}
