@@ -101,6 +101,14 @@ Empty (new user): hero and rows replaced by one EmptyState "Start your library" 
 - Side panel: "Online now" friends.
 - Empty: "No activity yet. Add friends to see what they watch." → `/friends`.
 
+### Stats `/stats` · #62 *(bonus)*
+- Header "Stats" (eyebrow "My library"), with the time zone the days are counted in.
+- Period tabs (LinkTabs, in the URL): 4 weeks · 3 months (default) · 12 months · All time.
+- Stat tiles: Movies watched (+ per week), Time watched (+ movies without runtime), Current streak (+ longest), Average rating (+ number of ratings).
+- Panels: Movies per week (per month for All time) as columns; Top genres and My ratings as horizontal bars. Charts are HTML/CSS with the tokens; each column chart has a screen-reader table.
+- Empty: "Nothing in the last {period}" / "No stats yet" → `/discover`.
+- Definitions: [`docs/product/stats.md`](../product/stats.md).
+
 ### Profile `/users/[username]` · #17, #23
 - Avatar, display name, username, bio (if set), member since, OnlineDot (others only).
 - Stat tiles: movies per list, friends.
