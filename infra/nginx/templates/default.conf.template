@@ -6,6 +6,41 @@
 # starts if an upstream is down (it answers 502 until it comes back).
 resolver 127.0.0.11 valid=10s ipv6=off;
 
+# --- Rate limiting (#196) ---------------------------------------------------
+# Only for routes the app does not limit itself. Login and change password
+# are limited by the app per email and per user (auth D-1), which is the right
+# key: nginx sees one IP for every client (ports published on 127.0.0.1 through
+# Docker's proxy), so a per-IP limit there would lock everyone out at once.
+#
+# Session token from Better Auth's cookie (useSecureCookies adds "__Secure-").
+# The cookie name is anchored, so "x__Secure-better-auth..." does not match,
+# and the value is capped at 256 characters: a huge fake cookie falls back to
+# the IP and cannot fill the zones with long keys. No cookie -> client IP.
+# A fake cookie gets its own bucket, but the app answers 401 before doing any
+# work, so it gains nothing. Never log $rl_session: it is a session token.
+map $http_cookie $rl_session {
+    "~(?:^|;\s*)__Secure-better-auth\.session_token=(?<rl_token>[^;]{1,256})(?:;|$)" $rl_token;
+    default $binary_remote_addr;
+}
+# Only POST counts: history (GET /api/messages) and wrong methods (405 from
+# the app) are not limited. limit_req does not count an empty key.
+map $request_method $rl_post_session {
+    POST    $rl_session;
+    default "";
+}
+map $request_method $rl_post_ip {
+    POST    $binary_remote_addr;
+    default "";
+}
+# Sizes: 1m holds about 16 000 IP states (nginx docs); session keys are longer,
+# so their zones get 5m. When a zone is full, the oldest state is dropped.
+limit_req_zone $rl_post_ip      zone=register_ip:1m            rate=30r/m;
+limit_req_zone $rl_post_session zone=messages_session:5m       rate=30r/m;
+limit_req_zone $rl_post_session zone=friend_request_session:5m rate=10r/m;
+# Default is 503. Rejections are logged as "warn" (not "error"), with the zone.
+limit_req_status 429;
+limit_req_log_level warn;
+
 # --- HTTP: redirect everything to HTTPS ------------------------------------
 # Always to the canonical origin, never to the client's Host header: a forged
 # Host cannot redirect elsewhere, and http://127.0.0.1 lands on the same
@@ -79,10 +114,49 @@ server {
         include /etc/nginx/snippets/proxy.conf;
     }
 
+    # --- Rate limits (#196): zones and keys at the top of this file ---------
+    # Kill switch: uncomment to log the decision (rl=REJECTED_DRY_RUN) without
+    # blocking anything.
+    # limit_req_dry_run on;
+
+    # nginx's own 429, in the D-2 format. add_header here drops the
+    # server-level headers, so the security headers are included again.
+    # A 429 from the app (login, change password, Public API) is passed through
+    # unchanged: error_page only applies to upstream answers with
+    # proxy_intercept_errors, which is off.
+    error_page 429 @too_many_requests;
+    location @too_many_requests {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Retry-After 60 always;
+        add_header Cache-Control "no-store" always;
+        default_type application/json;
+        return 429 '{"errors":{"_":"Too many requests. Try again in a minute."}}\n';
+    }
+
+    # Exact matches: nginx normalizes the URI first (%XX, "//", "."), and the
+    # query string is not part of it, so other spellings cannot get around them.
+    # burst + nodelay: the first requests pass at once, then one more per
+    # 60/rate seconds.
+    location = /api/register {
+        # Per IP (= for everybody, see the top of this file). Account creation
+        # by a script, and the password hashing it costs. Burst 40 covers one
+        # full "make smoke-api" run (about 28 accounts).
+        limit_req zone=register_ip burst=40 nodelay;
+        include /etc/nginx/snippets/web-upstream.conf;
+    }
+    location = /api/messages {
+        # Per session, POST only. Fast typing is about one message every 2 s.
+        limit_req zone=messages_session burst=20 nodelay;
+        include /etc/nginx/snippets/web-upstream.conf;
+    }
+    location = /api/friends/requests {
+        # Per session. Friend request spam.
+        limit_req zone=friend_request_session burst=10 nodelay;
+        include /etc/nginx/snippets/web-upstream.conf;
+    }
+
     # Everything else: Next.js (pages, route handlers, Server Actions).
     location / {
-        set $web_upstream http://web:3000;
-        proxy_pass $web_upstream;
-        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/web-upstream.conf;
     }
 }

@@ -16,7 +16,11 @@ Send a message to a friend.
 - **Success:** 201 · `ChatMessage`
 - **Errors:** 400 (invalid body, empty or oversized content, self-message) ·
   401 · 403 (not currently friends) · 409 (retry after a concurrent
-  friendship change)
+  friendship change) · 429 (rate limit, from nginx)
+- **Limit:** 30 messages per minute per session, with a burst of 20, set in
+  nginx (#196, `docs/infra/README.md`). Over it: `429` with
+  `{ "errors": { "_": "Too many requests. Try again in a minute." } }` and
+  `Retry-After: 60`. Reading history (`GET`) is not limited.
 
 The database write and friendship check use a serializable transaction.
 Realtime delivery happens only after the message is committed. A realtime

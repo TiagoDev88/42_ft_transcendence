@@ -104,7 +104,12 @@ or
 - **Reverse request already pending:** accept it and return
   `200 · { "status": "friends", "friend": FriendProfile }`
 - **Errors:** `400` (invalid body or adding myself), `401`, `404` (unknown
-  user), `409` (already friends or I already have a pending request)
+  user), `409` (already friends or I already have a pending request), `429`
+  (rate limit, from nginx)
+- **Limit:** 10 requests per minute per session, with a burst of 10, set in
+  nginx (#196, `docs/infra/README.md`). Over it: `429` with
+  `{ "errors": { "_": "Too many requests. Try again in a minute." } }` and
+  `Retry-After: 60`. Accept, decline and cancel are not limited.
 
 The lookup in both directions and the create-or-accept operation must happen
 in a serializable transaction, retrying serialization conflicts. This

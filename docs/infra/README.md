@@ -98,7 +98,29 @@ browser ──https──▶ nginx /grafana/ ──▶ grafana :3000 ──query
 | `/socket.io/` | realtime | WebSocket upgrade, 75 s read timeout (> Socket.io ping) |
 | `/grafana/` | grafana | Grafana's own login. URI passed unchanged (Grafana serves from the sub-path). `/grafana` → 301 to `/grafana/` |
 | `/api/metrics`, `/internal/*`, `/grafana/metrics` | — | **404**: internal-only endpoints, never exposed |
+| `POST /api/register`, `POST /api/messages`, `POST /api/friends/requests` | web | **Rate limited** by nginx (below) |
 | everything else | web | pages, route handlers, Server Actions, dev hot reload |
+
+**Rate limits (#196)**
+
+nginx limits the routes that the app does not limit itself:
+
+| Route | Counted per | Rate | Burst (`nodelay`) | Why |
+|---|---|---|---|---|
+| `POST /api/register` | IP | 30 per minute | 40 | Accounts created by a script, and the password hashing each one costs. The burst covers one full `make smoke-api` run (about 28 accounts) |
+| `POST /api/messages` | session | 30 per minute | 20 | Message spam. Fast typing is about one message every 2 s. `GET` (history) is not limited |
+| `POST /api/friends/requests` | session | 10 per minute | 10 | Friend request spam |
+
+- With a burst of N, N + 1 requests pass at once, then one more every 60/rate seconds. Over the limit nginx answers **429** itself, in the D-2 format: `{"errors":{"_":"Too many requests. Try again in a minute."}}`, with `Retry-After: 60`, `Cache-Control: no-store` and the security headers.
+- **Session** = the value of Better Auth's `__Secure-better-auth.session_token` cookie (no cookie: the IP). A fake cookie gets a bucket of its own, but the app answers 401 before doing any work.
+- **One IP for everybody.** The ports are published on `127.0.0.1` through Docker's port proxy (rootful) or the rootless port driver, so nginx sees the same address for every client. A per-IP limit is therefore one limit for the whole deployment: acceptable only for register, with generous values.
+- **Not here: login and change password.** The app limits them per email and per user (auth D-1, `lib/api/password-rate-limit.ts`), which is the right key. A per-IP limit in nginx would let one person lock every login at once, and would answer before the app's own 429. The Public API (auth D-3) is also limited in the app, per user.
+- A 429 from the app passes through nginx unchanged (`proxy_intercept_errors` is off).
+- The access log ends with `rl=PASSED`, `rl=REJECTED` or `rl=-` (route not limited). Rejections are also in the error log, as `warn`, with the zone name.
+- The counters live in nginx's memory: `docker compose restart nginx` empties them.
+- Kill switch: uncomment `limit_req_dry_run on;` in the template and run `make`. Nothing is blocked, and the log shows `rl=REJECTED_DRY_RUN`.
+- Check the running config: `docker compose exec nginx nginx -T | grep limit_req`.
+- Test: `scripts/smoke/nginx-rate-limit.sh`, in `make smoke-api`. It does not fill the register bucket, because that would block the other scripts for a minute.
 
 **Health and metrics endpoints** (contract: [ADR-0008](../architecture/adr/0008-observability-and-health-contract.md))
 
@@ -337,6 +359,7 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 | `service "db-roles" didn't complete successfully` | `make logs s=db-roles`. `POSTGRES_EXPORTER_PASSWORD is empty or unset` means `.env` lacks it: run `make env`. `permission denied` on `/roles.sql` means the file is not readable by others in your checkout (`chmod 644 infra/postgres/roles.sql`). |
 | `pg_up` is 0 / exporter logs `password authentication failed` | The exporter's password differs from the role's. Run `make` again: `db-roles` sets the role's password from `.env` on every start. |
 | A target is down in Prometheus | Query `/api/v1/targets` (section 3): `lastError` gives the reason. `404` from web means the request carried `X-Real-IP`; a timeout means the service is down or not on `backend`. |
+| 429 `Try again in a minute.` on register, messages or friend requests | nginx's rate limit (section 3), common after manual tests. Wait a minute, or `docker compose restart nginx` to empty the counters. `make logs s=nginx` shows `rl=REJECTED` |
 | CSS/JS 404 in production mode | Static assets missing from the image: check the `COPY` of `.next/static` and `public` in `apps/web/Dockerfile`. |
 | `EACCES` in `make dev` | `DEV_UID`/`DEV_GID` do not match your Docker mode (for example, `.env` created before switching between rootless and rootful). Delete both lines from `.env`, run `make env`, then `make dev`. |
 
@@ -351,6 +374,7 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 - `web` and `realtime` run as the unprivileged `node` user with all Linux capabilities dropped and `no-new-privileges`. Application files in the images are owned by root (read-only for the app).
 - `nginx` and `postgres` have `no-new-privileges` but keep their default capabilities: their entrypoints need `CHOWN`, `SETUID` and `SETGID` to drop privileges. Dropping the rest with an explicit `cap_add` is a follow-up that needs testing.
 - In dev mode, containers mount only their own source: `.env` and `.git` stay on the host (section 4).
-- nginx overwrites `X-Forwarded-For` (it is the first hop), so clients cannot spoof their IP to the apps. With rootless Docker, nginx may see the gateway address instead of the client's, depending on the port driver: keep that in mind for per-IP rate limits.
+- nginx overwrites `X-Forwarded-For` (it is the first hop), so clients cannot spoof their IP to the apps. nginx itself sees one address for every client (Docker's port proxy, or the rootless port driver), so its per-IP rate limit is one limit for everybody (section 3, Rate limits).
+- Rate limits (#196): known gaps. Login has no per-IP limit, so one password tried against many emails (password spraying) is only limited per email by the app. One person can fill the register bucket and block sign-ups for everybody for about a minute. Both are accepted for a deployment bound to `127.0.0.1`.
 - Secrets never enter images: `.dockerignore` excludes `.env` files at any depth (`**/.env`, `**/.env.*`) and certificates, and secrets are passed only at runtime.
 - Secrets committed to Git cannot be truly removed from history. If one leaks, **rotate it** first, then clean up.
