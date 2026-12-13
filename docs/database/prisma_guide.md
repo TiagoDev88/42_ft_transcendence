@@ -2,7 +2,7 @@
 
 How to use the database in JUNO: run Prisma commands, see the tables, apply new migrations and use the client in code. For the concepts (what an ORM, a migration or the client is), read [`setup_prisma_101.md`](setup_prisma_101.md). The design of the tables is in [`er_diagram_mvp.md`](er_diagram_mvp.md).
 
-This is a living document: it describes the project as it is now, and it is updated when the way we work changes (Prisma Studio).
+This is a living document: it describes the project as it is now, and it is updated when the way we work changes.
 
 ## 1. Who changes what
 
@@ -25,7 +25,9 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml exec -w /repo/app
 - `exec web` runs the command in the `web` container, the only one that reaches Postgres.
 - `-w /repo/apps/web` runs it in the folder of `prisma.config.ts` and `prisma/`. Without it: *"Could not find Prisma Schema"*.
 
-Tip: save it as an alias in your shell (`~/.bashrc`), then write `juno-prisma migrate status`:
+Shortcut (#159): `make prisma args="<command>"` runs the same thing, for example `make prisma args="migrate status"`. It stops with a clear message if `make dev` is not running.
+
+Or save the prefix as an alias in your shell (`~/.bashrc`), then write `juno-prisma migrate status`:
 
 ```bash
 alias juno-prisma='docker compose -f docker-compose.yml -f docker-compose.dev.yml exec -w /repo/apps/web web npx prisma'
@@ -43,7 +45,17 @@ If a migration fails, `web` does not start and `make` says `service "migrate" di
 
 ## 4. See the tables
 
-Prisma Studio is not available yet: its port (5555) is not published by the dev stack (#74). Meanwhile, use `psql` in the Postgres container:
+**Prisma Studio** (#159), with `make dev` running:
+
+```bash
+make studio        # open http://127.0.0.1:5555, Ctrl+C to stop
+```
+
+- Studio has **no login** and can **edit and delete** any row. That is why it runs only while the command runs, and only `127.0.0.1` of your machine can reach it. Never publish it on `0.0.0.0`.
+- In a VM reached from your host browser (VirtualBox NAT), open a tunnel from the host: `ssh -L 5555:127.0.0.1:5555 <user>@<vm>`, then open `http://127.0.0.1:5555` on the host.
+- How it works: Studio listens on `127.0.0.1` inside its container, which a published port cannot reach. A small relay (`scripts/dev/studio-forward.mjs`) forwards the container's port 5556 to it, and the host publishes 5556 on `127.0.0.1:5555`.
+
+Or use `psql` in the Postgres container:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
@@ -89,8 +101,9 @@ const items = await prisma.tracking.findMany({
    ```
 3. **Create and apply the migration**, with a name that says what changes:
    ```bash
-   juno-prisma migrate dev --name add_catalog_models
+   make migrate name=add_catalog_models
    ```
+   Same as `juno-prisma migrate dev --name add_catalog_models`; the name accepts only `a-z`, `0-9` and `_`. If Prisma detects drift, it offers to **reset the database**: that deletes your dev data (`make prisma args="db seed"` brings the demo users back, section 7).
 4. **Read the generated SQL** in `prisma/migrations/<date>_<name>/migration.sql`. It must contain only what you changed (see section 8).
 5. **Check** that the schema and the database match:
    ```bash

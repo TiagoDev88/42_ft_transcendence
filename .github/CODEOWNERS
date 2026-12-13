@@ -1,8 +1,28 @@
 # Code owners: GitHub requests a review from the owner when a pull request
 # changes these files. The last matching line wins.
 
+# Infra, DevOps and observability (Epic 5, #159)
+/Makefile                 @ghenriqub
+/docker-compose*.yml      @ghenriqub
+/.dockerignore            @ghenriqub
+/.env.example             @ghenriqub
+/apps/*/Dockerfile        @ghenriqub
+/infra/                   @ghenriqub
+/scripts/gen-env.sh       @ghenriqub
+/scripts/dev/             @ghenriqub
+/scripts/smoke/e2e.sh     @ghenriqub
+/.github/workflows/       @ghenriqub
+/docs/infra/              @ghenriqub
+/docs/architecture/adr/   @ghenriqub
+# The root package.json holds `allowScripts`: which dependencies may run code
+# at install time (supply chain). The lockfile is left out: it changes with
+# every dependency update.
+/package.json             @ghenriqub
+
 # Database schema and migrations (ORM module, #12)
-/apps/web/prisma/    @gongabriela
+/apps/web/prisma/         @gongabriela
+# Database roles outside Prisma (#64): cluster config, and database access
+/infra/postgres/          @ghenriqub @gongabriela
 
 # Who owns what: changes to this file need the Tech Lead's review
-/.github/CODEOWNERS  @ghenriqub
+/.github/CODEOWNERS       @ghenriqub

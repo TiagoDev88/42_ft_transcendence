@@ -54,6 +54,9 @@ Then, once:
 | `make clean` | Stop and **delete this project's volumes** (database, certificate, Prometheus metrics) |
 | `make re` | `clean` + `make` |
 | `make help` | List the targets |
+| `make migrate name=<change>` | Dev only: create a migration from schema changes ([Prisma guide](../database/prisma_guide.md)) |
+| `make prisma args="<command>"` | Dev only: run a Prisma command in the `web` container, e.g. `args="migrate status"` |
+| `make studio` | Dev only: Prisma Studio on `http://127.0.0.1:5555` while it runs (Ctrl+C to stop) |
 
 Every target is scoped to the Compose project `juno`. None of them touches other containers, images or volumes on your machine (no `docker system prune`).
 
@@ -376,5 +379,7 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 - In dev mode, containers mount only their own source: `.env` and `.git` stay on the host (section 4).
 - nginx overwrites `X-Forwarded-For` (it is the first hop), so clients cannot spoof their IP to the apps. nginx itself sees one address for every client (Docker's port proxy, or the rootless port driver), so its per-IP rate limit is one limit for everybody (section 3, Rate limits).
 - Rate limits (#196): known gaps. Login has no per-IP limit, so one password tried against many emails (password spraying) is only limited per email by the app. One person can fill the register bucket and block sign-ups for everybody for about a minute. Both are accepted for a deployment bound to `127.0.0.1`.
+- Install scripts (#159): a dependency can run any code during `npm ci`, as root in the build and as you on your machine. `allowScripts` in the root `package.json` lists the packages that may: `@prisma/engines` (downloads the schema engine), `prisma` (checks the Node.js version) and `esbuild` (checks its native binary), each pinned to the reviewed version. `@scarf/scarf` (install analytics, pulled in by `swagger-ui-dist`) is denied. With npm 11.16 or later, `npm ci` names any package that is not reviewed yet: check it with `npm install-scripts ls`, read what its script does, then `npm install-scripts approve <pkg>` or `deny <pkg>`. A version bump of an approved package needs a new approval: that is the point. npm 12 blocks unreviewed scripts by default.
+- Telemetry (#159): `CHECKPOINT_DISABLE=1` (Prisma CLI) and `NEXT_TELEMETRY_DISABLED=1` are set in every build stage of the web image and in CI. Prisma Studio (`make studio`, dev only) has no login: it is reachable only on `127.0.0.1` and only while the command runs.
 - Secrets never enter images: `.dockerignore` excludes `.env` files at any depth (`**/.env`, `**/.env.*`) and certificates, and secrets are passed only at runtime.
 - Secrets committed to Git cannot be truly removed from history. If one leaks, **rotate it** first, then clean up.
