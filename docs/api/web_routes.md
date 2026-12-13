@@ -373,6 +373,52 @@ removed rating no longer appear in this history.
 
 ---
 
+## My stats
+
+### `GET /api/me/stats`
+
+My stats for a period (#62): movies and time watched, movies per week, top genres, my ratings and my streaks. Metric definitions: [`docs/product/stats.md`](../product/stats.md). Reads our database only, so it works when TMDB is down.
+
+- **Type:** route handler
+- **Name / path:** `GET /api/me/stats?range=&tz=`
+- **Input:** optional `range`: `4w`, `3m` (default), `12m` or `all` · optional `tz`: IANA time zone (`Europe/Lisbon`). Without `tz`, the `juno_tz` cookie set by the `/stats` page, else UTC. An unknown time zone is counted in UTC (not an error). Any other parameter is a 400: the stats are always the session user's, never another user's.
+- **Output (success):** 200 · `MyStats`
+- **Errors:** 400 (`range`, `tz` longer than 64, unknown parameter) · 401
+- **Shared type:** `MyStats`, `statsQuerySchema`
+- **Ready on:** Sprint 5 (#62)
+
+```json
+{
+  "range": "4w",
+  "timeZone": "Europe/Lisbon",
+  "from": "2026-11-16",
+  "to": "2026-12-13",
+  "moviesWatched": 6,
+  "minutesWatched": 801,
+  "moviesWithoutRuntime": 0,
+  "perPeriod": {
+    "unit": "week",
+    "buckets": [
+      { "start": "2026-11-16", "count": 1 },
+      { "start": "2026-11-23", "count": 0 },
+      { "start": "2026-11-30", "count": 2 },
+      { "start": "2026-12-07", "count": 3 }
+    ]
+  },
+  "genres": [{ "name": "Science Fiction", "count": 4 }, { "name": "Drama", "count": 3 }],
+  "ratings": [
+    { "value": 1, "count": 0 }, { "value": 2, "count": 0 }, { "value": 3, "count": 1 },
+    { "value": 4, "count": 2 }, { "value": 5, "count": 3 }
+  ],
+  "averageRating": 4.3,
+  "streak": { "current": 2, "longest": 3 }
+}
+```
+
+`from`, `to` and every `start` are local dates in `timeZone`. `from` is `null` for `all`, which counts per month (`"unit": "month"`).
+
+---
+
 ## Live updates
 
 Adding or moving a movie and rating it are sent to the user's friends as `activity:new` events after the change is saved (`docs/realtime/events.md`). Removals produce no event. If the realtime service is down, the change is still saved (ADR-0003).

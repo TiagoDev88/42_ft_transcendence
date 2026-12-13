@@ -117,7 +117,7 @@ restore: env ## Restore the newest backup (or one: make restore b=<folder in ./b
 	@sh scripts/restore.sh $(b)
 
 smoke-api: ## Run the API acceptance tests against the running stack
-		@for t in friends-api messages-api users-api delete-account api-keys-cap avatar public-api public-api-rate-limit better-auth-routes oauth-users password-rate-limit nginx-rate-limit; do \
+		@for t in friends-api messages-api users-api delete-account api-keys-cap avatar public-api public-api-rate-limit better-auth-routes oauth-users password-rate-limit stats-api nginx-rate-limit; do \
 		echo "== $$t"; sh scripts/smoke/$$t.sh || exit 1; \
 	done
 

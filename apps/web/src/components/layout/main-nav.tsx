@@ -3,6 +3,7 @@
 import {
   Activity,
   Bookmark,
+  ChartColumn,
   CircleCheck,
   CircleOff,
   CirclePlay,
@@ -48,6 +49,8 @@ const groups: { label?: string; items: NavItem[] }[] = [
       { key: "overview", label: "Overview", href: "/", icon: LayoutGrid },
       { key: "discover", label: "Discover", href: "/discover", icon: Compass },
       { key: "activity", label: "Activity", href: "/activity", icon: Activity },
+      // Bonus #62: my own stats.
+      { key: "stats", label: "Stats", href: "/stats", icon: ChartColumn },
       {
         key: "friends",
         label: "Friends",
@@ -87,7 +90,7 @@ function activeKey(pathname: string, tab: string | null): string | null {
   if (pathname.startsWith("/lists")) {
     return `list-${statusFromTab(tab)}`;
   }
-  for (const key of ["discover", "activity", "friends", "chat"]) {
+  for (const key of ["discover", "activity", "stats", "friends", "chat"]) {
     if (pathname === `/${key}` || pathname.startsWith(`/${key}/`)) return key;
   }
   return null;

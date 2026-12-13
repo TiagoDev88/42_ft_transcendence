@@ -120,7 +120,7 @@ nginx limits the routes that the app does not limit itself:
 
 | Route | Counted per | Rate | Burst (`nodelay`) | Why |
 |---|---|---|---|---|
-| `POST /api/register` | IP | 30 per minute | 40 | Accounts created by a script, and the password hashing each one costs. The burst covers one full `make smoke-api` run (about 28 accounts) |
+| `POST /api/register` | IP | 30 per minute | 40 | Accounts created by a script, and the password hashing each one costs. The burst covers one full `make smoke-api` run (about 30 accounts) |
 | `POST /api/messages` | session | 30 per minute | 20 | Message spam. Fast typing is about one message every 2 s. `GET` (history) is not limited |
 | `POST /api/friends/requests` | session | 10 per minute | 10 | Friend request spam |
 
