@@ -140,7 +140,7 @@ server {
     location = /api/register {
         # Per IP (= for everybody, see the top of this file). Account creation
         # by a script, and the password hashing it costs. Burst 40 covers one
-        # full "make smoke-api" run (about 28 accounts).
+        # full "make smoke-api" run (about 30 accounts).
         limit_req zone=register_ip burst=40 nodelay;
         include /etc/nginx/snippets/web-upstream.conf;
     }
