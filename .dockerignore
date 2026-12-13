@@ -10,6 +10,8 @@
 **/*.pem
 **/*.key
 infra/certs
+# Backups (#61): never sent to the build context, never in an image layer.
+backups
 
 **/node_modules
 **/.next

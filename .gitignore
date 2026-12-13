@@ -7,6 +7,8 @@
 *.crt
 *.p12
 infra/certs/
+# Database and avatar backups (#61): password hashes, sessions, personal data.
+/backups/
 
 # --- Dependencies ------------------------------------------------------------
 node_modules/

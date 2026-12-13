@@ -1,7 +1,8 @@
 # JUNO infrastructure: developer guide
 
 How to run JUNO locally, what runs where, and what to do when something breaks.
-Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #63, #64, #66, #68, #71, #74 (parent #57).
+Owner: Gabriel (Tech Lead / DevOps). Cards: #20, #21, #22, #61, #63, #64, #66, #68, #71, #74 (parent #57).
+Backups, restore and disaster recovery: [backup-restore.md](backup-restore.md).
 Architecture decisions: `docs/architecture/adr/` (ADR-0001 to 0006, proposed in #122).
 
 ---
@@ -34,7 +35,7 @@ make
 
 `make` creates `.env` (with generated secrets), builds the images, starts everything and returns only when every service is healthy.
 
-Open **<https://localhost:8443>**. Grafana is at **<https://localhost:8443/grafana/>** (user `admin`, password: `grep GRAFANA_ADMIN_PASSWORD .env`). The first build downloads the images and npm packages, so it needs internet and takes a few minutes.
+Open **<https://localhost:8443>**. Grafana is at **<https://localhost:8443/grafana/>** (user `admin`, password: `grep GRAFANA_ADMIN_PASSWORD .env`). The status page is at **<https://localhost:8443/status>** (user `admin`, password: `grep STATUS_PAGE_PASSWORD .env`). The first build downloads the images and npm packages, so it needs internet and takes a few minutes.
 
 Then, once:
 
@@ -51,8 +52,12 @@ Then, once:
 | `make ps` | Services and health status |
 | `make smoke` | End-to-end check of a running `make` stack (same as CI). It **restarts the stack** to test persistence |
 | `make config` | Validate the compose files and `.env` |
-| `make clean` | Stop and **delete this project's volumes** (database, certificate, Prometheus metrics) |
+| `make backup` | Take a backup now, into `./backups` ([backup-restore.md](backup-restore.md)) |
+| `make restore` / `make restore b=<folder>` | Restore the newest backup, or the one named (asks for confirmation) |
+| `make smoke-restore` | Backup → simulated disaster → restore → checks. **Destructive** (same as CI) |
+| `make clean` | Stop and **delete this project's volumes** (database, certificate, Prometheus metrics). `./backups` is kept |
 | `make re` | `clean` + `make` |
+| `make fclean` | `clean` + delete the images **and `./backups`** |
 | `make help` | List the targets |
 
 Every target is scoped to the Compose project `juno`. None of them touches other containers, images or volumes on your machine (no `docker system prune`).
@@ -70,6 +75,9 @@ prometheus :9090 ──scrape──▶ web /api/metrics, realtime /metrics,
 db-roles (one-shot, after postgres): creates/updates juno_exporter
 browser ──https──▶ nginx /grafana/ ──▶ grafana :3000 ──query──▶ prometheus :9090
                                                 └──read───▶ alertmanager :9093 ◀──alerts── prometheus
+backup ──pg_dump (role juno_backup)──▶ postgres;  avatars volume (read-only) ──▶ ./backups on the host
+browser ──https + Basic login──▶ nginx /status ──▶ web ──checks──▶ every service, ./backups/.status
+restore-db, restore-avatars (one-shots, `make restore` only) ◀──stdin── scripts/restore.sh
 ```
 
 | Service | Image | Role | Reachable from |
@@ -83,6 +91,8 @@ browser ──https──▶ nginx /grafana/ ──▶ grafana :3000 ──query
 | `postgres-exporter` | `postgres-exporter` 0.20.1 | Database metrics for Prometheus, as `juno_exporter` (`pg_monitor`: statistics only, no table data) | Prometheus (`backend` only, no published port) |
 | `grafana` | `infra/grafana` (Grafana 13.3) | Dashboards behind a login, served at `/grafana/`. Datasource and dashboards provisioned from the image; **no volume** (section 3, Grafana) | nginx (`backend` only, no published port, no internet) |
 | `prometheus` | `infra/prometheus` (Prometheus 3.13 LTS) | Metrics store: scrapes `web`, `realtime`, `postgres-exporter`, `alertmanager` and itself every 15 s; evaluates the alerting rules; keeps 7 days or 512 MB, volume `juno_prometheus-data` | the `backend` network only (no published port; its UI has no login) |
+| `backup` | `postgres:18-trixie` + `infra/backup/*.sh` | Backup at start and every 6 h: `pg_dump` as `juno_backup` (`pg_read_all_data`: reads, cannot write) + the avatars, into `./backups` (bind mount, owned by you, `700`/`600`). One version: each backup replaces the previous one; an empty database never replaces a backup with accounts | nothing (`backend` only, no published port) |
+| `restore-db`, `restore-avatars` | `postgres:18-trixie` | **One-shots of `make restore`** (profile `restore`, never started by `up`): read the backup on stdin. The database as the owner, in one transaction; the avatars as uid 1000, without network | nothing |
 | `alertmanager` | `infra/alertmanager` (Alertmanager 0.34) | Receives the alerts Prometheus fires, groups them; no external receiver; **no volume** (section 3, Alerting) | Prometheus and Grafana (`backend` only, no published port; its UI has no login) |
 
 **Networks**
@@ -129,6 +139,9 @@ nginx limits the routes that the app does not limit itself:
 | web | `GET /api/health` | `GET /api/health/ready` (checks the database, 503 if down) | `GET /api/metrics` |
 | realtime | `GET /health` | `GET /health/ready` (checks web, 503 if unavailable) | `GET /metrics` |
 | nginx | `GET /nginx-health` | — | — |
+| backup | `infra/backup/healthcheck.sh`: last backup succeeded and is younger than 2 intervals + 15 min | — | — |
+
+**Status page** (#61, [ADR-0009](../architecture/adr/0009-backups-and-status-page.md)): `/status` (page, refreshes every 30 s) and `/api/status` (JSON), HTTP Basic login with `STATUS_PAGE_USER` / `STATUS_PAGE_PASSWORD` from `.env`. `web` checks each service's liveness over `backend` (2 s timeout), the database, TMDB and the backup status file, and caches the result 15 s. It shows up / down only: no versions, hosts or errors.
 
 To read the metrics by hand (they are not reachable from the host):
 
@@ -148,7 +161,7 @@ docker compose exec nginx curl -s http://prometheus:9090/api/v1/targets
 
 Reloading the config or deleting data over HTTP is disabled on purpose (no `--web.enable-lifecycle`, no `--web.enable-admin-api`). To reset the stored metrics, delete the volume: `docker volume rm juno_prometheus-data` with the stack stopped.
 
-Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`. In parallel: `postgres` healthy → `db-roles` exits 0 → `postgres-exporter`. `grafana`, `prometheus` and `alertmanager` start independently: nginx does not wait for Grafana, so a monitoring problem never keeps the app down (`/grafana/` answers 502 until Grafana is up).
+Start order is enforced with health conditions: `postgres` healthy → `migrate` exits 0 → `web` healthy, `realtime` healthy → `nginx`. In parallel: `postgres` healthy → `db-roles` exits 0 → `postgres-exporter`. `backup` starts after `db-roles`, `migrate` and a healthy `web` (web creates the avatars volume with the right owner), and `make` waits for its first backup. `grafana`, `prometheus` and `alertmanager` start independently: nginx does not wait for Grafana, so a monitoring problem never keeps the app down (`/grafana/` answers 502 until Grafana is up).
 
 **Grafana** (#66, #68). Open `PUBLIC_ORIGIN/grafana/` (not `127.0.0.1`: the login form and Grafana Live check the Origin against it) and log in as `GRAFANA_ADMIN_USER` (default `admin`) with `GRAFANA_ADMIN_PASSWORD` from `.env`. Sign-up, anonymous access, public dashboards and external snapshots are off. After 5 failed logins for one user name, Grafana blocks that user for 5 minutes.
 
@@ -279,6 +292,7 @@ TLS policy: TLS 1.2 and 1.3 only. **No HSTS** on purpose: on `localhost`, Chrome
 - `INTERNAL_API_SECRET` is generated by `make env` and shared only by `web` and `realtime` for internal requests.
 - `FT_CLIENT_ID` and `FT_CLIENT_SECRET` (Sign in with 42, #126) are optional and given only to `web`. Fill them in by hand from your own 42 app, with the callback `PUBLIC_ORIGIN` + `/api/auth/callback/intra42`. With them empty, the app starts and the 42 provider does not exist.
 - `POSTGRES_EXPORTER_PASSWORD` is generated by `make env` and given only to `db-roles` (which sets it) and `postgres-exporter` (which uses it). On an existing `.env`, `make` appends it automatically.
+- `STATUS_PAGE_PASSWORD` (status page login) and `POSTGRES_BACKUP_PASSWORD` (role `juno_backup`) are generated by `make env`. `BACKUP_UID`/`BACKUP_GID` are detected like `DEV_UID`/`DEV_GID`. `make env` also creates `./backups` (`700`) before Docker can create it as root.
 - `GRAFANA_ADMIN_PASSWORD` and `GRAFANA_SECRET_KEY` are generated by `make env` and given only to `grafana`. Change the password in `.env` and run `make`: it applies on the next start (no volume). `GRAFANA_ADMIN_USER` defaults to `admin`.
 - Values are read by both `make` and `docker compose`, and both expand `$`. The generated secrets are hex; avoid `$` in values you set by hand.
 - Each container receives **only the variables it needs** (explicit `environment:` blocks in `docker-compose.yml`, no `env_file`). nginx never sees the database password.
@@ -296,7 +310,7 @@ Runs on every pull request to `main` (and on pushes to `main`):
 |---|---|
 | Lint, typecheck, build | `npm ci`, ESLint, TypeScript, `next build` + realtime build |
 | Secret scan | gitleaks over the **whole Git history** |
-| Docker stack | `make config`, `make` on a clean runner (the clean-clone test), then `make smoke` |
+| Docker stack | `make config`, `make` on a clean runner (the clean-clone test), `make smoke`, `make smoke-api`, then `make smoke-restore` (backup and restore drill) |
 | Docker dev mode | `make dev`, web and Socket.io answer through nginx, and the dev containers cannot see `.env` or `.git` |
 
 `make smoke` (`scripts/smoke/e2e.sh`) needs only `docker compose` and `curl`. It checks:
@@ -313,6 +327,8 @@ Runs on every pull request to `main` (and on pushes to `main`):
 - `/api/metrics` and `/internal/*` blocked;
 - a `wss://` handshake that reaches Socket.io (HTTP 101 plus the Engine.IO `open` packet), and a foreign Origin rejected;
 - no published Postgres port and no internet from the internal network;
+- status page: 401 without or with wrong credentials, 200 with the `.env` ones, no service down, the last backup shown, no error details;
+- backups: `backup` healthy with no published port, a complete backup whose checksums match, `700`/`600` and owned by you, only one version kept, ignored by Git, `web` sees only the status file, `juno_backup` is `pg_read_all_data`, not superuser, and cannot write;
 - **data persisting across `docker compose down` / `up`**.
 
 CI runs on rootful Docker, so it does not cover rootless: run `make smoke` on a cluster machine before a release.
@@ -341,6 +357,8 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 | `required variable ... run make env` | `.env` is missing or incomplete. Run `make env`. |
 | `gen-env: error: ... is empty in .env` | A secret line exists without a value. Delete that line and run `make env`. |
 | `e2e: the dev stack is running` | `make smoke` only tests evaluation mode: `make dev-down && make`, then `make smoke`. |
+| `backup` is unhealthy / `make` fails on it | `make logs s=backup`. Section 6 of [backup-restore.md](backup-restore.md). |
+| `/status` keeps asking for the login | User `admin` (or `STATUS_PAGE_USER`), password: `grep STATUS_PAGE_PASSWORD .env`. |
 | Socket connects then drops / `websocket error` | `PUBLIC_ORIGIN` does not match the URL in the browser bar (the port counts). |
 | "Invalid Server Actions request" | Same cause: the origin seen by Next.js differs from the browser's. |
 | `/api/health/ready` returns 503 | Database not reachable or wrong credentials: `make logs s=web` shows the reason. If you changed `POSTGRES_PASSWORD` after the first start, Postgres still has the old one: `make clean` (deletes data) or change it with `ALTER USER`. |
@@ -376,5 +394,7 @@ The `main` ruleset does not require these checks yet (to be decided in ADR-0007)
 - In dev mode, containers mount only their own source: `.env` and `.git` stay on the host (section 4).
 - nginx overwrites `X-Forwarded-For` (it is the first hop), so clients cannot spoof their IP to the apps. nginx itself sees one address for every client (Docker's port proxy, or the rootless port driver), so its per-IP rate limit is one limit for everybody (section 3, Rate limits).
 - Rate limits (#196): known gaps. Login has no per-IP limit, so one password tried against many emails (password spraying) is only limited per email by the app. One person can fill the register bucket and block sign-ups for everybody for about a minute. Both are accepted for a deployment bound to `127.0.0.1`.
+- Backups hold password hashes, API key hashes and sessions: `./backups` is `700`/`600`, owned by you, ignored by Git and by the Docker build context. The backup service reads the database as `juno_backup` (cannot write); only `make restore` uses the owner's password. `web` mounts only `./backups/.status`.
+- The status page has its own login (Basic, over HTTPS only), compared in constant time, and shows up / down only. There is no rate limit on it in `web`; the password is 64 random hex characters.
 - Secrets never enter images: `.dockerignore` excludes `.env` files at any depth (`**/.env`, `**/.env.*`) and certificates, and secrets are passed only at runtime.
 - Secrets committed to Git cannot be truly removed from history. If one leaks, **rotate it** first, then clean up.
