@@ -11,6 +11,9 @@
 #   db-roles (one-shot, after postgres): creates the exporter's read-only role
 #   nginx /grafana/ --> grafana:3000 (login) --query--> prometheus:9090
 #   seed (one-shot, optional, after the stack is healthy): creates the demo users
+#   backup --pg_dump (read-only role) + avatars--> ./backups on the host (#61)
+#   web /status --checks--> postgres, realtime, TMDB, monitoring, backup status
+#   restore-db, restore-avatars (one-shots, `make restore` only)
 # Only nginx publishes ports. Postgres and realtime are on an internal network
 # with no route to the internet; web and seed also join `edge` for outbound TMDB
 # calls.
@@ -72,6 +75,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
       POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?run make env}
+      # Role juno_backup of the backup service (#61).
+      POSTGRES_BACKUP_PASSWORD: ${POSTGRES_BACKUP_PASSWORD:?run make env}
     volumes:
       - ./infra/postgres/roles.sql:/roles.sql:ro
     depends_on:
@@ -125,8 +130,16 @@ services:
       FT_CLIENT_SECRET: ${FT_CLIENT_SECRET:-}
       # Uploaded avatars (#42). Required in production: without it uploads answer 500.
       AVATAR_DIR: /app/uploads/avatars
+      # Status page (#61): HTTP Basic login, separate from the user accounts.
+      STATUS_PAGE_USER: ${STATUS_PAGE_USER:-admin}
+      STATUS_PAGE_PASSWORD: ${STATUS_PAGE_PASSWORD:?run make env}
+      # The status page calls the backups late after two missed intervals.
+      BACKUP_INTERVAL_MINUTES: ${BACKUP_INTERVAL_MINUTES:-360}
     volumes:
       - avatars:/app/uploads/avatars
+      # Status file of the backups (#61): timestamps only. Only this
+      # subfolder is mounted, so web never sees the dumps themselves.
+      - ./backups/.status:/backup-status:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -174,6 +187,106 @@ services:
     networks:
       - backend
       - edge
+    logging: *logging
+
+  # Automatic backups (#61): the database and the avatars, once at start and
+  # then every BACKUP_INTERVAL_MINUTES, into ./backups on the host (ignored by
+  # Git and by the Docker build context). One version: each new backup
+  # replaces the previous one, and a database with no accounts never
+  # replaces a backup that has some (infra/backup/backup.sh).
+  # Procedure, restore and disaster scenarios: docs/infra/backup-restore.md.
+  #
+  # - Runs as BACKUP_UID:BACKUP_GID (`make env`: your uid, or 0 with rootless
+  #   Docker, where container root is your user), so the files on the host
+  #   are yours: read, copy or delete them without sudo. Folders 700, files
+  #   600: dumps hold password hashes, API key hashes and sessions.
+  # - Connects as juno_backup (pg_read_all_data): it can read every table
+  #   and cannot write. Only the restore uses the owner's password.
+  # - A bind mount, not a named volume: `make clean` deletes the named
+  #   volumes, and a backup that dies with the database is no backup.
+  #   `make fclean` deletes ./backups too.
+  # - Same image as postgres: pg_dump must not be older than the server.
+  backup:
+    image: postgres:18-trixie
+    <<: *hardening
+    cap_drop: [ALL]
+    init: true
+    user: "${BACKUP_UID:?run make env}:${BACKUP_GID:?run make env}"
+    restart: unless-stopped
+    # Replaces the image's entrypoint and command (no server here).
+    entrypoint: ["sh", "/scripts/entrypoint.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: juno_backup
+      PGPASSWORD: ${POSTGRES_BACKUP_PASSWORD:?run make env}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_INTERVAL_MINUTES: ${BACKUP_INTERVAL_MINUTES:-360}
+      # BACKUP_UID may have no home in this image; libpq and tar look for one.
+      HOME: /tmp
+    volumes:
+      - ./backups:/backups
+      - avatars:/avatars:ro
+      - ./infra/backup:/scripts:ro
+    depends_on:
+      # The role exists and the schema is migrated before the first dump.
+      db-roles:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+      # web mounts `avatars` first, so Docker creates the volume owned by
+      # node (from the web image). Mounted first here, it would be root's.
+      web:
+        condition: service_healthy
+    networks:
+      - backend
+    healthcheck:
+      # Last scheduled backup succeeded and is recent (reads a file only).
+      test: ["CMD", "sh", "/scripts/healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    logging: *logging
+
+  # One-shots of `make restore` (scripts/restore.sh), never started by `up`:
+  # the profile keeps them out. The host streams the backup files to them on
+  # stdin, so neither mounts ./backups.
+  #
+  # Database: as the owner (it drops and recreates the schema), in one
+  # transaction: if anything fails, nothing changes.
+  restore-db:
+    profiles: [restore]
+    image: postgres:18-trixie
+    <<: *hardening
+    cap_drop: [ALL]
+    user: postgres
+    restart: "no"
+    entrypoint: ["sh", "/scripts/restore-db.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    volumes:
+      - ./infra/backup:/scripts:ro
+    networks:
+      - backend
+    logging: *logging
+
+  # Avatars: as uid 1000 (`node` in the web image), so the restored files
+  # belong to the user that serves and deletes them. No network at all.
+  restore-avatars:
+    profiles: [restore]
+    image: postgres:18-trixie
+    <<: *hardening
+    cap_drop: [ALL]
+    user: "1000:1000"
+    restart: "no"
+    entrypoint: ["sh", "/scripts/restore-avatars.sh"]
+    volumes:
+      - avatars:/avatars
+      - ./infra/backup:/scripts:ro
+    network_mode: none
     logging: *logging
 
   realtime:

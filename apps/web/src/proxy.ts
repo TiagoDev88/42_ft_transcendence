@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
+import { isStatusAuthorized, statusUnauthorized } from "@/lib/status-auth";
+
 // Pages anyone can open (no login needed).
 const PUBLIC_PATHS = ["/login", "/register", "/terms", "/privacy", "/design-system"];
 
@@ -8,6 +10,13 @@ const PUBLIC_PATHS = ["/login", "/register", "/terms", "/privacy", "/design-syst
 // cookie at all? The pages still check the session in the database.
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Status page (#61): admin login from .env (HTTP Basic), not a user
+  // session. A 401 makes the browser ask for the credentials. The page
+  // checks again itself, in case this matcher ever changes.
+  if (pathname === "/status") {
+    return isStatusAuthorized(request.headers.get("authorization")) ? NextResponse.next() : statusUnauthorized();
+  }
 
   if (PUBLIC_PATHS.includes(pathname)) {
     return NextResponse.next();

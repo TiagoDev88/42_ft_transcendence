@@ -6,13 +6,13 @@
 # - Secrets are 64 hex characters from /dev/urandom: URL-safe, so they can be
 #   embedded in DATABASE_URL without escaping.
 # - .env is created with mode 600 (readable by you only).
-# - DEV_UID/DEV_GID follow the Docker mode: 0 with rootless Docker (container
-#   root is your user), otherwise your own uid/gid.
+# - DEV_UID/DEV_GID and BACKUP_UID/BACKUP_GID follow the Docker mode: 0 with
+#   rootless Docker (container root is your user), otherwise your own uid/gid.
 set -eu
 
 EXAMPLE=".env.example"
 TARGET=".env"
-GENERATED_KEYS="POSTGRES_PASSWORD POSTGRES_EXPORTER_PASSWORD BETTER_AUTH_SECRET INTERNAL_API_SECRET GRAFANA_ADMIN_PASSWORD GRAFANA_SECRET_KEY"
+GENERATED_KEYS="POSTGRES_PASSWORD POSTGRES_EXPORTER_PASSWORD POSTGRES_BACKUP_PASSWORD BETTER_AUTH_SECRET INTERNAL_API_SECRET GRAFANA_ADMIN_PASSWORD GRAFANA_SECRET_KEY STATUS_PAGE_PASSWORD"
 
 [ -f "$EXAMPLE" ] || { echo "gen-env: $EXAMPLE not found (run from the repo root)" >&2; exit 1; }
 
@@ -44,9 +44,9 @@ value_for() {
 	_vf_default="$2"
 	if is_generated "$_vf_key" && [ -z "$_vf_default" ]; then
 		random_secret
-	elif [ "$_vf_key" = "DEV_UID" ] && [ -z "$_vf_default" ]; then
+	elif { [ "$_vf_key" = "DEV_UID" ] || [ "$_vf_key" = "BACKUP_UID" ]; } && [ -z "$_vf_default" ]; then
 		dev_id -u
-	elif [ "$_vf_key" = "DEV_GID" ] && [ -z "$_vf_default" ]; then
+	elif { [ "$_vf_key" = "DEV_GID" ] || [ "$_vf_key" = "BACKUP_GID" ]; } && [ -z "$_vf_default" ]; then
 		dev_id -g
 	elif [ "$_vf_key" = "HTTPS_PORT" ] && [ -n "${HTTPS_PORT:-}" ]; then
 		printf '%s' "$HTTPS_PORT"

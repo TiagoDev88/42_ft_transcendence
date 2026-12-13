@@ -64,5 +64,10 @@ services:
     healthcheck:
       start_period: 60s
 
+  # Backs up the dev avatars (#61): same path, replaces `avatars`.
+  backup:
+    volumes:
+      - avatars-dev:/avatars:ro
+
 volumes:
   avatars-dev: {}
