@@ -80,6 +80,9 @@ jobs:
         run: make smoke
       - name: API acceptance tests
         run: make smoke-api
+      # Last: it restores a backup over the data the steps above created.
+      - name: Backup and restore drill (#61)
+        run: make smoke-restore
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=200

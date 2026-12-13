@@ -6,7 +6,9 @@
 #   isolation, internal metrics endpoints, Prometheus scraping every target,
 #   alerting (rules loaded, Alertmanager wired, nothing firing), the
 #   exporter's read-only database role, Grafana (login, provisioning,
-#   security settings), and data persistence across `docker compose down` / `up`.
+#   security settings), the status page login and checks, the backups (files,
+#   permissions, read-only role), and data persistence across
+#   `docker compose down` / `up`.
 #
 # Requires: docker compose and curl. No Node.js on the host.
 set -eu
@@ -375,6 +377,82 @@ expect_setting auth.anonymous enabled false
 expect_setting public_dashboards enabled false
 expect_setting snapshots external_enabled false
 expect_setting metrics enabled false
+
+echo "Status page and backups (#61)"
+# Credentials in a curl config file (600), not on the command line, where
+# any user of the machine could read them with ps.
+STATUS_AUTH="$(mktemp)"
+trap 'rm -f "$CA" "$STATUS_AUTH"' EXIT
+printf 'user = "%s:%s"\n' "$(env_get STATUS_PAGE_USER)" "$(env_get STATUS_PAGE_PASSWORD)" > "$STATUS_AUTH"
+expect_code "/status without credentials asks for a login" 401 "$HTTPS/status"
+expect_code "/status with a wrong password" 401 "$HTTPS/status" -u "admin:wrong-password"
+expect_code "/status with STATUS_PAGE_USER/PASSWORD" 200 "$HTTPS/status" -K "$STATUS_AUTH"
+expect_code "/api/status without credentials" 401 "$HTTPS/api/status"
+status_json="$(curl -fsS --cacert "$CA" -K "$STATUS_AUTH" "$HTTPS/api/status" || true)"
+case "$status_json" in
+	*'"services":'*'"state":"down"'*) fail "/api/status: no service down" "$(printf '%s' "$status_json" | grep -o '"id":"[a-z]*"[^}]*"state":"down"' | tr '\n' ' ')" ;;
+	*'"services":'*) pass "/api/status: no service down" ;;
+	*) fail "/api/status: no service down" "no report" ;;
+esac
+case "$status_json" in
+	*'"id":"backups"'*'"lastSuccessAt":"'*) pass "/api/status shows the last backup" ;;
+	*) fail "/api/status shows the last backup" "no lastSuccessAt" ;;
+esac
+case "$status_json" in
+	*[Ss]tack*|*Error*|*'"version"'*) fail "/api/status leaks no error details or versions" "$status_json" ;;
+	*) pass "/api/status leaks no error details or versions" ;;
+esac
+
+backup_health="$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q backup)" 2>/dev/null || echo missing)"
+if [ "$backup_health" = "healthy" ]; then pass "backup container healthy"; else fail "backup container healthy" "$backup_health"; fi
+if [ -z "$(docker port "$(docker compose ps -q backup)")" ]; then
+	pass "backup has no published port"
+else
+	fail "backup has no published port" "port is published"
+fi
+# Newest scheduled backup: the names are UTC timestamps, the glob is sorted.
+latest=""
+for _d in backups/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z; do
+	[ -d "$_d" ] && latest="$_d"
+done
+if [ -n "$latest" ] && (cd "$latest" && sha256sum -c --quiet SHA256SUMS); then
+	pass "a complete backup exists ($latest, checksums ok)"
+else
+	fail "a complete backup exists" "no valid folder in ./backups (make logs s=backup)"
+fi
+if [ -n "$latest" ]; then
+	_perms="$(stat -c '%a %u' backups "$latest" "$latest/db.dump" | tr '\n' ' ')"
+	_me="$(id -u)"
+	if [ "$_perms" = "700 $_me 700 $_me 600 $_me " ]; then
+		pass "backups are 700/600 and belong to you"
+	else
+		fail "backups are 700/600 and belong to you" "mode uid: $_perms(you are $_me)"
+	fi
+fi
+_scheduled=0
+for _d in backups/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z; do
+	[ -d "$_d" ] && _scheduled=$((_scheduled + 1))
+done
+if [ "$_scheduled" = "1" ]; then pass "one backup version kept"; else fail "one backup version kept" "$_scheduled scheduled folders"; fi
+if git check-ignore -q backups/x; then pass "backups/ is ignored by Git"; else fail "backups/ is ignored by Git" "not in .gitignore"; fi
+_web_sees="$(docker compose exec -T web sh -c 'ls -A /backup-status' 2>/dev/null | sort | tr '\n' ' ')"
+if [ "$_web_sees" = "last-success status.json " ]; then
+	pass "web sees the backup status, not the dumps"
+else
+	fail "web sees the backup status, not the dumps" "/backup-status: ${_web_sees:-unreadable}"
+fi
+_role="$(psql_q "SELECT rolsuper::text || ',' || pg_has_role('juno_backup', 'pg_read_all_data', 'member')::text FROM pg_roles WHERE rolname = 'juno_backup';" 2>/dev/null || true)"
+if [ "$_role" = "false,true" ]; then
+	pass "juno_backup is pg_read_all_data and not superuser"
+else
+	fail "juno_backup is pg_read_all_data and not superuser" "rolsuper,pg_read_all_data = ${_role:-role missing}"
+fi
+if docker compose exec -T backup psql -qc 'CREATE TABLE _smoke_backup_write (i int);' >/dev/null 2>&1; then
+	docker compose exec -T postgres sh -c 'psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP TABLE _smoke_backup_write"' >/dev/null 2>&1 || true
+	fail "juno_backup cannot write" "CREATE TABLE succeeded"
+else
+	pass "juno_backup cannot write"
+fi
 
 echo "Persistence"
 marker="smoke-$(date +%s)"

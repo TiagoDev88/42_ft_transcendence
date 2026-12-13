@@ -12,7 +12,8 @@ HTTPS_PORT   ?= 8443
 PUBLIC_ORIGIN ?= https://localhost:$(HTTPS_PORT)
 
 .DEFAULT_GOAL := all
-.PHONY: all up seed down dev dev-down logs ps env config smoke smoke-api clean re help check-docker fclean prune migrate prisma studio
+
+.PHONY: all up seed down dev dev-down logs ps env config smoke smoke-api smoke-restore backup restore clean re help check-docker fclean prune migrate prisma studio
 
 # Prisma tooling (#159). These targets use the dev `web` container: it has the
 # Prisma CLI and bind-mounts apps/web, so a new migration lands in your
@@ -31,6 +32,8 @@ up: check-docker env ## Build and start in evaluation mode, wait until healthy
 	@echo ""
 	@echo "JUNO is up: $(PUBLIC_ORIGIN)"
 	@echo "Grafana:    $(PUBLIC_ORIGIN)/grafana/ (user $(or $(GRAFANA_ADMIN_USER),admin), password: GRAFANA_ADMIN_PASSWORD in .env)"
+	@echo "Status:     $(PUBLIC_ORIGIN)/status (user $(or $(STATUS_PAGE_USER),admin), password: STATUS_PAGE_PASSWORD in .env)"
+	@echo "Backups:    ./backups (make backup, make restore; see docs/infra/backup-restore.md)"
 	@echo "(self-signed certificate: accept the browser warning once; see docs/infra/README.md)"
 
 # The recipe reads .env itself: on a first `make`, .env does not exist yet when
@@ -89,8 +92,14 @@ ps: env ## Show services and health
 # whole docker-compose.yml even to stop or list containers, so a variable
 # added to .env.example (for example by a pull) must reach .env first, or a
 # required `${VAR:?}` stops even `make down`. `env` only appends missing keys.
+#
+# It also creates ./backups (#61) before any `docker compose` runs: a bind
+# mount source that does not exist is created by Docker as root, and the
+# backup service (your uid) could not write to it. 700: the dumps are
+# secrets. .status (755) holds timestamps only, read by web.
 env: ## Create .env from .env.example (never overwrites; generates secrets)
 	@sh scripts/gen-env.sh
+	@mkdir -p backups/.status && chmod 700 backups && chmod 755 backups/.status
 
 config: check-docker env ## Validate docker-compose files and variables
 	$(COMPOSE) config --quiet && $(COMPOSE_DEV) config --quiet && echo "compose config OK"
@@ -98,12 +107,23 @@ config: check-docker env ## Validate docker-compose files and variables
 smoke: ## Run the end-to-end smoke test against the running stack
 	@sh scripts/smoke/e2e.sh
 
+smoke-restore: ## Back up, change data, restore and check it (DESTRUCTIVE: restores the newest backup)
+	@sh scripts/smoke/backup-restore.sh
+
+backup: env ## Take a backup now (into ./backups; the stack must be running)
+	$(COMPOSE) exec -T backup sh /scripts/backup.sh
+
+restore: env ## Restore the newest backup (or one: make restore b=<folder in ./backups>)
+	@sh scripts/restore.sh $(b)
+
 smoke-api: ## Run the API acceptance tests against the running stack
 		@for t in friends-api messages-api users-api delete-account api-keys-cap avatar public-api public-api-rate-limit better-auth-routes oauth-users password-rate-limit nginx-rate-limit; do \
 		echo "== $$t"; sh scripts/smoke/$$t.sh || exit 1; \
 	done
 
-clean: env ## Stop and DELETE this project's volumes (database, certificate, metrics)
+# ./backups is a bind mount, not a volume: it survives `clean` on purpose,
+# so the database can be restored after it (disaster recovery drill).
+clean: env ## Stop and DELETE this project's volumes (database, certificate, metrics); keeps ./backups
 	$(COMPOSE_DEV) down --volumes --remove-orphans
 
 re: clean all ## Full reset: clean, then start again
@@ -113,11 +133,12 @@ check-docker:
 	@docker compose version >/dev/null 2>&1 || { echo "error: the Docker Compose v2 plugin is missing ('docker compose', not 'docker-compose')"; exit 1; }
 
 help: ## List the targets
-	@grep -h -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
+	@grep -h -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
-fclean: clean ## clean + DELETE this project's images (next make rebuilds from scratch)
+fclean: clean ## clean + DELETE this project's images and ./backups (next make rebuilds from scratch)
 	$(COMPOSE) --profile seed down --rmi all --remove-orphans
 	$(COMPOSE_DEV) down --rmi all --remove-orphans
+	rm -rf backups
 
 # Outside the project scope on purpose: Docker cannot prune the build cache
 # per project, and ~/.npm is shared by every Node project of this user.
