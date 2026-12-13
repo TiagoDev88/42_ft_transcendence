@@ -12,7 +12,17 @@ HTTPS_PORT   ?= 8443
 PUBLIC_ORIGIN ?= https://localhost:$(HTTPS_PORT)
 
 .DEFAULT_GOAL := all
-.PHONY: all up seed down dev dev-down logs ps env config smoke smoke-api smoke-restore backup restore clean re help check-docker fclean prune
+
+.PHONY: all up seed down dev dev-down logs ps env config smoke smoke-api smoke-restore backup restore clean re help check-docker fclean prune migrate prisma studio
+
+# Prisma tooling (#159). These targets use the dev `web` container: it has the
+# Prisma CLI and bind-mounts apps/web, so a new migration lands in your
+# checkout. The evaluation image has no CLI. The binary is called by its path,
+# not through npx: npx would download a package it cannot find.
+PRISMA_BIN  := /repo/node_modules/.bin/prisma
+PRISMA_EXEC := $(COMPOSE_DEV) exec -w /repo/apps/web web $(PRISMA_BIN)
+REQUIRE_DEV  = @$(COMPOSE_DEV) ps --status running --services 2>/dev/null | grep -qx web \
+	|| { echo "error: the dev stack is not running. Start it with 'make dev'." >&2; exit 1; }
 
 all: up ## Build and start the stack (default)
 
@@ -45,6 +55,32 @@ dev: check-docker env ## Start with hot reload (bind mounts, next dev, tsx watch
 
 dev-down: env ## Stop the dev stack
 	$(COMPOSE_DEV) down --remove-orphans
+
+# `name` is read as a shell variable ($$name), not pasted by make ($(name)):
+# GNU make exports command-line variables to the recipe, so a value such as
+# `x; rm -rf ~` stays data and the check below rejects it.
+migrate: env ## Create a migration from schema changes (dev): make migrate name=add_x
+	@case "$$name" in ''|*[!a-z0-9_]*) \
+		echo "usage: make migrate name=<change>   (a-z, 0-9 and _ only, e.g. add_title_runtime)" >&2; \
+		exit 2;; \
+	esac
+	$(REQUIRE_DEV)
+	$(PRISMA_EXEC) migrate dev --name "$$name"
+
+prisma: env ## Run a Prisma command in the dev web container: make prisma args="validate"
+	$(REQUIRE_DEV)
+	$(PRISMA_EXEC) $(args)
+
+# Studio has no login and full read/write access to the database: it runs only
+# while this command runs, and only 127.0.0.1 of your machine can reach it.
+# In a VM behind VirtualBox NAT, use an SSH tunnel; never publish it on 0.0.0.0.
+# `sh` (not `exec`) stays PID 1, so Ctrl+C stops Studio and removes the container.
+studio: env ## Prisma Studio on http://127.0.0.1:5555 (dev only, Ctrl+C to stop)
+	$(REQUIRE_DEV)
+	$(COMPOSE_DEV) run --rm --no-deps --workdir /repo/apps/web \
+		--publish 127.0.0.1:5555:5556 \
+		--volume $(CURDIR)/scripts/dev/studio-forward.mjs:/tmp/studio-forward.mjs:ro \
+		web sh -c 'node /tmp/studio-forward.mjs & $(PRISMA_BIN) studio --port 5555 --browser none'
 
 logs: env ## Follow logs (one service: make logs s=web)
 	$(COMPOSE) logs --follow --tail=100 $(s)

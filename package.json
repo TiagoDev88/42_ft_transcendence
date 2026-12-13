@@ -21,5 +21,11 @@
     "dev:web": "npm run dev -w @juno/web",
     "dev:realtime": "npm run dev -w @juno/realtime",
     "test": "npm run build -w @juno/shared && npm test --workspaces --if-present"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "@scarf/scarf": false
   }
 }

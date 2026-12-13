@@ -950,11 +950,11 @@ Asked in #135 (and #37 for the Better Auth models). This section is updated when
 | Topic | Proposal | With |
 |---|---|---|
 | Where `prisma generate` runs | Option B: inside the `dev`, `build`, `typecheck` scripts | Gabriel |
-| `CODEOWNERS` | Create it in #135 with the schema line; Infra adds its lines later | Gabriel |
-| Makefile shortcut for migrations | `make migrate name=<change>` | Gabriel |
-| Prisma Studio in dev mode | Port 5555 is not published; publish `127.0.0.1:5555` in `docker-compose.dev.yml` only, or another way | Gabriel |
+| `CODEOWNERS` | **Done:** schema line in #135; Infra lines in #159 | Gabriel |
+| Makefile shortcut for migrations | **Done (#159):** `make migrate name=<change>`, plus `make prisma args="..."` | Gabriel |
+| Prisma Studio in dev mode | **Done (#159):** `make studio`, on `127.0.0.1:5555` only while it runs; no permanent port ([guide](prisma_guide.md#4-see-the-tables)) | Gabriel |
 | What the `migrate` service needs (#74) | The CLI, `prisma.config.ts`, the schema, the migrations, `DATABASE_URL` | Gabriel |
-| ESLint and generated code | Ignore `src/generated/**` if needed | Gabriel |
+| ESLint and generated code | **Done:** `src/generated/**` is ignored in `eslint.config.mjs` | Gabriel |
 | Better Auth uses the singleton | Its Prisma adapter receives `prisma` from `@/lib/prisma` | Tiago |
 | Better Auth and Prisma 7.10.1 | Confirm compatibility with the new generator and custom output | Tiago |
 | "Require review from Code Owners" | Team decision; enabled by a repository admin | Team |

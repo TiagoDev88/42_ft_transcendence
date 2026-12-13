@@ -50,7 +50,21 @@ Both modes use the same nginx, TLS setup and URL, so cookies and `wss://` behave
 - The project runs on cluster machines and in a VM with only `.env` changes.
 - With VirtualBox NAT, port forwarding delivers traffic to the VM's network interface, not to its loopback. `BIND_ADDRESS=127.0.0.1` inside the VM makes the app unreachable from the host browser. With NAT, `0.0.0.0` exposes only the forwarded port; a **bridged** VM with `0.0.0.0` exposes the app to the whole network.
 - A non-standard port is part of the origin: changing `HTTPS_PORT` requires changing `PUBLIC_ORIGIN` (and, later, the OAuth callback URLs).
-- The **first build needs internet** (images, npm packages). The evaluation machine must have network access, or the images must be built before the evaluation.
+- The **first build needs internet**. The evaluation machine must reach the hosts below, or the images must be built before the evaluation (#159):
+
+  | Host | Why | When |
+  |---|---|---|
+  | `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com` | Base images: `node`, `postgres`, `nginx`, `prom/prometheus`, `prom/alertmanager`, `grafana/grafana` | Build and pull |
+  | `quay.io` and its CDN | `postgres-exporter` image | Pull |
+  | `registry.npmjs.org` | `npm ci` | Build |
+  | `binaries.prisma.sh` | Prisma schema engine: postinstall of `@prisma/engines`, and the `prisma --version` guard of the `migrate` stage | Build |
+  | `deb.debian.org` | `apt-get install openssl` in the nginx image | Build |
+  | `fonts.googleapis.com`, `fonts.gstatic.com` | `next/font/google` downloads the fonts during `next build`; the browser never calls Google | Build |
+  | `api.themoviedb.org` | Catalog data, from `web` and the `seed` one-shot | Runtime |
+
+  Not contacted, on purpose: `checkpoint.prisma.io` and `telemetry.nextjs.org` (`CHECKPOINT_DISABLE`, `NEXT_TELEMETRY_DISABLED` in the images and in CI), and the `@scarf/scarf` install script (denied in `allowScripts`).
+  Docker Hub limits anonymous pulls per IP: a shared network (a campus, CI) can hit the limit, and the build then fails with `toomanyrequests`.
+  To check this list, watch DNS during a build that downloads everything: `sudo tcpdump -ni any port 53` while `docker compose build --no-cache --pull` runs (`--pull` downloads the base images again). The npm cache mount (`/root/.npm`) still hides npm traffic on later builds.
 - In rootless mode, some host and container metrics are incomplete (cAdvisor). This is documented as a known limitation in #64.
 
 ## Open question
