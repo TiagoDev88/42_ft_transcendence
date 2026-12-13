@@ -5,6 +5,8 @@ import { Footer } from "@/components/layout/footer";
 
 // Pages anyone can open without an account: Privacy Policy, Terms of Service,
 // and later log in and sign up. Logo on top, footer at the bottom.
+// /status (#61) uses this layout too: it needs no user account, but it has
+// its own admin login (proxy.ts).
 export default function PublicLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-dvh flex-1 flex-col px-4 md:px-10">
