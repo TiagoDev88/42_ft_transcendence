@@ -117,10 +117,12 @@ Validation errors (400) and conflicts (409, e.g. email already in use) use one m
 
 ---
 
-## D-9 · Charts (bonus): Recharts
-**Status:** Proposed
+## D-9 · Charts (bonus): HTML/CSS, no library
+**Status:** Accepted (#62, replaces "Recharts")
 
-**Decision.** `recharts` for the stats page (bar, donut, radial progress). Colours come from the tokens.
+**Decision.** The stats page draws its charts with plain HTML and CSS (`components/features/stats-charts.tsx`): columns and horizontal bars, coloured with the tokens, rendered on the server. Recharts was proposed first.
+
+**Why.** The page needs two simple chart shapes. Without a library there is no new dependency during the code freeze, no client JavaScript for the charts, and the accessibility is ours to control (a screen-reader table per column chart). Recharts stays the choice if a later chart needs tooltips, zoom or animation.
 
 ---
 
@@ -184,7 +186,7 @@ src/
 | D-6 | Forms | react-hook-form + Zod schemas in `@juno/shared` | Accepted |
 | D-7 | Fonts | Fraunces + Inter | Proposed |
 | D-8 | Real time | socket.io-client provider | Proposed (Edgar) |
-| D-9 | Charts | Recharts | Proposed |
+| D-9 | Charts | HTML/CSS, no library (#62) | Accepted |
 | D-10 | Language | English | Proposed |
 | D-11 | Data | Mocks first, contract first | Proposed |
 | D-12 | Folders | See above | Proposed |
