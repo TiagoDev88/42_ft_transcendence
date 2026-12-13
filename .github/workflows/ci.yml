@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# No telemetry or update checks from the CLIs (#159): `typecheck`, `test` and
+# `build` all run `prisma generate`. The Docker images set the same variables.
+env:
+  CHECKPOINT_DISABLE: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
 # A new push to the same PR cancels the run in progress.
 concurrency:
   group: ci-${{ github.ref }}
@@ -36,8 +42,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
 
   secrets:
     name: Secret scan (gitleaks)

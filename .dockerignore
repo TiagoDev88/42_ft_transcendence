@@ -19,6 +19,11 @@ backups
 **/coverage
 **/*.tsbuildinfo
 **/*.log
+# Generated code (#159). `make dev` runs `prisma generate` through the bind
+# mount, so apps/web/src/generated/ exists on the host. The build stage
+# generates its own copy: a host copy would only invalidate the layer cache.
+**/generated
+**/next-env.d.ts
 
 docs
 *.md

@@ -11,7 +11,12 @@
 ARG NODE_IMAGE=node:26-trixie-slim
 
 FROM ${NODE_IMAGE} AS base
-ENV NEXT_TELEMETRY_DISABLED=1
+# No telemetry or update checks from the Next.js and Prisma CLIs (#159).
+# Every stage built on `base` inherits them: deps, migrate, dev, build, and
+# the `seed` service, which runs the `build` stage with internet access.
+# The runner starts from NODE_IMAGE again, but it has neither CLI.
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    CHECKPOINT_DISABLE=1
 WORKDIR /repo
 
 # --- deps: install from the lockfile only. This layer is cached until a
@@ -28,8 +33,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 # migrations get their own target. It needs only the CLI (from deps), the
 # config and prisma/ (schema + migrations): no app source, no Next.js build.
 FROM deps AS migrate
-ENV NODE_ENV=production \
-    CHECKPOINT_DISABLE=1
+ENV NODE_ENV=production
 WORKDIR /repo/apps/web
 COPY apps/web/prisma.config.ts ./
 COPY apps/web/prisma ./prisma
