@@ -40,3 +40,29 @@ ALTER ROLE juno_exporter WITH
     PASSWORD :'exporter_password';
 
 GRANT pg_monitor TO juno_exporter;
+
+-- backup (#61): reads every table for pg_dump, writes nothing. The backup
+-- container never gets the owner's password. pg_read_all_data (PostgreSQL
+-- 14+) is SELECT on every table and sequence, without being superuser; the
+-- restore runs as the owner instead (it must drop and recreate tables).
+\getenv backup_password POSTGRES_BACKUP_PASSWORD
+
+\if :{?backup_password}
+\else
+\set backup_password ''
+\endif
+SELECT :'backup_password' = '' AS backup_password_empty \gset
+\if :backup_password_empty
+DO $$ BEGIN RAISE EXCEPTION 'POSTGRES_BACKUP_PASSWORD is empty or unset: run make env'; END $$;
+\endif
+
+SELECT 'CREATE ROLE juno_backup'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'juno_backup')
+\gexec
+
+ALTER ROLE juno_backup WITH
+    LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+    CONNECTION LIMIT 2
+    PASSWORD :'backup_password';
+
+GRANT pg_read_all_data TO juno_backup;
