@@ -65,6 +65,9 @@ function dispatchEvent(
     case "activity:new":
     case "chat:message":
     case "friend:request":
+    case "notification:new":
+    case "notification:updated":
+    case "notification:deleted":
     case "app:error":
       emitter.toUsers(event.recipients, event.type, event.payload);
       return;
