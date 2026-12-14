@@ -42,7 +42,7 @@ Use this table to check that every MVP module has its screens planned.
 | User interaction | 2 | Edgar | #101, #102, #103 |
 | Monitoring | 2 | Gabriel | — (Grafana) |
 | *Bonus* OAuth | 1 | Tiago | #124 |
-| *Bonus* Notifications | 1 | Edgar | #142 |
+| *Bonus* Notifications | 1 | Gabriel (from Edgar) | #142 |
 | *Bonus* Design system | 1 | Bruna | #83, #84 |
 | *Bonus* Health check / status page | 1 | Gabriel | #61 (page `/status` built in the same PR, with the design system) |
 | *Bonus* Analytics dashboard | 1 | Gabriel | #62 |
