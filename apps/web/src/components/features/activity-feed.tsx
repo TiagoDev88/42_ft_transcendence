@@ -122,7 +122,7 @@ const clock = {
   read: () => now || (now = Date.now()),
 };
 
-function RelativeTime({ iso }: { iso: string }) {
+export function RelativeTime({ iso }: { iso: string }) {
   const current = useSyncExternalStore(clock.subscribe, clock.read, () => null);
   return (
     <time dateTime={iso} className="text-xs text-text-subtle">

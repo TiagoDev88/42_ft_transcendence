@@ -1,14 +1,14 @@
-import { Bell, Calendar, Plus } from "lucide-react";
+import { Calendar, Plus } from "lucide-react";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
+import { NotificationBell } from "@/components/features/notification-bell";
 import { SearchInput } from "@/components/ui/search-input";
 
 import { Today } from "./today";
 
 // Desktop top bar, on every logged-in page: date, search, notifications, Add movie.
-export function TopBar() {
+export function TopBar({ unreadNotifications }: { unreadNotifications: number }) {
   return (
     <header className="flex flex-wrap items-center gap-3">
       <p className="hidden min-h-5 items-center gap-2 text-sm text-text-subtle lg:flex">
@@ -20,10 +20,8 @@ export function TopBar() {
         <form action="/discover" role="search" className="min-w-0 flex-1 lg:w-70 lg:flex-none">
           <SearchInput name="q" aria-label="Search movies" placeholder="Search movies" shortcut />
         </form>
-        {/* Placeholder until the notification system (bonus #142). */}
-        <IconButton aria-label="Notifications" variant="outline">
-          <Bell aria-hidden="true" size={18} strokeWidth={1.5} />
-        </IconButton>
+        {/* Notification system (bonus #142). */}
+        <NotificationBell initialUnread={unreadNotifications} />
         <Link href="/discover" className={buttonVariants({ shape: "pill" })}>
           <Plus aria-hidden="true" size={16} strokeWidth={2} />
           Add movie

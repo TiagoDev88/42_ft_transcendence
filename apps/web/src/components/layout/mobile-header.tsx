@@ -1,11 +1,12 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Bell, Menu, Plus, Search, X } from "lucide-react";
+import { Menu, Plus, Search, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
+import { NotificationBell } from "@/components/features/notification-bell";
 import { buttonVariants } from "@/components/ui/button";
 import { IconButton, iconButtonVariants } from "@/components/ui/icon-button";
 import type { SessionUser, SidebarCounts } from "@/lib/api/session";
@@ -19,10 +20,12 @@ import { UserCard } from "./user-card";
 export function MobileHeader({
   user,
   counts,
+  unreadNotifications,
   className,
 }: {
   user: SessionUser;
   counts: SidebarCounts;
+  unreadNotifications: number;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -83,10 +86,8 @@ export function MobileHeader({
       >
         <Search aria-hidden="true" size={20} strokeWidth={1.5} />
       </Link>
-      {/* Placeholder until the notification system (bonus #142). */}
-      <IconButton aria-label="Notifications" size="touch">
-        <Bell aria-hidden="true" size={20} strokeWidth={1.5} />
-      </IconButton>
+      {/* Notification system (bonus #142). */}
+      <NotificationBell initialUnread={unreadNotifications} size="touch" variant="ghost" />
     </header>
   );
 }
