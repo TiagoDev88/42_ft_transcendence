@@ -7,6 +7,12 @@ import {
   FORM_ERROR_KEY,
 } from "@juno/shared";
 import { emitEvent } from "@/lib/realtime/emit-event";
+import {
+  clearFriendRequest,
+  notifyFriendAccepted,
+  notifyFriendRemoved,
+  notifyFriendRequest,
+} from "@/lib/notifications/triggers";
 import { prisma } from "@/lib/prisma";
 
 const FRIEND_USER_SELECT = {
@@ -355,6 +361,8 @@ async function deletePendingRequest(
     },
     { isolationLevel: "Serializable" },
   );
+  // The addressee's notification of this request has nothing left to answer (#142).
+  await clearFriendRequest(requestId);
 }
 
 export function declineFriendRequest(userId: string, requestId: number): Promise<void> {
@@ -408,6 +416,7 @@ export async function emitFriendRequest(
     { requestId, from: requester, createdAt: createdAt.toISOString() },
     [addressee.id],
   );
+  await notifyFriendRequest(requester.id, addressee.id, requestId);
 }
 
 export async function emitFriendAccepted(
@@ -418,6 +427,8 @@ export async function emitFriendAccepted(
     emitEvent("friend:accepted", { friend: second }, [first.id]),
     emitEvent("friend:accepted", { friend: first }, [second.id]),
   ]);
+  // `first` is the user who accepted (or who asked back): `second` is told (#142).
+  await notifyFriendAccepted(first.id, second.id);
 }
 
 export async function emitFriendRemoved(firstId: string, secondId: string): Promise<void> {
@@ -425,4 +436,6 @@ export async function emitFriendRemoved(firstId: string, secondId: string): Prom
     emitEvent("friend:removed", { userId: secondId }, [firstId]),
     emitEvent("friend:removed", { userId: firstId }, [secondId]),
   ]);
+  // `firstId` removed the friendship: `secondId` is told (#142).
+  await notifyFriendRemoved(firstId, secondId);
 }

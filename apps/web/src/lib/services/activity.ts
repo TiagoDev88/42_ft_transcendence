@@ -2,6 +2,7 @@ import "server-only";
 import type { Activity, EventUser } from "@juno/shared";
 import { getFriendIds } from "@/lib/api/friends";
 import { prisma } from "@/lib/prisma";
+import { notifyFriendActivity } from "@/lib/notifications/triggers";
 import { emitEvent } from "@/lib/realtime/emit-event";
 
 // Sends `activity:new` to a user's friends (#208, docs/realtime/events.md)
@@ -27,7 +28,10 @@ export async function notifyFriends(
     if (!actor || friendIds.length === 0) {
       return;
     }
-    await emitEvent("activity:new", buildPayload(actor), friendIds);
+    const activity = buildPayload(actor);
+    await emitEvent("activity:new", activity, friendIds);
+    // The same change, as a notification each friend keeps (#142).
+    await notifyFriendActivity(userId, friendIds, activity);
   } catch (error) {
     console.error(
       `activity: event of user ${userId} not sent (${error instanceof Error ? error.name : "unknown"})`,

@@ -2,6 +2,7 @@ import { createApiKeySchema, toApiErrors } from "@juno/shared";
 import { createApiKey, listApiKeys } from "@/lib/api/api-keys";
 import { readJsonBody } from "@/lib/api/read-json-body";
 import { withUser } from "@/lib/api/require-user";
+import { notifyAccount } from "@/lib/notifications/triggers";
 
 // API keys page (#44). Contract: docs/api/api_key_routes.md.
 
@@ -32,6 +33,8 @@ export const POST = withUser(async (request, user) => {
         { status: 409 },
       );
     }
+    // A key I did not create is how a stolen session shows (#142).
+    await notifyAccount(user.id, "api_key_created", created.name);
     return Response.json(created, { status: 201 });
   } catch (error) {
     console.error("API keys request failed:", error);

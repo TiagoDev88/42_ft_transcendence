@@ -1,6 +1,7 @@
 import "server-only";
 import type { ListStatus, MyRating, RatingValue } from "@juno/shared";
 import { prisma } from "@/lib/prisma";
+import { clearFriendActivity } from "@/lib/notifications/triggers";
 import { notifyFriends } from "./activity";
 import { ratingActivity } from "./activity-payload";
 import { withRetry } from "./retry";
@@ -94,4 +95,6 @@ export async function removeRating(userId: string, tmdbId: number): Promise<void
   if (count === 0) {
     throw new RatingError("no_rating");
   }
+  // A friend's "rated" notification of this movie is gone with the rating (#142).
+  await clearFriendActivity(userId, tmdbId, true);
 }

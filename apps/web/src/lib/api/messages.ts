@@ -6,6 +6,7 @@ import type {
   FriendProfile,
 } from "@juno/shared";
 import { emitEvent } from "@/lib/realtime/emit-event";
+import { notifyMessage, readConversationNotification } from "@/lib/notifications/triggers";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -127,6 +128,7 @@ export async function sendMessage(
 
   const message = toChatMessage(savedMessage);
   await emitEvent("chat:message", message, [receiverId, senderId]);
+  await notifyMessage(senderId, receiverId);
   return message;
 }
 
@@ -260,4 +262,6 @@ export async function markConversationRead(
     where: { senderId: friendId, receiverId: userId, readAt: null },
     data: { readAt: new Date() },
   });
+  // Opening the conversation also reads its notification (#142).
+  await readConversationNotification(userId, friendId);
 }

@@ -5,6 +5,7 @@ import { LIST_ITEM_SELECT, toListItem, type ListItemRow } from "@/lib/api/list-i
 import { listOrder } from "@/lib/api/list-search";
 import { prisma } from "@/lib/prisma";
 import { cachedGetMovie } from "@/lib/tmdb-api/cached";
+import { clearFriendActivity } from "@/lib/notifications/triggers";
 import { notifyFriends } from "./activity";
 import { listActivity } from "./activity-payload";
 import { upsertLocalTitle } from "./local-title";
@@ -158,6 +159,8 @@ export async function removeFromList(
       { isolationLevel: "Serializable" },
     ),
   );
+  // My friends' notifications about this movie point to nothing now (#142).
+  await clearFriendActivity(userId, tmdbId);
 }
 
 /**
