@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatMessage, FriendProfile } from "@juno/shared";
+import { MESSAGE_MAX, sendMessageSchema, type ChatMessage, type FriendProfile } from "@juno/shared";
 import { ChevronLeft, SendHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,8 +21,6 @@ import { useToast } from "@/components/ui/toast";
 import { loadNewMessages, loadOlderMessages, markConversationRead, sendChatMessage } from "@/lib/api/chat-actions";
 import { useSocketEvent } from "@/lib/realtime/socket-provider";
 import { cn } from "@/lib/utils";
-
-export const MESSAGE_MAX = 500;
 
 type ConversationProps = {
   meId: string;
@@ -131,8 +129,10 @@ export function Conversation({ meId, friend, initial, initialCursor, canMessage 
 
   async function send(event?: FormEvent) {
     event?.preventDefault();
-    const content = draft.trim();
-    if (!content || sending) return;
+    // The same rule as the route (#60): trimmed, not empty, at most MESSAGE_MAX.
+    const parsed = sendMessageSchema.shape.content.safeParse(draft);
+    if (!parsed.success || sending) return;
+    const content = parsed.data;
     setSending(true);
     const result = await sendChatMessage(friend.id, content);
     setSending(false);

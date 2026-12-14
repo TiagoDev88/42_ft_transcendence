@@ -13,9 +13,12 @@ const limitQuerySchema = z
   .transform(Number)
   .pipe(z.int().min(1).max(50));
 
+/** Longest chat message, in characters. The form and the route share it (#60). */
+export const MESSAGE_MAX = 500;
+
 export const sendMessageSchema = z.strictObject({
   receiverId: z.uuid(),
-  content: z.string().trim().min(1).max(500),
+  content: z.string().trim().min(1).max(MESSAGE_MAX),
 });
 
 export const messageUserIdSchema = z.uuid();
