@@ -211,10 +211,10 @@ only keep every open tab in sync.
 |---|---|---|---|
 | Sign up (email or first 42 login) | C | the new user | `welcome` (not sent live: no tab is open yet) |
 | Friend request sent | C | addressee | `friend_request` |
-| Friend request accepted, or both asked each other | U | requester | `friend_accepted`; the accepter's `friend_request` is deleted |
+| Friend request accepted, or both asked each other | U | requester | `friend_accepted`; the accepter's `friend_request` (and an old `friend_removed` from the same person) is deleted |
 | Friend request declined or cancelled | U/D | — | the addressee's `friend_request` is deleted (a refusal is not announced) |
 | Friend removed | D | the other user | `friend_removed`; every notification one of them caused for the other is deleted |
-| Message sent | C | receiver | `message`: **one per conversation**, `count` = unread messages; each new message updates the same row |
+| Message sent | C | receiver | `message`: **one per conversation**, `count` = unread messages; each new message updates the same row. Sent before `chat:message`, so an open conversation reads it |
 | Conversation read | U | — | its `message` notification is marked as read |
 | Movie added to or moved between lists, marked watched | C/U | friends | `friend_activity`: one per friend and movie, the newest action replaces the older |
 | Movie rated, rating changed | C/U | friends | `friend_activity` (`kind: "rating"`), same row |

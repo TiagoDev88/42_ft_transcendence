@@ -29,11 +29,17 @@ export function notifyFriendRequest(requesterId: string, addresseeId: string, re
 }
 
 /**
- * A request was accepted (or both asked each other): the requester is told,
- * and the request notification of the user who accepted is gone, its job done.
+ * A request was accepted (or both asked each other): the requester is told.
+ * The accepter's request notification is done, and an old "removed you" from
+ * the same person is no longer true. (The requester's own "removed you" is the
+ * row with the same key: the new notification replaces it.)
  */
 export async function notifyFriendAccepted(accepterId: string, requesterId: string) {
-  await removeNotifications({ userId: accepterId, actorId: requesterId, type: "friend_request" });
+  await removeNotifications({
+    userId: accepterId,
+    actorId: requesterId,
+    type: { in: ["friend_request", "friend_removed"] },
+  });
   await notify({
     userId: requesterId,
     actorId: accepterId,

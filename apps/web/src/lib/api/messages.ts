@@ -127,8 +127,11 @@ export async function sendMessage(
   }
 
   const message = toChatMessage(savedMessage);
-  await emitEvent("chat:message", message, [receiverId, senderId]);
+  // Notification first (#142): a receiver who has the conversation open reads
+  // it when chat:message arrives, which must come after the notification, or
+  // the notification would stay unread for a message already seen.
   await notifyMessage(senderId, receiverId);
+  await emitEvent("chat:message", message, [receiverId, senderId]);
   return message;
 }
 
