@@ -49,6 +49,10 @@ const sections: LegalSection[] = [
             receive.
           </li>
           <li>
+            <strong>Notifications:</strong> what they are about (a friend request, a message, a friend&apos;s
+            movie, a change to your account), who caused them and whether you read them.
+          </li>
+          <li>
             <strong>Sessions:</strong> each time you log in, a session with the date it expires, your IP address
             and your browser&apos;s user agent, so we can keep you logged in and end the session when you log out.
           </li>
@@ -97,7 +101,8 @@ const sections: LegalSection[] = [
           </li>
           <li>
             <strong>Your friends</strong> also see when you are online and, live, when you add a movie to a list,
-            mark it as watched or rate it.
+            mark it as watched or rate it. They also get a notification of it, which goes away when you remove the
+            movie or the rating.
           </li>
           <li>
             <strong>Messages</strong> are visible only to you and the friend you are talking to.
@@ -171,6 +176,7 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>Your account, library, ratings, friends and messages: until you delete your account.</li>
+        <li>Notifications: until you delete them or your account.</li>
         <li>Sessions: until you log out, or 7 days after your last visit.</li>
         <li>API keys: until you revoke them or delete your account.</li>
         <li>
@@ -199,12 +205,16 @@ const sections: LegalSection[] = [
           <li>
             <strong>Revoke</strong> an API key in Settings → API keys. It stops working right away.
           </li>
+          <li>
+            <strong>Delete</strong> any of your notifications on the Notifications page.
+          </li>
         </ul>
         <p>
           <strong>To delete your account</strong>, go to <Link href="/settings/profile">Settings → Edit profile</Link>
           , choose <strong>Delete account</strong> and confirm. This deletes, at once and for good: your account,
-          profile and avatar, your sessions, your lists and ratings, your API keys, your friendships, and the messages
-          you sent and received (they also disappear from your friends&apos; conversations). It cannot be undone.
+          profile and avatar, your sessions, your lists and ratings, your API keys, your friendships, your
+          notifications, and the messages you sent and received (they also disappear from your friends&apos;
+          conversations). It cannot be undone.
         </p>
         <p>
           For any other request about your data, such as a copy of it, write to {contact}. We answer within 30 days.
