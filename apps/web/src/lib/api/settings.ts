@@ -9,6 +9,7 @@ import type { ProfileFormInput } from "@/lib/profile-schemas";
 //   PUT    /api/me/avatar    uploadAvatar    (#42, multipart, field "avatar")
 //   DELETE /api/me/avatar    removeAvatar    (#42)
 //   PUT    /api/me/password  changePassword  (#173)
+//   POST   /api/me/link-42   startLink42     (#128, #259)
 //   DELETE /api/me           deleteAccount   (#167)
 // The calls and their errors: client-fetch.ts.
 
@@ -31,6 +32,12 @@ export function removeAvatar(): Promise<SettingsResult<AvatarResponse>> {
 
 export function changePassword(currentPassword: string, newPassword: string): Promise<SettingsResult> {
   return callApi("/api/me/password", jsonInit("PUT", { currentPassword, newPassword }));
+}
+
+// Checks the password, then answers the 42 login page to open ({ url }).
+// 42 comes back to /settings/profile (with ?error= if the link failed).
+export function startLink42(currentPassword: string): Promise<SettingsResult<{ url: string }>> {
+  return callApi("/api/me/link-42", jsonInit("POST", { currentPassword }));
 }
 
 export function deleteAccount(): Promise<SettingsResult> {
