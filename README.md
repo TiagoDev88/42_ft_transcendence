@@ -8,7 +8,6 @@ _This project has been created as part of the 42 curriculum by brmaria-, edfrede
 
 You search the movie catalog (from [TMDB](https://www.themoviedb.org/)), put each movie in one of four lists (_to be watched_, _watching_, _watched_, _dropped_) and rate it from 1 to 5 stars. Your friends see what you add and rate in a live activity feed. You can chat with them, see who is online and get notifications. A stats page shows your watching habits.
 
-JUNO covers movies only. TV series were left out on purpose (team decision, 14 Nov 2026), so that every feature could be finished.
 
 ### Key features
 
