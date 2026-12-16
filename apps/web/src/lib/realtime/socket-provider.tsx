@@ -1,9 +1,11 @@
 "use client";
 
-import { SOCKET_PATH, type ServerToClientEvents } from "@juno/shared";
+import { SOCKET_PATH, safeNextPath, type ServerToClientEvents } from "@juno/shared";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { io, type Socket } from "socket.io-client";
+
+import { authHref } from "@/components/features/auth-switch";
 
 // One Socket.IO connection per logged-in tab (#99), shared by every page.
 // Events and payloads: docs/realtime/events.md.
@@ -47,6 +49,10 @@ export function SocketProvider({ meId, children }: { meId: string; children: Rea
   const [status, setStatus] = useState<SocketStatus>("connecting");
   const [presence, setPresence] = useState<ReadonlyMap<string, boolean>>(new Map());
 
+  // The session ended while we were away (expired, or logged out in another
+  // tab): the server refuses the reconnection, so go to log in (#119).
+  const goToLogin = useEffectEvent(() => router.replace(authHref("/login", safeNextPath(pathname))));
+
   // Server data that the socket changes (sidebar badges, friend buttons)
   // comes from server components: refresh them.
   const refresh = useEffectEvent(() => router.refresh());
@@ -77,7 +83,10 @@ export function SocketProvider({ meId, children }: { meId: string; children: Rea
       // s.active: socket.io retries by itself (network error). Otherwise the
       // server refused the handshake: "unauthorized" is final.
       if (s.active) return setStatus(everConnected ? "reconnecting" : "connecting");
-      if (error.message === "unauthorized") return setStatus("offline");
+      if (error.message === "unauthorized") {
+        setStatus("offline");
+        return goToLogin();
+      }
       setStatus("reconnecting");
       retry = setTimeout(() => s.connect(), RETRY_AFTER_REFUSAL_MS);
     };
