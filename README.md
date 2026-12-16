@@ -15,7 +15,7 @@ You search the movie catalog (from [TMDB](https://www.themoviedb.org/)), put eac
 - Search, explore and filter the movie catalog; movie pages with cast, genres and ratings.
 - Four personal lists, with search, filters, sorting and pagination inside them.
 - Ratings from 1 to 5 stars.
-- Friends: requests, accept, decline, remove, online status, public profiles.
+- Friends: add a friend by username, accept, decline, remove, online status, and a profile page for each user.
 - One-to-one chat between friends, delivered live through WebSockets.
 - Live activity feed of what your friends add and rate.
 - Notifications for friend requests, messages, activity and account changes, read and unread.
