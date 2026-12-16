@@ -228,8 +228,13 @@ What each member built, taken from the merged pull requests. Each member adds th
 - Planning documents, board and pull request flow.
 - Database design, Prisma setup and schema, seed script with demo data.
 - TMDB client, catalog, lists and ratings services and routes, Advanced search backend.
-- Fixes for concurrency (a deadlock when new movies share genres, ratings sent at the same moment).
-- Challenges: TODO
+- Concurrency management for lists and ratings.
+- Challenges:
+  - **A migration that kept repeating itself.** Every new migration changed tables I had not touched. Comparing the schema with the database showed that one default value was written differently from how PostgreSQL stores it; writing it the same way fixed it.
+  - **TMDB does not warn about mistakes.** A misspelled filter just returns movies without the filter, and empty values come as `""` or `0`. So every filter is checked before it is sent, empty values become `null`, and tests cover each rule.
+  - **Two requests at the same moment**. Adding the same movie twice at once must not create two entries. The database refuses duplicates, and the backend tries again when two requests collide.
+  - **A cache shared by every user.** Movie data from TMDB is kept in memory for everyone, so each user's own list and rating are added afterwards, never stored in the shared cache.
+  - **Working in parallel with four teammates.** My routes needed code from pull requests that were not merged yet. Writing the contracts first and clearly marking temporary copies let me keep working without waiting.
 
 ### Gabriel (Tech Lead, DevOps)
 
