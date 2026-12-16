@@ -217,7 +217,11 @@ What each member built, taken from the merged pull requests. Each member adds th
 - Design (screens, design tokens, JUNO logo) and the design system bonus.
 - Every screen of the app: log in and sign up, overview, discover, movie page, my lists, rating control, profiles, edit profile, friends, chat, activity, API keys page, Privacy Policy and Terms of Service.
 - Socket client and connection status, and the move from mock data to the real routes.
-- Challenges: TODO
+- Challenges:
+  - **Learning Next.js** (App Router, server and client components, caching) while building the screens. I learned it screen by screen, starting from a simple base layout, and wrote down the decisions in [docs/frontend/decisions.md](docs/frontend/decisions.md).
+  - **Building a good design system** with components that really are reusable. I defined the tokens first ([docs/frontend/design-tokens.md](docs/frontend/design-tokens.md)), then the list of shared components ([docs/frontend/components.md](docs/frontend/components.md)), and documented them on the `/design-system` page.
+  - **Making sure the design flow made sense** from one screen to the next. I drew every screen before building it ([docs/frontend/screens.md](docs/frontend/screens.md)), mobile first, and checked each flow against the product scope.
+  - **Reviewing pull requests as Product Owner:** checking my teammates' technical decisions against the product and the subject. Writing the contracts first and accepting each change in the app before closing its issue made these reviews possible.
 
 ### Gabriela (Project Manager, Backend)
 
