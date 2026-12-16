@@ -22,9 +22,12 @@ export const profileFormSchema = z.object({
     .max(BIO_MAX, { error: `At most ${BIO_MAX} characters` }),
 });
 
+// The current password: same rule in Change password and Link 42 (#259).
+const currentPasswordRule = z.string().min(1, { error: "Enter your password" });
+
 export const passwordFormSchema = z
   .object({
-    currentPassword: z.string().min(1, { error: "Enter your password" }),
+    currentPassword: currentPasswordRule,
     newPassword: z.string().min(8, { error: "At least 8 characters" }).max(128, { error: "At most 128 characters" }),
     confirmPassword: z.string(),
   })
@@ -32,6 +35,10 @@ export const passwordFormSchema = z
 
 export type ProfileFormInput = z.infer<typeof profileFormSchema>;
 export type PasswordFormInput = z.infer<typeof passwordFormSchema>;
+
+// Link 42 (#259): only the current password, checked again by POST /api/me/link-42.
+export const link42FormSchema = z.object({ currentPassword: currentPasswordRule });
+export type Link42FormInput = z.infer<typeof link42FormSchema>;
 
 // The browser checks the file before sending it; the server checks it again,
 // from its content (#42).

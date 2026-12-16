@@ -4,22 +4,32 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { FORM_ERROR_KEY } from "@juno/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useForm, type FieldValues, type Path, type UseFormSetError } from "react-hook-form";
 
+import { FortyTwoLogo } from "@/components/features/sign-in-with-42";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal, ModalClose } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
-import { changePassword, deleteAccount, removeAvatar, updateProfile, uploadAvatar } from "@/lib/api/settings";
+import {
+  changePassword,
+  deleteAccount,
+  removeAvatar,
+  startLink42,
+  updateProfile,
+  uploadAvatar,
+} from "@/lib/api/settings";
 import {
   avatarError,
   AVATAR_TYPES,
   BIO_MAX,
+  link42FormSchema,
   passwordFormSchema,
   profileFormSchema,
+  type Link42FormInput,
   type PasswordFormInput,
   type ProfileFormInput,
 } from "@/lib/profile-schemas";
@@ -223,6 +233,67 @@ export function PasswordForm() {
       <div className="flex md:justify-end">
         <Button type="submit" loading={isSubmitting} className="w-full md:w-auto">
           Change password
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// Link 42 (#259, bonus #124): the password first, then the 42 login page.
+// POST /api/me/link-42 checks the password (5 tries per minute, shared with
+// Change password) and answers the 42 URL; 42 comes back to Edit profile.
+export function Link42Form() {
+  const toast = useToast();
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<Link42FormInput>({
+    resolver: zodResolver(link42FormSchema),
+    defaultValues: { currentPassword: "" },
+  });
+  const [leaving, setLeaving] = useState(false);
+
+  // Back from the 42 page with the browser's back button: the page can be
+  // restored as it was (back/forward cache), with the button still busy.
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) setLeaving(false);
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  async function onSubmit(values: Link42FormInput) {
+    const result = await startLink42(values.currentPassword);
+    if (!result.ok) return showErrors(result.errors, ["currentPassword"], setError, toast);
+    // Leaves JUNO for the 42 login page: the button stays busy until it opens.
+    setLeaving(true);
+    window.location.assign(result.data.url);
+  }
+
+  return (
+    <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
+      <Input
+        label="Current password"
+        type="password"
+        autoComplete="current-password"
+        hint="We ask for it so only you can link a 42 account."
+        {...register("currentPassword")}
+        error={errors.currentPassword?.message}
+      />
+      <div className="flex md:justify-end">
+        <Button type="submit" variant="outline" loading={isSubmitting || leaving} className="w-full md:w-auto">
+          {isSubmitting || leaving ? (
+            "Opening 42…"
+          ) : (
+            // The logo is the "42" of the label: screen readers read "Link 42".
+            <>
+              Link <FortyTwoLogo />
+              <span className="sr-only">42</span>
+            </>
+          )}
         </Button>
       </div>
     </form>

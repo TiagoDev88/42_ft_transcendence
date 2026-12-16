@@ -67,7 +67,8 @@ export function SignInWith42({ next }: { next: string }) {
 }
 
 // The 42 logo, drawn in the text colour (currentColor), so it follows the button.
-function FortyTwoLogo() {
+// Also used by "Link 42" in Edit profile (#259).
+export function FortyTwoLogo() {
   return (
     <svg viewBox="0 0 137.5 96.5" aria-hidden="true" className="h-5 w-auto" fill="currentColor">
       <polygon points="0 74.5 50.7 74.5 50.7 96.5 76 96.5 76 56.8 25.3 56.8 76 0 50.7 0 0 56.8" />
