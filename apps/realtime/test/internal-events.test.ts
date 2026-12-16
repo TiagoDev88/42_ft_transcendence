@@ -250,3 +250,70 @@ test("friend removal sends a final presence snapshot before the removal event", 
   ]);
   assert.deepEqual(fixture.presence.getFriendIds(recipientId), []);
 });
+
+test("notification events reach only the notified user, not the actor (#142)", async (t) => {
+  const fixture = await startTestServer();
+  t.after(() => closeServer(fixture.server));
+
+  const notification = {
+    id: 7,
+    type: "friend_request",
+    actor: { id: actorId, username: "maya", name: "Maya", image: null },
+    data: { requestId: 12 },
+    readAt: null,
+    createdAt: "2026-12-14T20:00:00.000Z",
+  };
+  const events = [
+    { type: "notification:new", payload: { notification, unreadCount: 1 } },
+    { type: "notification:updated", payload: { ids: "all", read: true, unreadCount: 0 } },
+    { type: "notification:deleted", payload: { ids: [7], unreadCount: 0 } },
+  ];
+
+  for (const event of events) {
+    const response = await fetch(fixture.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-internal-api-secret": internalApiSecret,
+      },
+      body: JSON.stringify({ ...event, recipients: [recipientId] }),
+    });
+    assert.equal(response.status, 204, event.type);
+  }
+
+  assert.deepEqual(
+    fixture.calls,
+    events.map((event) => ({ rooms: [`user:${recipientId}`], event: event.type, payload: event.payload })),
+  );
+});
+
+test("notification events with markup in the data are refused (#142)", async (t) => {
+  const fixture = await startTestServer();
+  t.after(() => closeServer(fixture.server));
+
+  const response = await fetch(fixture.url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-internal-api-secret": internalApiSecret,
+    },
+    body: JSON.stringify({
+      type: "notification:new",
+      payload: {
+        notification: {
+          id: 7,
+          type: "welcome",
+          actor: null,
+          data: { html: "<img src=x onerror=alert(1)>" },
+          readAt: null,
+          createdAt: "2026-12-14T20:00:00.000Z",
+        },
+        unreadCount: 1,
+      },
+      recipients: [recipientId],
+    }),
+  });
+
+  assert.equal(response.status, 400);
+  assert.equal(fixture.calls.length, 0);
+});

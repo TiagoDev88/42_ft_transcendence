@@ -70,7 +70,7 @@ None.
 ### BONUS (1 pt)
 | Module | Type | Pts | What JUNO implements | Who executes |
 |---|---|---|---|---|
-| A complete notification system | Minor | 1 | In-app real-time notifications: friend requests and acceptances, new messages, relevant activity. Covers creation, update and deletion actions. | Edgar · Front: Bruna · Table: Gabriela |
+| A complete notification system | Minor | 1 | In-app real-time notifications for every creation, update and deletion action: friend requests, acceptances and removals, new messages, friends' activity, changes to my own account; read, unread and delete. | Gabriel (taken over from Edgar, 14 Dec) · Review: Bruna (front), Gabriela (schema) |
 
 ---
 

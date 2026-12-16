@@ -124,8 +124,9 @@ Only built after the 14 MVP points are working.
 - Log in with an existing Google and/or 42 account instead of creating a new password.
 
 ### 4.2 Notifications *(1 pt)*
-- Receive in-app notifications in real time: a friend request, an accepted request, a new message, relevant activity from friends.
-- See unread notifications and mark them as read.
+- Receive in-app notifications in real time for every creation, update and deletion that concerns me: a friend request, an accepted request, a removed friend, a new message, what my friends add, watch and rate, and changes to my own account (password, profile, avatar, API keys, 42 login).
+- See unread notifications on the bell, mark them as read (one or all) or unread, and delete them.
+- Notifications whose cause is gone disappear on their own (a cancelled request, a movie removed from a friend's list).
 
 ### 4.3 Consistent design *(Custom design system, 1 pt)*
 - The whole platform shares the same look and feel: colours, typography, icons and reusable components (at least 10), documented on a design system page.

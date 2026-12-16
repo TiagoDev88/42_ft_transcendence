@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { checkCurrentPasswordLimit } from "@/lib/api/password-rate-limit";
 import { readJsonBody } from "@/lib/api/read-json-body";
 import { withUser } from "@/lib/api/require-user";
+import { notifyAccount } from "@/lib/notifications/triggers";
 
 // Change password (#173): checks the current password, saves the new one and
 // logs out my other sessions. The session that made the change stays logged in.
@@ -55,5 +56,7 @@ export const PUT = withUser(async (request, user) => {
     return Response.json({ errors: { "_": "Something went wrong" } }, { status: 500 });
   }
 
+  // A security trail in every session: a change I did not make shows here (#142).
+  await notifyAccount(user.id, "password_changed");
   return new Response(null, { status: 204 });
 });

@@ -29,29 +29,32 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 model User {
-  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name             String
-  email            String
-  emailVerified    Boolean       @default(false)
-  image            String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                String
+  email               String
+  emailVerified       Boolean        @default(false)
+  image               String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
   // Username plugin. Optional here because OAuth users (#124) start without
   // one; the sign-up form and its Zod schema require it.
-  username         String?
+  username            String?
   // Ours, not Better Auth's (#154). The 160-character limit is in Zod.
-  bio              String?
-  sessions         Session[]
-  accounts         Account[]
+  bio                 String?
+  sessions            Session[]
+  accounts            Account[]
   // Relations to our own tables (Prisma only, no columns).
-  trackings        Tracking[]
-  ratings          TitleRating[]
+  trackings           Tracking[]
+  ratings             TitleRating[]
   // Two relations to the same table need a name each.
-  sentRequests     Friendship[]  @relation("FriendshipRequester")
-  receivedRequests Friendship[]  @relation("FriendshipAddressee")
-  sentMessages     Message[]     @relation("MessageSender")
-  receivedMessages Message[]     @relation("MessageReceiver")
-  apiKeys          ApiKey[]
+  sentRequests        Friendship[]   @relation("FriendshipRequester")
+  receivedRequests    Friendship[]   @relation("FriendshipAddressee")
+  sentMessages        Message[]      @relation("MessageSender")
+  receivedMessages    Message[]      @relation("MessageReceiver")
+  apiKeys             ApiKey[]
+  // Notifications I received, and the ones my actions caused (#142).
+  notifications       Notification[] @relation("NotificationRecipient")
+  causedNotifications Notification[] @relation("NotificationActor")
 
   @@unique([email])
   @@unique([username])
@@ -242,14 +245,14 @@ model Friendship {
 }
 
 model Message {
-  id         Int      @id @default(autoincrement())
-  senderId   String   @db.Uuid
-  receiverId String   @db.Uuid
+  id         Int       @id @default(autoincrement())
+  senderId   String    @db.Uuid
+  receiverId String    @db.Uuid
   content    String
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   readAt     DateTime?
-  sender     User     @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
-  receiver   User     @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  sender     User      @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User      @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
 
   // A conversation has two directions: one index for each, in time order.
   @@index([senderId, receiverId, createdAt])
@@ -275,4 +278,59 @@ model ApiKey {
   // "My keys" in Settings.
   @@index([userId])
   @@map("api_key")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (bonus #142, #149)
+// One row per notification, deleted with its user. `data` holds a small object
+// per type, validated with Zod (`notificationDataSchemas` in @juno/shared), not
+// a sentence: the client writes the sentence, and shows the actor's current
+// name. Contract: docs/realtime/events.md, "Notifications".
+// ---------------------------------------------------------------------------
+
+// Same values as notificationTypeSchema in @juno/shared.
+enum NotificationType {
+  welcome
+  friend_request
+  friend_accepted
+  friend_removed
+  message
+  friend_activity
+  account
+
+  @@map("notification_type")
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  // Who sees it.
+  userId    String           @db.Uuid
+  // Who caused it; null for notifications about my own account. Deleting the
+  // actor deletes the notifications they caused: they point to nobody.
+  actorId   String?          @db.Uuid
+  type      NotificationType
+  data      Json             @default("{}")
+  // What the notification is about, e.g. `friend_request:12`,
+  // `conversation:<friend id>`, `activity:<actor id>:<tmdb id>`. One row per
+  // key and user: a new message updates the conversation's row instead of
+  // adding one, and a cause that disappears deletes its rows by key.
+  // Null for notifications that are never merged (account, welcome).
+  entityKey String?
+  readAt    DateTime?
+  // The time of the latest event the row describes: set again when a row is
+  // merged, so the list stays in time order.
+  createdAt DateTime         @default(now())
+  user      User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor     User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  // Merging (upsert). Postgres treats NULLs as distinct, so rows without a key never collide.
+  @@unique([userId, entityKey])
+  // My list, newest first, and the unread count.
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, readAt])
+  // Removing the notifications of a cause, for every user.
+  @@index([entityKey])
+  // ON DELETE CASCADE on actor_id needs an index to stay fast.
+  @@index([actorId])
+  @@map("notification")
 }

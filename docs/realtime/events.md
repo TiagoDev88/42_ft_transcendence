@@ -10,6 +10,9 @@ The shared TypeScript payloads and Socket.IO event map are exported from
 All user IDs are UUID strings; timestamps are UTC ISO 8601 strings. Movie IDs
 are TMDB IDs. `image` and `posterPath` are nullable paths, not full URLs.
 
+Notifications (bonus #142) have their own section below: what creates,
+updates and deletes them, their routes and their three events.
+
 These are server-to-client events only. In particular, messages are submitted
 to `web` over HTTP, not via the PoC's `chat:send` socket event. Only `web`
 writes to the database; it emits after a successful save, and `realtime`
@@ -190,6 +193,125 @@ sent to that former friend.
   "userId": "11111111-1111-4111-8111-111111111111"
 }
 ```
+
+## Notifications (bonus #142)
+
+The subject asks for "a complete notification system for **all** creation,
+update and deletion actions". JUNO's rule: every create, update or delete
+either **notifies the user it affects**, **notifies the account owner** (a
+security trail, seen in all their sessions), or **removes the notifications
+that no longer make sense**. Users are never notified of their own actions,
+except for that account trail. Notifications are stored (`Notification`
+table), so they survive a reload and a logout; the three socket events below
+only keep every open tab in sync.
+
+### What creates, updates and deletes a notification
+
+| Action in JUNO | C/U/D | Who is notified | Effect |
+|---|---|---|---|
+| Sign up (email or first 42 login) | C | the new user | `welcome` (not sent live: no tab is open yet) |
+| Friend request sent | C | addressee | `friend_request` |
+| Friend request accepted, or both asked each other | U | requester | `friend_accepted`; the accepter's `friend_request` (and an old `friend_removed` from the same person) is deleted |
+| Friend request declined or cancelled | U/D | — | the addressee's `friend_request` is deleted (a refusal is not announced) |
+| Friend removed | D | the other user | `friend_removed`; every notification one of them caused for the other is deleted |
+| Message sent | C | receiver | `message`: **one per conversation**, `count` = unread messages; each new message updates the same row. Sent before `chat:message`, so an open conversation reads it |
+| Conversation read | U | — | its `message` notification is marked as read |
+| Movie added to or moved between lists, marked watched | C/U | friends | `friend_activity`: one per friend and movie, the newest action replaces the older |
+| Movie rated, rating changed | C/U | friends | `friend_activity` (`kind: "rating"`), same row |
+| Movie removed from a list (and its rating) | D | — | friends' `friend_activity` about it are deleted |
+| Rating removed | D | — | friends' `friend_activity` of kind `rating` about it are deleted |
+| Password changed | U | me | `account` / `password_changed` |
+| Profile edited, avatar changed or removed | U/D | me | `account` / `profile_updated`, `avatar_updated`, `avatar_removed` |
+| API key created or revoked | C/D | me | `account` / `api_key_created` (with its name), `api_key_revoked` |
+| 42 linked to an existing account | C | me | `account` / `intra42_linked` |
+| Account deleted | D | — | the database deletes my notifications and the ones I caused (`onDelete: Cascade` on `userId` and `actorId`) |
+| My notification marked as read / unread, all marked as read | U | my other tabs | `notification:updated` |
+| My notification deleted | D | my other tabs | `notification:deleted` |
+
+Not notified, on purpose: logging in and out (a session is not a change to the
+user's data, and would notify on every visit), and the TMDB refresh of a movie
+(no user did it).
+
+### The notification object
+
+Returned by the routes and inside `notification:new`. `type` decides `data`;
+both are validated by the shared Zod schema (`notificationSchema`). `actor` is
+the user who caused it, with their **current** name and avatar, or `null` for
+`welcome` and `account`. `createdAt` is the time of the latest event the row
+describes. Clients build the sentence from `type` and `data` and render it as
+text, never as HTML.
+
+```json
+{
+  "id": 18,
+  "type": "message",
+  "actor": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "username": "maya",
+    "name": "Maya",
+    "image": null
+  },
+  "data": { "count": 3 },
+  "readAt": null,
+  "createdAt": "2026-12-14T20:01:00.000Z"
+}
+```
+
+| `type` | `data` |
+|---|---|
+| `welcome` | `{}` |
+| `friend_request` | `{ "requestId": 12 }` |
+| `friend_accepted`, `friend_removed` | `{}` |
+| `message` | `{ "count": 3 }` |
+| `friend_activity` | `{ "kind": "list", "status": "watching", "movie": {...} }`, `{ "kind": "watched", "movie": {...} }` or `{ "kind": "rating", "rating": 4, "movie": {...} }`; `movie` as in `activity:new` |
+| `account` | `{ "action": "password_changed" }`; `api_key_created` adds `"name"` |
+
+### `notification:new`
+
+Sent to the notified user (all their tabs) after a notification is created, or
+after an existing one is merged (a new message in the same conversation, a new
+action of a friend on the same movie): then `id` is the same and the row is
+unread again. Clients replace by `id`.
+
+```json
+{ "notification": { "id": 18, "type": "message", "...": "..." }, "unreadCount": 2 }
+```
+
+### `notification:updated`
+
+Sent to the user after notifications were marked as read or unread. `ids` is
+`"all"` after "mark all as read".
+
+```json
+{ "ids": [18], "read": true, "unreadCount": 1 }
+```
+
+### `notification:deleted`
+
+Sent to the user after notifications were deleted, by them or because their
+cause is gone.
+
+```json
+{ "ids": [16], "unreadCount": 0 }
+```
+
+### Routes
+
+Logged-in user only (401 otherwise), `Cache-Control: no-store`, errors in the
+usual `{ "errors": { ... } }` format. Every query filters on the session's user:
+someone else's notification id answers **404**, exactly like an id that does
+not exist, so the route never confirms that an id exists.
+
+| Method | Path | Body / query | Answer |
+|---|---|---|---|
+| `GET` | `/api/notifications` | `?limit=1..50` (default 20), `?cursor=<id>` | 200 `{ notifications, unreadCount, nextCursor }`, newest first; `nextCursor` is the last id of the page, `null` at the end |
+| `PATCH` | `/api/notifications/[id]` | JSON `{ "read": true \| false }` | 200 the notification · 400 · 404 · 415 |
+| `POST` | `/api/notifications/read-all` | none | 200 `{ "updated": 3 }` |
+| `DELETE` | `/api/notifications/[id]` | none | 204 · 400 · 404 |
+
+Pagination is keyset on (`createdAt`, `id`): a row that is merged and moves to
+the top while paging can appear twice (clients keep each id once), never be
+skipped. A cursor that is not the user's, or was deleted, ends the list.
 
 ## `app:error`
 

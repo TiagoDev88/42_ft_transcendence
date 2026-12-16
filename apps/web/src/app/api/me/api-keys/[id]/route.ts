@@ -1,6 +1,7 @@
 import { apiKeyIdSchema } from "@juno/shared";
 import { deleteApiKey } from "@/lib/api/api-keys";
 import { withUser } from "@/lib/api/require-user";
+import { notifyAccount } from "@/lib/notifications/triggers";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -17,6 +18,7 @@ export const DELETE = withUser<RouteContext>(async (_request, user, ctx) => {
     if (!deleted) {
       return Response.json({ errors: { id: "API key not found" } }, { status: 404 });
     }
+    await notifyAccount(user.id, "api_key_revoked");
     return new Response(null, { status: 204 });
   } catch (error) {
     console.error("API keys request failed:", error);
