@@ -189,7 +189,7 @@ The subject requires 14 points; Major modules are worth 2 and Minor modules 1. J
 | 1   | Use a framework for both the frontend and backend                                                                         | Major | 2      | One TypeScript codebase for pages and API                | Next.js App Router: server components and route handlers                                               | Bruna, Gabriela |
 | 2   | Use an ORM for the database                                                                                               | Minor | 1      | Typed queries and safe migrations                        | Prisma with versioned migrations, applied on startup                                                   | Gabriela        |
 | 3   | Implement advanced search functionality with filters, sorting, and pagination                                             | Minor | 1      | Finding movies is the core of a movie tracker            | TMDB explore and search, plus search inside my lists, all combined in one request                      | Gabriela, Bruna |
-| 4   | Standard user management and authentication                                                                               | Major | 2      | Needed by every social feature                           | Profiles, avatar upload, friends with online status, profile pages                                     | Tiago, Bruna    |
+| 4   | Standard user management and authentication                                                                               | Major | 2      | Needed by every social feature                           | Profiles, avatar upload, friends with online status, profile pages                                     | Tiago, Bruna, Edgar |
 | 5   | A public API to interact with the database with a secured API key, rate limiting, documentation, and at least 5 endpoints | Major | 2      | Lets users reach their lists from outside JUNO           | Hashed API keys, per-user limit with `429`, 7 endpoints, OpenAPI and Swagger UI                        | Tiago           |
 | 6   | Implement real-time features using WebSockets or similar technology                                                       | Major | 2      | Seeing friends' activity live is what makes JUNO social  | Separate Socket.IO service, session check on the handshake, rooms per user, reconnection with catch-up | Edgar           |
 | 7   | Allow users to interact with other users                                                                                  | Major | 2      | Chat, profiles and friends are what the product is about | Friends system, public profiles, chat between friends                                                  | Edgar, Bruna    |
@@ -245,8 +245,12 @@ What each member built, taken from the merged pull requests. Each member adds th
 - Shared validation schemas and error format.
 - Profile routes: edit profile, avatar upload, change password, delete account.
 - API keys, Public API routes, rate limiting, OpenAPI document and Swagger page.
-- Sign in with 42 and linking a 42 account; limits on password guessing.
-- Challenges: TODO
+- Sign in with 42 and linking a 42 account; limits on password guessing; only the Better Auth routes we use are open.
+- Challenges:
+  - **Building the login on top of Better Auth.** Calling it from our own routes skips some of its protections. I made the routes accept only JSON and added our own limit on password guessing.
+  - **Not forgetting to protect a private route.** I wrote `withUser`, which wraps the route and only runs it when there is a session.
+  - **Sharing the login with the realtime service,** which has no access to the database. I built an internal route, protected by a secret, that says who the user is.
+  - **Linking a 42 account safely.** We do not verify emails, so accounts are never joined by email: the user links 42 from Edit profile, with their password.
 
 ### Edgar (Developer, Real-Time Social Hub)
 
