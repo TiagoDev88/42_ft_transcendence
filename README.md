@@ -97,7 +97,8 @@ Every member is also a developer, and every member can explain the whole project
 - **Definition of Ready:** an issue enters a sprint only with acceptance criteria and a demo script ([docs/process/definition-of-ready.md](docs/process/definition-of-ready.md)).
 - **Contract first:** routes and socket events were written down (`docs/api/`, `docs/realtime/events.md`) before the code, so frontend and backend could work at the same time.
 - **Git:** Conventional Commits, one branch per issue, squash merge, and at least one review before merging ([docs/planning/git_conventions.md](docs/planning/git_conventions.md)). CI runs lint, type check, build, unit tests, API tests and a secret scan on every pull request.
-- **Communication:** TODO (channel, meeting rhythm).
+- **Meetings:** a weekly team meeting every Monday, to review the past sprint, plan the next one and split the tasks.
+- **Communication:** in person at 42 school, and in a WhatsApp group created only for this project.
 
 ## Technical Stack
 
