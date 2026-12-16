@@ -262,6 +262,7 @@ What each member built, taken from the merged pull requests. Each member adds th
 - Tested on the latest stable Google Chrome, as the subject requires.
 - Local HTTPS uses a self-signed certificate, so the browser shows a warning the first time.
 - The catalog needs a TMDB token and internet access; sign in with 42 needs a 42 OAuth app.
+- A 42 account can be linked from Edit profile, but not unlinked from the app (left out during the code freeze, #236).
 
 ## Resources
 
