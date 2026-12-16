@@ -2,6 +2,7 @@ import { FORM_ERROR_KEY, type AvatarResponse } from "@juno/shared";
 
 import { replaceUserImage } from "@/lib/api/avatar";
 import { withUser } from "@/lib/api/require-user";
+import { notifyAccount } from "@/lib/notifications/triggers";
 import {
   AVATAR_ERROR,
   deleteAvatarFile,
@@ -51,6 +52,7 @@ export const PUT = withUser(async (req, user) => {
 
     // 3. Only now delete the old file (it is no longer used).
     await deleteAvatarFile(result.previous);
+    await notifyAccount(user.id, "avatar_updated");
 
     // withUser adds Cache-Control: no-store to every response.
     return Response.json({ image } satisfies AvatarResponse);
@@ -66,6 +68,8 @@ export const DELETE = withUser(async (_req, user) => {
   try {
     const result = await replaceUserImage(user.id, null);
     if (result.found) await deleteAvatarFile(result.previous);
+    // Removing twice is not an error, and not a second notification.
+    if (result.found && result.previous) await notifyAccount(user.id, "avatar_removed");
     return Response.json({ image: null } satisfies AvatarResponse);
   } catch (error) {
     console.error("Avatar delete failed:", error);

@@ -42,9 +42,10 @@ Not in the design yet: my own profile (same layout as another user's, with "Edit
 | — | `/login`, `/register` | logged out only | #86, #87 |
 | Footer | `/privacy`, `/terms` | public | #26 |
 | *(bonus)* Stats | `/stats` | logged in | #62 |
+| Top bar bell *(bonus)* | `/notifications` | logged in | #142 |
 | *(bonus)* Design system | `/design-system` | public | #83 |
 
-**Top bar** (every logged-in page): date · SearchInput (Enter → `/discover?q=...`) · notifications bell (bonus) · "+ Add title" (→ `/discover`).
+**Top bar** (every logged-in page): date · SearchInput (Enter → `/discover?q=...`) · notifications bell with the unread count (bonus #142, → `/notifications`) · "+ Add title" (→ `/discover`).
 
 **Redirects:** logged out on a protected page → `/login?next=<page>`. Logged in on `/login` or `/register` → `/`. How it is done: [`docs/auth/protecting_routes.md`](../auth/protecting_routes.md).
 
@@ -100,6 +101,15 @@ Empty (new user): hero and rows replaced by one EmptyState "Start your library" 
 - New items appear on top without reload. Catch-up after reconnection, no duplicates.
 - Side panel: "Online now" friends.
 - Empty: "No activity yet. Add friends to see what they watch." → `/friends`.
+
+### Notifications `/notifications` · #142 *(bonus)*
+- Header "Notifications" (eyebrow "Inbox"). "N unread" / "You are all caught up." and **Mark all as read**.
+- One row per notification, newest first: avatar of who caused it (an icon for account and welcome), the sentence, the time. Unread: accent bar, bold text, dot, and "Unread:" for screen readers. A click opens the related page and marks it read.
+- Per row: mark as read / unread, delete. **Load more** at the end (20 per page).
+- Live: new rows on top, read and deleted ones follow the other tabs; the bell's count is the same everywhere.
+- Toast for each new notification caused by someone else, except on `/notifications`, in the open conversation for a message, and on `/` and `/activity` for a friend's activity (the live feed shows it).
+- Empty: "No notifications" with what will show up here.
+- Words and links of every type: `apps/web/src/lib/notifications/display.ts`. Contract: [`docs/realtime/events.md`](../realtime/events.md), "Notifications".
 
 ### Stats `/stats` · #62 *(bonus)*
 - Header "Stats" (eyebrow "My library"), with the time zone the days are counted in.

@@ -6,6 +6,7 @@ import type {
   FriendProfile,
 } from "@juno/shared";
 import { emitEvent } from "@/lib/realtime/emit-event";
+import { notifyMessage, readConversationNotification } from "@/lib/notifications/triggers";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -126,6 +127,10 @@ export async function sendMessage(
   }
 
   const message = toChatMessage(savedMessage);
+  // Notification first (#142): a receiver who has the conversation open reads
+  // it when chat:message arrives, which must come after the notification, or
+  // the notification would stay unread for a message already seen.
+  await notifyMessage(senderId, receiverId);
   await emitEvent("chat:message", message, [receiverId, senderId]);
   return message;
 }
@@ -260,4 +265,6 @@ export async function markConversationRead(
     where: { senderId: friendId, receiverId: userId, readAt: null },
     data: { readAt: new Date() },
   });
+  // Opening the conversation also reads its notification (#142).
+  await readConversationNotification(userId, friendId);
 }

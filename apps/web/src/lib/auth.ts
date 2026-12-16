@@ -5,6 +5,7 @@ import { genericOAuth, username } from "better-auth/plugins";
 import { prisma } from "@/lib/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { isValidUsername, oauthDisplayName, pickFreeUsername, usernameBase } from "@/lib/oauth-user";
+import { notifyAccount, notifyWelcome } from "@/lib/notifications/triggers";
 
 // Sign in with 42 (#126, auth D-5): only when both values are in .env (#127).
 // Without them the app starts normally and the provider "intra42" does not exist.
@@ -121,6 +122,23 @@ export const auth = betterAuth({
           );
           if (!picked || !isValidUsername(picked)) return false;
           return { data: { ...user, username: picked, name: oauthDisplayName(user.name, picked) } };
+        },
+        // Account created (sign-up or first 42 login): the first notification
+        // (#142). Better Auth runs `after` hooks once the transaction is
+        // committed, and notify() never throws, so the sign-up cannot fail here.
+        after: async (user) => {
+          await notifyWelcome(user.id);
+        },
+      },
+    },
+    // 42 linked to an existing account (#128): the account has another login
+    // too. A first 42 login, which creates the user, gets the welcome instead.
+    account: {
+      create: {
+        after: async (account) => {
+          if (account.providerId !== "intra42") return;
+          const logins = await prisma.account.count({ where: { userId: account.userId } }).catch(() => 0);
+          if (logins > 1) await notifyAccount(account.userId, "intra42_linked");
         },
       },
     },

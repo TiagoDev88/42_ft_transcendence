@@ -293,7 +293,7 @@ O JUNO não tem utilizadores reais, por isso a base pode ser recriada do zero (`
 | Módulo bónus | O que muda |
 |---|---|
 | OAuth 2.0 | **Nada.** Um login com Google ou 42 é uma linha nova no `Account`. A `password` já é nullable |
-| Notification system | Tabela nova `Notification`. O emissor de eventos fica no código do MVP |
+| Notification system | **Feito (#142):** tabela `Notification` (`userId`, `actorId` opcional, `type`, `data` JSON, `entityKey`, `readAt`, `createdAt`). Criada ao lado do emissor de eventos (`emitEvent`); contrato em `docs/realtime/events.md`, "Notifications" |
 | Activity dashboard | Nenhuma tabela nova. Lê `Tracking.watchedAt`, `Title.runtimeMinutes`, `Genre` e `TitleRating`. Precisa de dados de seed espalhados por várias semanas |
 | Health check | Nenhuma tabela. Faz backup desta base |
 | Design system | Nada |

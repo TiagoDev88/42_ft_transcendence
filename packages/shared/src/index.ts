@@ -5,6 +5,14 @@ import { z } from "zod";
 
 import type { ChatMessage } from "./chat.js";
 import type { FriendProfile } from "./friends.js";
+import {
+  notificationDeletedSchema,
+  notificationNewSchema,
+  notificationUpdatedSchema,
+  type NotificationDeleted,
+  type NotificationNew,
+  type NotificationUpdated,
+} from "./notifications.js";
 
 export * from "./auth.js";
 export * from "./activity.js";
@@ -13,6 +21,9 @@ export * from "./errors.js";
 export * from "./friends.js";
 export * from "./users.js";
 export * from "./api-keys.js";
+
+// Notification system (bonus #142): docs/realtime/events.md, "Notifications"
+export * from "./notifications.js";
 
 // Web routes contract (#160): docs/api/web_routes.md
 export * from "./http.js";
@@ -95,6 +106,9 @@ export type ServerToClientEvents = {
   "friend:request": (payload: FriendRequest) => void;
   "friend:accepted": (payload: FriendAccepted) => void;
   "friend:removed": (payload: FriendRemoved) => void;
+  "notification:new": (payload: NotificationNew) => void;
+  "notification:updated": (payload: NotificationUpdated) => void;
+  "notification:deleted": (payload: NotificationDeleted) => void;
   "app:error": (payload: AppError) => void;
 };
 
@@ -179,6 +193,21 @@ export const internalEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("friend:removed"),
     payload: z.object({ userId: uuidSchema }).strict(),
+    recipients: z.array(uuidSchema),
+  }).strict(),
+  z.object({
+    type: z.literal("notification:new"),
+    payload: notificationNewSchema,
+    recipients: z.array(uuidSchema),
+  }).strict(),
+  z.object({
+    type: z.literal("notification:updated"),
+    payload: notificationUpdatedSchema,
+    recipients: z.array(uuidSchema),
+  }).strict(),
+  z.object({
+    type: z.literal("notification:deleted"),
+    payload: notificationDeletedSchema,
     recipients: z.array(uuidSchema),
   }).strict(),
   z.object({
