@@ -126,7 +126,7 @@ Routes and bodies: [docs/api/public_api_routes.md](../api/public_api_routes.md).
 
 | Module                             | Who            | What to show                                                                                                                                                          |
 | ---------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OAuth 2.0 with 42                  | Tiago, Bruna   | Log out → "Continue with 42" → logged in; the `account` row has no password. Then a password user links 42 from Edit profile (password asked) and logs in with either |
+| OAuth 2.0 with 42                  | Tiago, Bruna   | A password user links 42 from Edit profile (password asked) → log out → "Continue with 42" → same user; the `intra42` row in `account` has no password                |
 | Design system                      | Bruna          | `/design-system`: tokens, palette, typography, icons and every reusable component, then the same components across the app                                            |
 | Health check, status page, backups | Gabriel        | `/status` all up → stop a service → shown down; the latest backup in `./backups`; delete data, `make restore`, data back                                              |
 | Activity analytics                 | Gabriel, Bruna | Ana's `/stats`; mark a movie as watched → the stats change; change the range; another user's stats are not reachable                                                  |
