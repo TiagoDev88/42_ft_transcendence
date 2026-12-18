@@ -75,7 +75,7 @@ Times are a target; the whole demo fits in about 45 minutes.
 1. **Explore:** Comedy + 2019 + minimum rating 7, sorted by "top rated"; go to page 3; change the sorting.
 2. **Search by name:** "batman"; go to page 2.
 3. **My lists (Ana):** _watched_ + a genre + a text, sorted by name. Clear the search and go to page 2.
-4. **Backend validation:** with `curl`, `sort=oldest`, `minRating=11` and `page=501` answer `400`.
+4. **Backend validation:** in the DevTools Console, logged in as Ana, `await fetch("/api/catalog/explore?sort=oldest&minRating=11&page=501").then(async r => r.status + " " + await r.text())` answers `400` with the three fields `sort`, `minRating` and `page`.
 
 ### 3.6 Standard user management · Major (Tiago, Bruna · 4 min)
 
