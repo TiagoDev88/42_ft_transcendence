@@ -1,6 +1,7 @@
 import "server-only";
 import { FORM_ERROR_KEY } from "@juno/shared";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 
 // GET on our own route handlers, from a server component, as the logged-in
 // user (the browser's cookie goes with it). Used for what comes from TMDB:
@@ -13,6 +14,10 @@ const ORIGIN = `http://127.0.0.1:${process.env.PORT ?? 3000}`;
 export type InternalResult<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
 
 export async function getInternal<T>(path: string): Promise<InternalResult<T>> {
+  // Request time only (#28), like the session read: the answer is per user and
+  // never cached, and fetch reads the clock (Date.now()), which Next.js reports
+  // when it runs in the prefetch stage, as in the movie page's metadata.
+  await connection();
   const cookie = (await headers()).get("cookie") ?? "";
   try {
     const response = await fetch(`${ORIGIN}${path}`, { headers: { cookie }, cache: "no-store" });
