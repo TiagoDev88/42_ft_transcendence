@@ -15,10 +15,11 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = { title: "Edit profile · JUNO" };
 
 // Codes Better Auth puts in /settings/profile?error= when linking 42 fails
-// (#259). Never shown raw: anything else gets the general message.
-const link42Errors: Record<string, string> = {
-  account_already_linked_to_different_user: "This 42 account is already linked to another JUNO user.",
-};
+// (#259). Never shown raw: anything else gets the general message. A Map, not
+// an object: ?error=constructor must not find a built-in member.
+const link42Errors = new Map<string, string>([
+  ["account_already_linked_to_different_user", "This 42 account is already linked to another JUNO user."],
+]);
 const link42ErrorFallback = "Could not link 42, try again.";
 
 function SettingsBlock({
@@ -55,7 +56,8 @@ export default async function EditProfilePage({ searchParams }: PageProps<"/sett
     getLoginMethods(me.id),
     searchParams,
   ]);
-  const link42Error = typeof rawError === "string" && rawError ? (link42Errors[rawError] ?? link42ErrorFallback) : null;
+  const link42Error =
+    typeof rawError === "string" && rawError ? (link42Errors.get(rawError) ?? link42ErrorFallback) : null;
   const user = profile ?? { name: me.name, username: me.username, bio: null, image: me.image };
 
   return (
