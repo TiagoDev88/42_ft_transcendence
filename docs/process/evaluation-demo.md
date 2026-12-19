@@ -8,6 +8,7 @@ The evaluators check the mandatory requirements first: if one fails, the project
 
 ## 1. Before the evaluation (the day before)
 
+- [ ] **All five members present**: Bruna, Gabriela, Gabriel, Tiago and Edgar. If one is missing, the evaluation stops.
 - [ ] A fresh clone of `main` on the evaluation machine.
 - [ ] `.env` ready: `make env` generates the secrets; add `TMDB_READ_ACCESS_TOKEN`, `FT_CLIENT_ID` and `FT_CLIENT_SECRET` (42 app with the redirect URI `https://localhost:8443/api/auth/callback/intra42`), and `SEED_DEMO_DATA=true`.
 - [ ] Internet access (TMDB and the 42 login need it).
@@ -37,27 +38,41 @@ Movies are in every list, with ratings and messages between friends. To start ag
 
 ## 3. The demo, in order
 
-Times are a target; the whole demo fits in about 45 minutes.
+Times are a target; the whole demo fits in about 55 minutes.
+
+### 3.0 Who we are (everyone · 5 min)
+
+The evaluation sheet starts here: each member must explain their own part, and at least two must explain the whole project.
+
+1. Each member, in one minute: their role (PO, PM, Tech Lead, Developer), what they worked on, and **one feature they implemented themselves**, shown in the app or in the code.
+2. Two members (Bruna and Gabriel) give the one-minute pitch: what JUNO does, the main technologies and why, and how the team coordinated the work ([defense-prep.md](defense-prep.md), section 1).
 
 ### 3.1 Setup and one command (Gabriel · 3 min)
 
 1. `git clone`, then `make`: every service starts and becomes healthy; `make ps` shows them.
 2. `.env` is git-ignored; `.env.example` lists every variable with no secret in it.
 
-### 3.2 Mandatory requirements (everyone · 10 min)
+### 3.2 Mandatory requirements (everyone · 15 min)
 
-| Requirement                                                   | Who          | What to show                                                                                                    |
-| ------------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------- |
-| Frontend, backend and database                                | Gabriel      | `docker compose ps`: nginx, web, realtime, postgres                                                             |
-| HTTPS everywhere                                              | Gabriel      | The padlock on `https://localhost:8443`; `http://localhost:8080` redirects; Network → WS shows `wss://`         |
-| Sign up and log in with email and password, hashed and salted | Tiago        | Sign up a new user; in the database, `account.password` is a hash, never the password                           |
-| Forms validated in the frontend and the backend               | Tiago, Bruna | An invalid sign-up shows field errors at once; the same request with `curl` gets a `400` with the same messages |
-| Privacy Policy and Terms of Service                           | Bruna        | Footer links on every page; real content, not placeholders                                                      |
-| Responsive and accessible                                     | Bruna        | DevTools device toolbar at 375 px; navigate a form with the keyboard only                                       |
-| Latest Chrome, no console errors                              | Bruna        | The Console of each browser stays clean during the whole demo                                                   |
-| Multi-user                                                    | Edgar        | The three browsers act at the same time (sections 3.5 and 3.6); every one sees the right updates                |
-| Git history                                                   | Gabriela     | `git shortlog -sn`: commits from all five members; Conventional Commits; reviewed pull requests                 |
-| README                                                        | Bruna        | Every section required by chapter VI                                                                            |
+| Requirement                                                   | Who                                  | What to show                                                                                                                                                                                             |
+| ------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend, backend and database                                | Gabriel, then Bruna, Tiago, Gabriela | `docker compose ps`: nginx, web, realtime, postgres. Then a different member explains each part: Bruna the frontend, Tiago the backend, Gabriela the database                                            |
+| HTTPS everywhere                                              | Gabriel                              | The padlock on `https://localhost:8443`; `http://localhost:8080` redirects; Network → WS shows `wss://`                                                                                                  |
+| Styling solution                                              | Bruna                                | Tailwind CSS 4: the design tokens in `apps/web/src/styles/tokens.css`, mapped in `apps/web/src/app/globals.css`, and one component built with utility classes                                            |
+| Database schema with clear relations                          | Gabriela                             | The ER diagram in the README and the relations in `apps/web/prisma/schema.prisma` (details in 3.4)                                                                                                       |
+| Sign up and log in with email and password, hashed and salted | Tiago                                | Sign up a new user; in the database, `account.password` is a hash, never the password. Explain it: Better Auth hashes with **scrypt** and a random 16-byte salt for each password, stored as `salt:hash` |
+| Forms validated in the frontend and the backend               | Tiago, Bruna                         | An invalid sign-up shows field errors at once; the same request with `curl` gets a `400` with the same messages                                                                                          |
+| SQL injection and XSS attempts                                | Gabriela, Edgar                      | Search for `' OR 1=1 --`: it is searched as plain text, because Prisma sends parameters, never SQL built from text. In the chat, `<b>hi</b>` shows as text, not HTML (3.8)                               |
+| Bad usage handled                                             | Bruna                                | A URL that does not exist shows the 404 page; `/movies/abc` does not crash; `/login?error=constructor` shows the general message (#271)                                                                  |
+| Privacy Policy and Terms of Service                           | Bruna                                | Footer links on every page; real content, not placeholders                                                                                                                                               |
+| Responsive and accessible                                     | Bruna                                | DevTools device toolbar at 375 px, then desktop; navigate a form with the keyboard only                                                                                                                  |
+| Latest Chrome, no console errors                              | Bruna                                | The Console of each browser stays clean during the whole demo                                                                                                                                            |
+| Multi-user                                                    | Edgar                                | The three browsers act at the same time (sections 3.7 and 3.8); every one sees the right updates                                                                                                         |
+| Code structure and style                                      | Gabriel                              | The folders: `apps/web` (pages and API), `apps/realtime` (sockets), `packages/shared` (schemas shared by both), `infra`; ESLint, typecheck and tests run in CI (`.github/workflows/ci.yml`)              |
+| Git history                                                   | Gabriela                             | `git shortlog -sn`: commits from all five members; Conventional Commits; reviewed pull requests                                                                                                          |
+| README                                                        | Bruna                                | Every section required by chapter VI                                                                                                                                                                     |
+
+**Before the modules:** open the "Modules" section of the README. The evaluators check the sum before testing anything: 6 Major and 2 Minor modules make **14 points**, plus 5 bonus Minor modules. A module that does not work counts 0, so every demo below must pass.
 
 ### 3.3 Framework for frontend and backend · Major (Bruna, Gabriela · 3 min)
 
@@ -124,13 +139,15 @@ Routes and bodies: [docs/api/public_api_routes.md](../api/public_api_routes.md).
 
 ### 3.11 Bonus modules (≈ 12 min)
 
-| Module                             | Who            | What to show                                                                                                                                                          |
-| ---------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OAuth 2.0 with 42                  | Tiago, Bruna   | A password user links 42 from Edit profile (password asked) → log out → "Continue with 42" → same user; the `intra42` row in `account` has no password                |
-| Design system                      | Bruna          | `/design-system`: tokens, palette, typography, icons and every reusable component, then the same components across the app                                            |
-| Health check, status page, backups | Gabriel        | `/status` all up → stop a service → shown down; the latest backup in `./backups`; delete data, `make restore`, data back                                              |
-| Activity analytics                 | Gabriel, Bruna | Ana's `/stats`; mark a movie as watched → the stats change; change the range; another user's stats are not reachable                                                  |
-| Notification system                | Gabriel        | Leo sends Ana a request → Ana's bell goes to 1 live; mark as read, mark all as read, delete; a cancelled request removes the notification                             |
+The bonus is evaluated **only if the whole mandatory part passed** and bad usage is handled (3.2). It is worth at most 5 points, and we claim exactly 5.
+
+| Module                             | Who            | What to show                                                                                                                                           |
+| ---------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| OAuth 2.0 with 42                  | Tiago, Bruna   | A password user links 42 from Edit profile (password asked) → log out → "Continue with 42" → same user; the `intra42` row in `account` has no password |
+| Design system                      | Bruna          | `/design-system`: tokens, palette, typography, icons and every reusable component, then the same components across the app                             |
+| Health check, status page, backups | Gabriel        | `/status` all up → stop a service → shown down; the latest backup in `./backups`; delete data, `make restore`, data back                               |
+| Activity analytics                 | Gabriel, Bruna | Ana's `/stats`; mark a movie as watched → the stats change; change the range; another user's stats are not reachable                                   |
+| Notification system                | Gabriel        | Leo sends Ana a request → Ana's bell goes to 1 live; mark as read, mark all as read, delete; a cancelled request removes the notification              |
 
 ### 3.12 Questions and live change (everyone)
 

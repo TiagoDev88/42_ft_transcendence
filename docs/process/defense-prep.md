@@ -30,6 +30,19 @@ The subject (chapters II and VIII) says every member must explain the whole proj
 
 For any screen, Bruna should be able to answer: which component it uses, where its data comes from (server component or route), and how its form is validated on both sides.
 
+### Questions every member must answer
+
+The evaluation sheet asks these of each member, or of at least two members:
+
+- **Who are you in the team?** Your role, what you worked on, and one feature you implemented yourself, ready to show in the app or in the code.
+- **What is JUNO?** The one-minute pitch: what it does, the main technologies, how we coordinated (section 1).
+- **Why this stack?** Next.js, PostgreSQL with Prisma, Socket.IO in its own service, Better Auth (README, "Technical Stack").
+- **One challenge and how you solved it** (your "Challenges" in the README).
+- **One trade-off** we made, and what we gave up (for example: movies only, no TV series; only 42 for OAuth).
+- **How are passwords stored?** Better Auth hashes them with scrypt and a random 16-byte salt for each password, saved as `salt:hash`; the password itself is never stored.
+
+**Notification system (Gabriel):** the subject's title says "for all creation, update, and deletion actions". Be ready to list which actions create a notification and why those were chosen.
+
 ## 3. Practise the live change
 
 Each member practises at least two small changes in their area, timed (under 5 minutes each), and then undoes them. Ideas:
@@ -45,6 +58,7 @@ Each member practises at least two small changes in their area, timed (under 5 m
 ## 4. Rehearsal
 
 - [ ] One full run of [evaluation-demo.md](evaluation-demo.md) with the whole team, timed.
+- [ ] Each member gives their one-minute introduction (evaluation-demo.md, 3.0), and at least two give the pitch.
 - [ ] Each member answers two questions about someone else's module.
 - [ ] Each member does one live change from section 3.
 - [ ] What went wrong becomes an issue or a note in this file.
