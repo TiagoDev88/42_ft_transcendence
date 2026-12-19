@@ -262,7 +262,11 @@ What each member built, taken from the merged pull requests. Each member adds th
 - Single place that emits events, online presence, friends API.
 - Persisted chat between friends, friends activity feed.
 - Tests for recipient isolation, reconnection and concurrent friend requests.
-- Challenges: TODO
+- Challenges:
+  - **Validating a web session from a separate realtime service.** The socket service does not own the login session, so I forwarded the session cookie to a protected internal endpoint and revalidated it on every reconnect. If the session has expired, the socket is rejected and the user is sent back to login.
+  - **Keeping presence accurate during reconnects and across multiple tabs.** A user can have several sockets open, and a short network interruption should not broadcast them as offline. I tracked sockets per user, delayed the offline event briefly, and tested that reconnects restore rooms and presence without a false offline update.
+  - **Sending realtime events only to the right people.** A broadcast to the whole socket server could expose private messages or friend events. I routed emissions through user rooms and tested that only the recipients, across all their tabs, receive each event.
+  - **Handling two friend requests at the same time.** If both people send a request simultaneously, the result must be one friendship, not duplicate rows. I added a smoke test for opposite requests and checked that request and acceptance events reach only the involved users.
 
 ## Known Limitations
 
