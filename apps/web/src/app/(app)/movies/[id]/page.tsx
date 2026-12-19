@@ -58,6 +58,7 @@ export default async function MoviePage({ params }: PageProps<"/movies/[id]">) {
           posterPath={movie.posterPath}
           size="w342"
           sizes="(min-width: 768px) 192px, 112px"
+          eager
           className="w-28 shrink-0 shadow-poster md:w-48"
         />
         <div className="flex min-w-0 flex-col gap-2 pb-1">

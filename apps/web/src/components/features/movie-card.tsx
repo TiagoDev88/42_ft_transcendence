@@ -29,6 +29,8 @@ type MovieCardProps = {
   // "poster": grids and rows of posters. "row": compact list on phones.
   // "auto": a row on phones and a poster from md up (my lists).
   layout?: "poster" | "row" | "auto";
+  // Load the poster now: see MoviePoster.
+  eager?: boolean;
   className?: string;
 };
 
@@ -50,7 +52,7 @@ function Meta({ year, rating }: { year: string | null; rating: RatingValue | nul
 
 // A movie with its list and my rating (#91). The list can be changed from
 // the card; the rating is shown here and changed on the movie page (#93).
-export function MovieCard({ movie, layout = "poster", className }: MovieCardProps) {
+export function MovieCard({ movie, layout = "poster", eager = false, className }: MovieCardProps) {
   const tracking = useTracking(movie);
   const href = `/movies/${movie.tmdbId}`;
   const year = releaseYear(movie.releaseDate);
@@ -71,6 +73,7 @@ export function MovieCard({ movie, layout = "poster", className }: MovieCardProp
             posterPath={movie.posterPath}
             sizes="(min-width: 768px) 220px, 56px"
             showTitle="md"
+            eager={eager}
           />
           {tracking.status && (
             <StatusBadge
@@ -100,7 +103,14 @@ export function MovieCard({ movie, layout = "poster", className }: MovieCardProp
         className={cn(cardVariants({ padding: "none" }), "flex items-center gap-3 p-2.5", className)}
       >
         <Link href={href} tabIndex={-1} aria-hidden="true" className="w-14 shrink-0">
-          <MoviePoster title={movie.title} posterPath={movie.posterPath} size="w185" sizes="56px" showTitle={false} />
+          <MoviePoster
+            title={movie.title}
+            posterPath={movie.posterPath}
+            size="w185"
+            sizes="56px"
+            showTitle={false}
+            eager={eager}
+          />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex min-w-0 flex-col gap-0.5">
@@ -120,7 +130,7 @@ export function MovieCard({ movie, layout = "poster", className }: MovieCardProp
   return (
     <article className={cn("flex flex-col gap-2.5", className)}>
       <Link href={href} tabIndex={-1} aria-hidden="true" className="relative block">
-        <MoviePoster title={movie.title} posterPath={movie.posterPath} />
+        <MoviePoster title={movie.title} posterPath={movie.posterPath} eager={eager} />
         {tracking.status && (
           <StatusBadge status={tracking.status} className="absolute top-2.5 left-2.5 shadow-overlay" />
         )}

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 
 import { DiscoverFilters, DiscoverSort } from "@/components/features/discover-filters";
 import { MovieCard } from "@/components/features/movie-card";
+import { EAGER_POSTERS } from "@/components/features/movie-poster";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
@@ -133,9 +134,9 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
       ) : (
         <section aria-label="Results" className="flex flex-col gap-8">
           <ul className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))] md:gap-x-4 md:gap-y-7">
-            {movies.results.map((m) => (
+            {movies.results.map((m, i) => (
               <li key={m.tmdbId}>
-                <MovieCard movie={{ ...m, status: m.myStatus }} />
+                <MovieCard movie={{ ...m, status: m.myStatus }} eager={i < EAGER_POSTERS} />
               </li>
             ))}
           </ul>
