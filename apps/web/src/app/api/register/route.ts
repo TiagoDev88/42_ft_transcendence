@@ -1,6 +1,7 @@
 import { signUpSchema, toApiErrors } from "@juno/shared";
 import { isAPIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { readJsonBody } from "@/lib/api/read-json-body";
 
 // Sign up (#37): validates the body, creates the account through Better Auth
@@ -32,6 +33,11 @@ export async function POST(request: Request) {
         return Response.json({ errors: { email: "Email already in use" } }, { status: 409 });
       } else if (code === "USERNAME_IS_ALREADY_TAKEN") {
         return Response.json({ errors: { username: "Username already taken" } }, { status: 409 });
+      } else if (code === "FAILED_TO_CREATE_USER") {
+        // Sign ups at the same moment all pass Better Auth's "already exists" check,
+        // then the unique keys refuse all but one: find which field is taken.
+        const conflict = await findConflict(email, username);
+        if (conflict) return Response.json({ errors: conflict }, { status: 409 });
       }
     }
     // Anything else: log it here, but never send internal details to the browser.
@@ -41,4 +47,14 @@ export async function POST(request: Request) {
 
   // Account created; nextCookies already set the session cookie.
   return Response.json({}, { status: 201 });
+}
+
+/** The sign up field that another account already has, as a D-2 error, or null. */
+async function findConflict(email: string, username: string): Promise<Record<string, string> | null> {
+  // Better Auth stores emails in lower case.
+  const sameEmail = await prisma.user.findUnique({ where: { email: email.toLowerCase() }, select: { id: true } });
+  if (sameEmail) return { email: "Email already in use" };
+  const sameUsername = await prisma.user.findUnique({ where: { username }, select: { id: true } });
+  if (sameUsername) return { username: "Username already taken" };
+  return null;
 }
