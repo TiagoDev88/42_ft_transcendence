@@ -11,12 +11,13 @@ import { intra42Enabled } from "@/lib/auth";
 export const metadata: Metadata = { title: "Log in · JUNO" };
 
 // Codes Better Auth puts in /login?error= when the 42 login fails (onAPIError
-// in lib/auth.ts). Anything else gets the general message.
-const oauthErrors: Record<string, string> = {
-  account_not_linked: "This email already has a JUNO account. Log in with your email and password.",
-  access_denied: "The 42 login was cancelled.",
-  account_already_linked_to_different_user: "This 42 account is already linked to another JUNO account.",
-};
+// in lib/auth.ts). Anything else gets the general message. A Map, not an
+// object: ?error=constructor must not find a built-in member.
+const oauthErrors = new Map<string, string>([
+  ["account_not_linked", "This email already has a JUNO account. Log in with your email and password."],
+  ["access_denied", "The 42 login was cancelled."],
+  ["account_already_linked_to_different_user", "This 42 account is already linked to another JUNO account."],
+]);
 const oauthErrorFallback = "Could not log in with 42. Try again.";
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -26,7 +27,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   // docs/auth/protecting_routes.md).
   const { next: rawNext, error: rawError } = await searchParams;
   const next = safeNextPath(typeof rawNext === "string" ? rawNext : null);
-  const oauthError = typeof rawError === "string" && rawError ? (oauthErrors[rawError] ?? oauthErrorFallback) : null;
+  const oauthError =
+    typeof rawError === "string" && rawError ? (oauthErrors.get(rawError) ?? oauthErrorFallback) : null;
 
   return (
     <>
