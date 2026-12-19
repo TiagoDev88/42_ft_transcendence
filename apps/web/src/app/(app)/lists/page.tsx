@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 
 import { ListFilters } from "@/components/features/list-filters";
 import { MovieCard } from "@/components/features/movie-card";
+import { EAGER_POSTERS } from "@/components/features/movie-poster";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkTabs } from "@/components/ui/link-tabs";
@@ -122,9 +123,9 @@ export default async function ListsPage({ searchParams }: PageProps<"/lists">) {
       ) : (
         <section aria-label={listStatusLabel[status]} className="flex flex-col gap-8">
           <ul className="flex flex-col gap-3 md:grid md:grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))] md:gap-x-4 md:gap-y-7">
-            {list.results.map((movie) => (
+            {list.results.map((movie, i) => (
               <li key={movie.tmdbId}>
-                <MovieCard movie={movie} layout="auto" />
+                <MovieCard movie={movie} layout="auto" eager={i < EAGER_POSTERS} />
               </li>
             ))}
           </ul>

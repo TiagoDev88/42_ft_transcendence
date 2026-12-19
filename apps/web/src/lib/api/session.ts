@@ -1,5 +1,6 @@
 import type { ListStatus } from "@/components/ui/status-badge";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { cache } from "react";
 
 import { listFriends } from "@/lib/api/friends";
@@ -24,6 +25,11 @@ export type SidebarCounts = {
 };
 
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  // Request time only (#28): Better Auth compares the session's expiry with
+  // new Date(). Without connection(), Next.js would also run this in the
+  // prefetch stage, where cookies are known but the time is not, and report
+  // "new Date() while prerendering" in the console.
+  await connection();
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
     return null;

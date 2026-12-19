@@ -8,7 +8,7 @@ import { ActivityFeed } from "@/components/features/activity-feed";
 import { Greeting } from "@/components/features/greeting";
 import { MarkWatchedButton } from "@/components/features/mark-watched-button";
 import { MovieCard } from "@/components/features/movie-card";
-import { MoviePoster } from "@/components/features/movie-poster";
+import { EAGER_POSTERS, MoviePoster } from "@/components/features/movie-poster";
 import { buttonVariants } from "@/components/ui/button";
 import { Panel } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -78,9 +78,9 @@ function MovieRow({ movies, label }: { movies: ListItem[]; label: string }) {
       aria-label={label}
       className="relative -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))] md:gap-x-4 md:gap-y-7 md:overflow-visible md:px-0"
     >
-      {movies.slice(0, 6).map((movie) => (
+      {movies.slice(0, 6).map((movie, i) => (
         <li key={movie.tmdbId} className="w-31 shrink-0 md:w-auto">
-          <MovieCard movie={movie} />
+          <MovieCard movie={movie} eager={i < EAGER_POSTERS} />
         </li>
       ))}
     </ul>

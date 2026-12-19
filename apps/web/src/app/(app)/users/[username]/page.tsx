@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { ProfileFriendActions } from "@/components/features/friend-buttons";
-import { MoviePoster } from "@/components/features/movie-poster";
+import { EAGER_POSTERS, MoviePoster } from "@/components/features/movie-poster";
 import { ProfileHeader } from "@/components/features/profile-header";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -62,7 +62,7 @@ export async function generateMetadata({ params }: PageProps<"/users/[username]"
 
 // A small poster with its title, year and the owner's rating. Read only: the
 // lists are changed on the movie page.
-function ProfileMovie({ movie }: { movie: ListItem }) {
+function ProfileMovie({ movie, eager }: { movie: ListItem; eager: boolean }) {
   const year = releaseYear(movie.releaseDate);
   return (
     <Link href={`/movies/${movie.tmdbId}`} className="group flex flex-col gap-1.5 text-text hover:text-text">
@@ -72,6 +72,7 @@ function ProfileMovie({ movie }: { movie: ListItem }) {
         size="w185"
         sizes="(min-width: 768px) 170px, 30vw"
         showTitle="md"
+        eager={eager}
       />
       <span className="truncate text-sm font-medium group-hover:underline">{movie.title}</span>
       <span className="flex items-center gap-1.5 text-xs text-text-subtle">
@@ -170,9 +171,9 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
       ) : (
         <section aria-label={listStatusLabel[status]} className="flex flex-col gap-8">
           <ul className="grid grid-cols-3 gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))] md:gap-x-4 md:gap-y-7">
-            {list.results.map((movie) => (
+            {list.results.map((movie, i) => (
               <li key={movie.tmdbId} className="min-w-0">
-                <ProfileMovie movie={movie} />
+                <ProfileMovie movie={movie} eager={i < EAGER_POSTERS} />
               </li>
             ))}
           </ul>
