@@ -93,12 +93,14 @@ export function toCatalogMovie(movie: TmdbMovieResult): CatalogMovie {
 /**
  * Converts one page of search or discover results.
  * @param page - TMDB's page.
- * @returns Our page, with `totalPages` capped at `CATALOG_MAX_PAGE` (500, `@juno/shared`).
+ * @returns Our page, with `totalPages` capped at `CATALOG_MAX_PAGE` (500, `@juno/shared`),
+ * and 0 when nothing matches: TMDB answers `total_pages: 1` with no results, and
+ * our contract (web_routes.md, *Pagination*) says an empty result has 0 pages.
  */
 export function toCatalogPage(page: TmdbPage): Paginated<CatalogMovie> {
   return {
     page: page.page,
-    totalPages: Math.min(page.total_pages, CATALOG_MAX_PAGE),
+    totalPages: page.total_results === 0 ? 0 : Math.min(page.total_pages, CATALOG_MAX_PAGE),
     totalResults: page.total_results,
     results: page.results.map(toCatalogMovie),
   };
