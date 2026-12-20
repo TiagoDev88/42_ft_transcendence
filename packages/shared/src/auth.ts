@@ -17,11 +17,13 @@ const emailSchema = z
   .email({ error: "Enter a valid email" })
   .max(100, { error: "At most 100 characters" });
 
-// Sign up: strength rules for a new password.
+// Sign up: strength rules for a new password. Spaces are allowed (a passphrase),
+// but not a password made only of them: it looks like an empty field.
 const newPasswordSchema = z
   .string()
   .min(8, { error: "At least 8 characters" })
-  .max(PASSWORD_MAX, { error: `At most ${PASSWORD_MAX} characters` });
+  .max(PASSWORD_MAX, { error: `At most ${PASSWORD_MAX} characters` })
+  .regex(/\S/, { error: "Use at least one character that is not a space" });
 
 // Sign in: only checks the password is not empty. The strength rules are for
 // creating a password, so a rule change never locks out existing users.
