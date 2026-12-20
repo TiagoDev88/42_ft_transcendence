@@ -108,6 +108,20 @@ test("totalPages never goes above 500, the last page TMDB accepts", () => {
   assert.equal(page.totalPages, CATALOG_MAX_PAGE);
 });
 
+test("a page with no results has 0 pages, although TMDB says 1", () => {
+  for (const number of [1, 2, 3]) {
+    const page = toCatalogPage({ page: number, results: [], total_pages: 1, total_results: 0 });
+    assert.equal(page.totalPages, 0);
+    assert.equal(page.totalResults, 0);
+    assert.deepEqual(page.results, []);
+  }
+});
+
+test("a page after the last one keeps TMDB's page count", () => {
+  const page = toCatalogPage({ page: 5, results: [], total_pages: 2, total_results: 24 });
+  assert.equal(page.totalPages, 2);
+});
+
 test("the movie page uses our field names", () => {
   const movie = toCatalogMovieDetails(movieDetails());
   assert.equal(movie.tmdbId, 27205);
