@@ -24,6 +24,22 @@ test("sign up rejects a password shorter than 8 characters", () => {
   assert.deepEqual(result.error?.issues[0]?.path, ["password"]);
 });
 
+test("sign up rejects a password made only of spaces, which looks empty", () => {
+  for (const password of [" ".repeat(8), "\t".repeat(8), " \n \n \n \n"]) {
+    const result = signUpSchema.safeParse({ ...validSignUp, password });
+    assert.equal(result.success, false, JSON.stringify(password));
+    assert.deepEqual(result.error?.issues[0]?.path, ["password"]);
+    assert.equal(result.error?.issues[0]?.message, "Use at least one character that is not a space");
+  }
+});
+
+test("sign up accepts spaces inside a password with other characters", () => {
+  for (const password of ["1        ", "  my favourite movie  "]) {
+    const result = signUpSchema.safeParse({ ...validSignUp, password });
+    assert.equal(result.success, true, JSON.stringify(password));
+  }
+});
+
 test("sign up rejects a username with characters other than a-z, 0-9 and _", () => {
   const result = signUpSchema.safeParse({ ...validSignUp, username: "tiago!" });
   assert.equal(result.success, false);
@@ -82,6 +98,17 @@ test("change password rejects a new password shorter than 8 characters", () => {
   const result = changePasswordSchema.safeParse({ ...validChange, newPassword: "1234567" });
   assert.equal(result.success, false);
   assert.deepEqual(result.error?.issues[0]?.path, ["newPassword"]);
+});
+
+test("change password rejects a new password made only of spaces", () => {
+  const result = changePasswordSchema.safeParse({ ...validChange, newPassword: " ".repeat(8) });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error?.issues[0]?.path, ["newPassword"]);
+});
+
+test("sign in still accepts a password made only of spaces, so no existing user is locked out", () => {
+  const result = signInSchema.safeParse({ ...validSignIn, password: " ".repeat(8) });
+  assert.equal(result.success, true);
 });
 
 test("change password accepts any non-empty current password", () => {

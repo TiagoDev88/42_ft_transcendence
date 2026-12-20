@@ -1,9 +1,8 @@
-import { usernameSchema } from "@juno/shared";
+import { changePasswordFormSchema, usernameSchema, type ChangePasswordFormInput } from "@juno/shared";
 import * as z from "zod";
 
 // Edit profile rules, as in docs/api/profile_routes.md (Field rules).
-// TODO(#41, #173): use the shared schemas (UpdateProfileInput,
-// ChangePasswordFormInput) once they are in @juno/shared with the routes.
+// TODO(#41): use the shared schema (UpdateProfileInput) once it is in @juno/shared with the route.
 
 export const BIO_MAX = 160;
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
@@ -25,16 +24,12 @@ export const profileFormSchema = z.object({
 // The current password: same rule in Change password and Link 42 (#259).
 const currentPasswordRule = z.string().min(1, { error: "Enter your password" });
 
-export const passwordFormSchema = z
-  .object({
-    currentPassword: currentPasswordRule,
-    newPassword: z.string().min(8, { error: "At least 8 characters" }).max(128, { error: "At most 128 characters" }),
-    confirmPassword: z.string(),
-  })
-  .refine((d) => d.newPassword === d.confirmPassword, { error: "Passwords don't match", path: ["confirmPassword"] });
+// Change password: the shared schema, so the form and PUT /api/me/password
+// apply the same rules (#173).
+export const passwordFormSchema = changePasswordFormSchema;
 
 export type ProfileFormInput = z.infer<typeof profileFormSchema>;
-export type PasswordFormInput = z.infer<typeof passwordFormSchema>;
+export type PasswordFormInput = ChangePasswordFormInput;
 
 // Link 42 (#259): only the current password, checked again by POST /api/me/link-42.
 export const link42FormSchema = z.object({ currentPassword: currentPasswordRule });
