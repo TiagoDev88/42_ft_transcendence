@@ -4,7 +4,7 @@ How JUNO uses The Movie Database (TMDB) as its external catalog: account and tok
 
 > **Status:** draft for team review (issue #33). **JUNO tracks movies only** (team decision, 2026-11-14). Facts taken from TMDB's official pages are linked in [Sources](#14-sources). Facts marked ✅ were confirmed by the experiments in `docs/tmdb/poc/experiments.ts` on 2026-11-14.
 >
-> For the concepts behind this page (HTTP, HTTPS, tokens, rate limits, caching), see `docs/tmdb/api_101.md`. The database design is in `docs/database/er_diagram_mvp.md`.
+> The database design is in `docs/database/er_diagram_mvp.md`.
 
 ---
 
