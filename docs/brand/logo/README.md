@@ -43,7 +43,7 @@ export function Logo() {
   );
 }
 ```
-Put `juno-logo-dark.svg` and `juno-mark.svg` in `public/brand/`.
+The app uses `juno-logo-dark.svg` from `public/brand/`; the browser icons come from `nextjs-app/`.
 
 ## Rules
 - Minimum size: mark 16 px, full logo 24 px tall.
