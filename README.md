@@ -241,7 +241,12 @@ What each member built, taken from the merged pull requests. Each member adds th
 - nginx with TLS and `wss://`, `.env` and secret generation, CI (lint, type check, build, tests, secret scan).
 - Migrations on startup, Prometheus, exporters, Grafana dashboards, alerting rules.
 - Status page, automated backups and restore, stats page and API, notification system, nginx rate limits.
-- Challenges: TODO
+- Challenges:
+  - **Two Docker setups, one command.** The 42 cluster machines run Docker rootless (no ports below 1024, container root is the user), but the evaluation runs on a Debian VM with rootful Docker. I made the defaults work rootless (port 8443) and made `make env` detect the user and group ids, so both setups only differ in `.env` ([ADR-0006](docs/architecture/adr/0006-run-modes-and-evaluation-environment.md)).
+  - **Secrets for five people without sharing a file.** A committed `.env` is a leaked one. `make env` generates a unique set of secrets per member (mode `600`), each container receives only its own variables, and Gitleaks scans the whole Git history in CI ([ADR-0005](docs/architecture/adr/0005-configuration-and-secrets.md)).
+  - **A backup that does not destroy itself.** With one backup version and a backup at every start, `make clean` followed by `make` would have replaced the only good copy with an empty database. A database with no accounts never replaces a backup that has some, backups live outside the Docker volumes, and the restore runs in one transaction. CI restores a backup on every pull request ([ADR-0009](docs/architecture/adr/0009-backups-and-status-page.md)).
+  - **Alerts that fire in a live demo, but never by accident.** An alert must show up within the evaluation, yet a single failed scrape must not trigger it. Every rule waits one minute (`for: 1m`), so a stopped service fires in about 1.5 minutes. The rules are unit-tested with `promtool` when the image is built, `make smoke` checks that nothing fires on a healthy stack, and when the database is down Alertmanager mutes the error-rate alert, so the cause shows instead of the symptom.
+  - **Leading without becoming the bottleneck.** Five people working after hours cannot all wait for one reviewer. I wrote the decisions down before the code (the ADRs and the [observability contract](docs/architecture/adr/0008-observability-and-health-contract.md)), so each owner could add metrics and health endpoints to their own service while building it. `CODEOWNERS` requests my review on infra files without making it required to merge.
 
 ### Tiago (Developer, Identity and Security)
 
