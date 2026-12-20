@@ -9,6 +9,7 @@ import { Greeting } from "@/components/features/greeting";
 import { MarkWatchedButton } from "@/components/features/mark-watched-button";
 import { MovieCard } from "@/components/features/movie-card";
 import { EAGER_POSTERS, MoviePoster } from "@/components/features/movie-poster";
+import { ResetOnNavigation } from "@/components/layout/reset-on-navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { Panel } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -90,7 +91,16 @@ function MovieRow({ movies, label }: { movies: ListItem[]; label: string }) {
 // Overview (#80, screens.md and design M-Overview): greeting, the last movie
 // in Watching, my stats, my Watching and To be watched rows, friends'
 // activity and my recent ratings. A new user sees one EmptyState instead.
-export default async function Home() {
+// A new visit starts the Overview again with fresh data (see ResetOnNavigation).
+export default function Home() {
+  return (
+    <ResetOnNavigation>
+      <Overview />
+    </ResetOnNavigation>
+  );
+}
+
+async function Overview() {
   // Every private page checks the session itself (docs/auth/protecting_routes.md).
   const me = await requirePageUser();
   const [{ lists, counts, minutesWatched, averageRating, ratingsCount, recentRatings }, friendIds, { activities }] =
