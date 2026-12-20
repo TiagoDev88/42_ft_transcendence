@@ -3,6 +3,7 @@
 import { CircleAlert, CircleCheck, Info, X, type LucideIcon } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { addToast } from "@/lib/toast-queue";
 import { cn } from "@/lib/utils";
 
 type ToastVariant = "success" | "error" | "info";
@@ -13,6 +14,9 @@ export type ToastInput = {
   description?: string;
   // One quick action, e.g. { label: "Undo", onClick: undo }.
   action?: { label: string; onClick: () => void };
+  // Optional: a new toast with the same key replaces the one on screen
+  // instead of stacking (e.g. one toast per notification, #142).
+  key?: string;
 };
 
 type ToastItem = ToastInput & { id: number; variant: ToastVariant };
@@ -100,8 +104,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toast = useCallback((input: ToastInput) => {
-    // Keep at most 3 on screen; the oldest goes first.
-    setItems((list) => [...list, { ...input, variant: input.variant ?? "info", id: Date.now() + Math.random() }].slice(-3));
+    // At most 3 on screen, the oldest goes first; same key = replaced (toast-queue.ts).
+    // The new id restarts the auto-close timer of a replaced toast.
+    setItems((list) => addToast(list, { ...input, variant: input.variant ?? "info", id: Date.now() + Math.random() }));
   }, []);
 
   const value = useMemo(() => toast, [toast]);

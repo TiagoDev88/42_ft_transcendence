@@ -11,7 +11,9 @@ import { useSocketEvent } from "@/lib/realtime/socket-provider";
 // toasts. Not on /notifications (the list shows it), not for a message
 // while its conversation is open (the page reads it at once), not for a
 // friend's activity next to the live feed. Notifications about my own
-// account only update the badge: I just did that action.
+// account only update the badge: I just did that action. One toast per
+// notification: three messages from one friend update the same notification,
+// so they replace its toast ("Ana sent you 3 messages.") instead of stacking.
 export function NotificationToasts() {
   const toast = useToast();
   const router = useRouter();
@@ -25,6 +27,7 @@ export function NotificationToasts() {
     if (notification.type === "friend_activity" && (pathname === "/" || pathname === "/activity")) return;
     const href = notificationHref(notification);
     toast({
+      key: `notification-${notification.id}`,
       variant: "info",
       title: notificationText(notification),
       action: { label: "Open", onClick: () => router.push(href) },
