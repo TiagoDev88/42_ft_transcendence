@@ -61,6 +61,12 @@ export function Conversation({ meId, friend, initial, initialCursor, canMessage 
   const router = useRouter();
   const toast = useToast();
   const [messages, setMessages] = useState(initial);
+  // A page reused from the client cache gets fresh history on refresh: add it.
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    setMessages((current) => merge(current, initial));
+  }
   const [cursor, setCursor] = useState(initialCursor);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
